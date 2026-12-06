@@ -8,6 +8,7 @@
 #include "TapeDelay.h"
 #include "hydra_dsp_esp32_adapter.h"
 #include "hydra_pcm.hpp"
+#include "hydra_audio_backend.hpp"
 #if HYDRA_AUDIO_HWTEST
 #include "hydra_audio_hardware.hpp"
 #include <esp_arduino_version.h>
@@ -31,6 +32,10 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <math.h>
+#if HYDRA_AUDIO_HAS_WM8978
+#include <Wire.h>
+#include "hydra_wm8978.hpp"
+#endif
 
 // NEW: MP3 & Filesystem Headers
 #include "AudioFileSourceLittleFS.h"
@@ -76,6 +81,34 @@ HwMailbox<HwRoute> g_hw_route{HwRoute::Normal};
 HwMailbox<unsigned> g_adc_state{0};
 hydra::hardware::Capture g_adc_capture;
 uint32_t g_hw_phase=0;
+#endif
+
+#if HYDRA_AUDIO_HAS_WM8978
+using Codec = hydra::hardware::Wm8978;
+static_assert(OLED_SDA_PIN == hydra::hardware::controlSda &&
+              OLED_SCL_PIN == hydra::hardware::controlScl &&
+              OLED_I2C_ADDR != Codec::address, "OLED and codec bus configuration");
+static_assert(hydra::hardware::controlSda != hydra::hardware::controlScl &&
+              hydra::hardware::controlSda < hydra::hardware::mclkPin &&
+              hydra::hardware::controlScl < hydra::hardware::mclkPin,
+              "control and audio GPIOs overlap");
+
+static uint8_t codecSend(void*, uint8_t address, const uint8_t* data, size_t size) {
+  Wire.beginTransmission(address);
+  if (size && Wire.write(data, size) != size) {
+    // End the Wire transaction to release its lock, even on buffer failure.
+    Wire.endTransmission();
+    return 1;
+  }
+  return Wire.endTransmission();
+}
+static StaticSemaphore_t g_control_i2c_storage;
+static SemaphoreHandle_t g_control_i2c = nullptr;
+static const char* g_codec_boot = "bus not initialized";
+static HwMailbox<Codec::Input> g_codec_input{Codec::Input::Off};
+static HwMailbox<bool> g_codec_tx_enabled{false};
+static Codec g_codec({codecSend, [](void*, unsigned ms) { delay(ms); }, nullptr,
+                      [](void*) { g_codec_tx_enabled.store(false); }});
 #endif
 
 // ============================================
@@ -551,6 +584,9 @@ public:
     int32_t outSample = (int32_t)(processed * masterVolume * VOL_SCALE);
 
     int32_t i2sBuffer[2];
+#if HYDRA_AUDIO_HAS_WM8978
+    if (!g_codec_tx_enabled.load()) outSample = 0;
+#endif
     i2sBuffer[0] = outSample;
     i2sBuffer[1] = outSample;
 
@@ -868,10 +904,17 @@ void audioTask(void *parameter) {
       size_t bytesRead = 0;
       // Non-blocking read (short timeout) to prevent WDT issues
       #if HYDRA_AUDIO_HWTEST
+#if HYDRA_AUDIO_HAS_WM8978
+      const auto codecInput = g_codec_input.load();
+#endif
       const esp_err_t rxError=i2s_read(I2S_PORT, rxBuf, sizeof(rxBuf), &bytesRead, pdMS_TO_TICKS(10));
       // Discard incomplete stereo frames; no partially populated channel pairs.
       const size_t validBytes=(bytesRead/8)*8;
       memset(reinterpret_cast<uint8_t*>(rxBuf)+validBytes,0,sizeof(rxBuf)-validBytes);
+#if HYDRA_AUDIO_HAS_WM8978
+      const bool adcActive = codecInput != Codec::Input::Off && codecInput == g_codec_input.load();
+      if (!adcActive) memset(rxBuf, 0, validBytes);
+#endif
       if(g_adc_state.load(__ATOMIC_RELAXED)==2) {
         if(rxError!=ESP_OK) ++g_adc_capture.failures;
         if(bytesRead!=sizeof(rxBuf)) ++g_adc_capture.shortReads;
@@ -883,6 +926,15 @@ void audioTask(void *parameter) {
           g_adc_state.store(3,__ATOMIC_RELEASE);
         }
       }
+#if HYDRA_AUDIO_HAS_WM8978
+      // Capture stats above retain the physical channel assignment.
+      if (adcActive && (codecInput == Codec::Input::MicLeft || codecInput == Codec::Input::MicRight)) {
+        const size_t mic = codecInput == Codec::Input::MicRight ? 1 : 0;
+        for (size_t i = 0; i < validBytes / sizeof(int32_t); i += 2) {
+          rxBuf[i + (1 - mic)] = rxBuf[i + mic];
+        }
+      }
+#endif
 #else
       i2s_read(I2S_PORT, rxBuf, sizeof(rxBuf), &bytesRead, pdMS_TO_TICKS(10));
 #endif
@@ -1137,6 +1189,9 @@ void audioTask(void *parameter) {
       }
     }
 
+#if HYDRA_AUDIO_HAS_WM8978
+    if (!g_codec_tx_enabled.load()) memset(synthBuf, 0, sizeof(synthBuf));
+#endif
     AudioHealth health;
     portENTER_CRITICAL(&g_dsp_perf_mux);
     const bool healthRequested = g_audio_health.pending;
@@ -1269,7 +1324,14 @@ void uiTask(void *parameter) {
   Serial.println("UI Task started on Core " + String(xPortGetCoreID()));
   
   while (true) {
+#if HYDRA_AUDIO_HAS_WM8978
+    if (xSemaphoreTake(g_control_i2c, pdMS_TO_TICKS(hydra::hardware::controlTimeoutMs)) == pdTRUE) {
+      displayUI->update();
+      xSemaphoreGive(g_control_i2c);
+    }
+#else
     displayUI->update();
+#endif
     vTaskDelay(pdMS_TO_TICKS(20));  // 50 Hz update rate
   }
 }
@@ -1453,6 +1515,10 @@ void printHelp() {
   dualPrintln("  wmd <0-3>   : Warp Mode (0=2T-Herm, 1=1T-Herm, 2=1T-Raw, 3=2T-Raw)");
   dualPrintln("  perf        : DSP Performance & Telemetry Stats");
   dualPrintln("  identity    : Firmware commit/source/ELF identity and boot configuration");
+#if HYDRA_AUDIO_HAS_WM8978
+  dualPrintln("  codec status | mute | unmute | shutdown");
+  dualPrintln("  codec input off | line aux | line l2r2 | mic left [bias] | mic right [bias]");
+#endif
   #if HYDRA_AUDIO_HWTEST
   dualPrintln("  hw normal|silence|tone|left|right|monitor : Hardware diagnostics");
   dualPrintln("  adc         : Capture 128 blocks, report peak/RMS/DC/near-FS per channel");
@@ -1557,11 +1623,106 @@ void printStatus() {
   dualPrintln("=======================================================");
 }
 
+#if HYDRA_AUDIO_HAS_WM8978
+static const char* codecInputName(Codec::Input input) {
+  switch (input) {
+    case Codec::Input::LineAux: return "LINE AUXL/AUXR";
+    case Codec::Input::LineL2R2: return "LINE L2/R2";
+    case Codec::Input::MicLeft: return "MIC LIP/LIN (mono to L/R)";
+    case Codec::Input::MicRight: return "MIC RIP/RIN (mono to L/R)";
+    default: return "OFF";
+  }
+}
+
+static void printCodecStatus() {
+  dualPrintf("Backend=WM8978 Address=0x1A ProbeACK=%d Ready=%d Boot=%s Input=%s MICBIAS=%d\n",
+             g_codec.probeAck(), g_codec.ready(), g_codec_boot, codecInputName(g_codec.input()), g_codec.micBias());
+  const auto input = g_codec.input();
+  const char* gain = input == Codec::Input::Off ? "off" :
+      (input == Codec::Input::LineAux || input == Codec::Input::LineL2R2) ? "-9dB line" : "+6dB mic PGA";
+  dualPrintf("InputGain=%s HeadphoneGain=-18dB TXEnabled=%d RequestedMute=%d Error=%d WireCode=%u FailedRegister=%d\n",
+             gain, g_codec_tx_enabled.load(), g_codec.muted(), int(g_codec.error()),
+             g_codec.wireError(), g_codec.failedRegister());
+  dualPrintln("I2C=GPIO1/2 100kHz; I2S=slave Philips PCM24 MSB in 32; nominal MCLK/BCLK/WS=11289600/2822400/44100");
+  dualPrintln("Shadow (ACKed writes only, -1 unknown):");
+  for (unsigned reg : {1, 2, 3, 4, 6, 7, 10, 14, 24, 32, 35, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53}) {
+    dualPrintf(" R%u=%d", reg, g_codec.shadow(reg));
+  }
+  dualPrintln("");
+}
+
+static void controlCodec(const String& line) {
+  if (line == "codec status") {
+    printCodecStatus();
+    return;
+  }
+  if (!g_codec.ready() || !g_audio_task_handle) {
+    dualPrintln("Codec unavailable; run codec status");
+    return;
+  }
+  const bool isInput = line.startsWith("codec input ");
+  const bool mute = line == "codec mute";
+  const bool unmute = line == "codec unmute";
+  const bool shutdown = line == "codec shutdown";
+  auto input = Codec::Input::Off;
+  if (line == "codec input line aux") input = Codec::Input::LineAux;
+  else if (line == "codec input line l2r2") input = Codec::Input::LineL2R2;
+  else if (line == "codec input mic left" || line == "codec input mic left bias") input = Codec::Input::MicLeft;
+  else if (line == "codec input mic right" || line == "codec input mic right bias") input = Codec::Input::MicRight;
+  else if (line != "codec input off" && !mute && !unmute && !shutdown) {
+    dualPrintln("codec status | mute | unmute | shutdown | input off | input line aux/l2r2 | input mic left/right [bias]");
+    return;
+  }
+  const bool micBias = isInput && line.endsWith(" bias");
+  if (xSemaphoreTake(g_control_i2c, pdMS_TO_TICKS(250)) != pdTRUE) {
+    dualPrintln("Control I2C busy; retry");
+    return;
+  }
+  if (isInput && (input != g_codec.input() || micBias != g_codec.micBias())) {
+    const bool restore = !g_codec.muted();
+    if (!restore || g_codec.setMute(true)) {
+      g_codec_input.store(Codec::Input::Off);
+      if (g_codec.setInput(input, micBias)) {
+        g_codec_input.store(g_codec.input());
+        if (restore) g_codec.setMute(false);
+      }
+    }
+  } else if (shutdown) {
+    g_codec.shutdown();
+  } else if (unmute && g_codec.muted()) {
+    // Fill TX DMA with current data before releasing the codec's soft mute.
+    g_codec_tx_enabled.store(true);
+    delay(60);
+    g_codec.setMute(false);
+  } else if (mute && !g_codec.muted()) {
+    g_codec.setMute(true);
+  }
+  g_codec_input.store(g_codec.input());
+  g_codec_tx_enabled.store(g_codec.ready() && !g_codec.muted());
+  xSemaphoreGive(g_control_i2c);
+  printCodecStatus();
+}
+#endif
+
 // Helper to process a line
 void executeCommand(String line) {
   if (line.length() == 0)
     return;
 
+#if HYDRA_AUDIO_HAS_WM8978
+  if (line == "codec" || line.startsWith("codec ")) {
+    controlCodec(line);
+    return;
+  }
+  if (!g_audio_task_handle && line != "identity") {
+    dualPrintln("Audio task unavailable; use codec status or identity");
+    return;
+  }
+  if (line == "adc" && g_codec_input.load() == Codec::Input::Off) {
+    dualPrintln("ADC input inactive; choose a verified codec route first");
+    return;
+  }
+#endif
   #if HYDRA_AUDIO_HWTEST
   if(line.startsWith("hw ")) {
     const String mode=line.substring(3);
@@ -1609,7 +1770,8 @@ void executeCommand(String line) {
 #endif
     dualPrintf("BuildName=%s\nBuildFlags=%s\n", HYDRA_FIRMWARE_BUILD_NAME, HYDRA_FIRMWARE_FLAGS);
 #if HYDRA_AUDIO_HWTEST
-    dualPrintf("Arduino=%s IDF=%s\nMCLK=GPIO14 BCLK=GPIO15 WS=GPIO16 TX=GPIO17 RX=GPIO18\nI2S0 MASTER TX_RX Philips Stereo Slots=32 PCM1808=24MSB MCLKMultiple=256 APLL=0\nNominalMCLK=11289600 NominalBCLK=2822400 NominalWS=44100 Measured=NO\nDriverReportedRate=%.3f\n",ESP_ARDUINO_VERSION_STR,esp_get_idf_version(),g_i2s_initialized ? i2s_get_clk(I2S_PORT) : 0.0f);
+    dualPrintf("Backend=%s\n", hydra::hardware::backendName);
+    dualPrintf("Arduino=%s IDF=%s\nMCLK=GPIO14 BCLK=GPIO15 WS=GPIO16 TX=GPIO17 RX=GPIO18\nI2S0 MASTER TX_RX Philips Stereo Slots=32 PCM=24MSB MCLKMultiple=256 APLL=0\nNominalMCLK=11289600 NominalBCLK=2822400 NominalWS=44100 Measured=NO\nDriverReportedRate=%.3f\n",ESP_ARDUINO_VERSION_STR,esp_get_idf_version(),g_i2s_initialized ? i2s_get_clk(I2S_PORT) : 0.0f);
 #endif
     dualPrintln("=== IDENTITY END ===");
     return;
@@ -2420,6 +2582,21 @@ void setup() {
     dualPrintln("FS Mounted");
   }
 
+#if HYDRA_AUDIO_HAS_WM8978
+  g_control_i2c = xSemaphoreCreateMutexStatic(&g_control_i2c_storage);
+  if (!g_control_i2c || !Wire.begin(hydra::hardware::controlSda, hydra::hardware::controlScl,
+                                    hydra::hardware::controlClock)) {
+    dualPrintln("WM8978 INIT HALTED: control I2C unavailable");
+    return;
+  }
+  Wire.setTimeOut(hydra::hardware::controlTimeoutMs);
+  if (!g_codec.begin()) {
+    g_codec_boot = "codec initialization failed";
+    printCodecStatus();
+    return;
+  }
+  g_codec_boot = "waiting for I2S";
+#endif
   // 3. I2S full-duplex master; hardware test clock is explicit.
   i2s_config_t i2s_config = {
       .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX | I2S_MODE_RX),
@@ -2457,7 +2634,14 @@ void setup() {
   }
   
 #if HYDRA_AUDIO_HWTEST
-  if(i2s_err!=ESP_OK) { dualPrintln("I2S INIT HALTED; no audio task"); return; }
+  if (i2s_err != ESP_OK) {
+#if HYDRA_AUDIO_HAS_WM8978
+    g_codec_boot = "I2S install failed";
+    g_codec.shutdown();
+#endif
+    dualPrintln("I2S INIT HALTED; no audio task");
+    return;
+  }
 #endif
   i2s_err = i2s_set_pin(I2S_PORT, &pin_config);
   if (i2s_err != ESP_OK) {
@@ -2467,7 +2651,21 @@ void setup() {
 #if HYDRA_AUDIO_HWTEST
   if(i2s_err==ESP_OK) i2s_err=i2s_set_clk(I2S_PORT,SAMPLE_RATE,I2S_BITS_PER_SAMPLE_32BIT,I2S_CHANNEL_STEREO);
   if(i2s_err==ESP_OK) i2s_err=i2s_zero_dma_buffer(I2S_PORT);
-  if(i2s_err!=ESP_OK) { dualPrintf("I2S INIT HALTED: %s\n",esp_err_to_name(i2s_err)); i2s_driver_uninstall(I2S_PORT); return; }
+#if HYDRA_AUDIO_HAS_WM8978
+  // Software check of the programmed rate. Physical clock measurement is external.
+  if (i2s_err == ESP_OK && !(fabsf(i2s_get_clk(I2S_PORT) - SAMPLE_RATE) < 1.0f)) {
+    i2s_err = ESP_FAIL;
+  }
+#endif
+  if (i2s_err != ESP_OK) {
+#if HYDRA_AUDIO_HAS_WM8978
+    g_codec_boot = "I2S pins, clock or DMA failed";
+    g_codec.shutdown();
+#endif
+    dualPrintf("I2S INIT HALTED: %s\n", esp_err_to_name(i2s_err));
+    i2s_driver_uninstall(I2S_PORT);
+    return;
+  }
 #else
   i2s_zero_dma_buffer(I2S_PORT);
 #endif
@@ -2482,8 +2680,19 @@ void setup() {
     Serial.println("Audio task created successfully");
   } else {
     Serial.println("Audio task creation failed");
+#if HYDRA_AUDIO_HAS_WM8978
+    g_codec_boot = "audio task creation failed";
+    g_codec.shutdown();
+    i2s_driver_uninstall(I2S_PORT);
+    g_i2s_initialized = false;
+    return;
+#endif
   }
 
+#if HYDRA_AUDIO_HAS_WM8978
+  g_codec_boot = "I2S ready; input off and output muted pending verification";
+  printCodecStatus();
+#endif
   ret = xTaskCreatePinnedToCore(ledTask, "LED", 4096, NULL, 1, NULL, 0);
   if (ret == pdPASS) {
     Serial.println("LED task created successfully");
@@ -2496,7 +2705,7 @@ void setup() {
   
   // Initialize OLED Display
   displayUI = new DisplayUI();
-  if (displayUI->begin()) {
+  if (displayUI->begin(HYDRA_AUDIO_HAS_WM8978)) {
     Serial.println("Display initialized OK");
     
     // Create UI task on Core 0 (Audio runs on Core 1)

@@ -32,6 +32,10 @@ if(BUILD_TESTING)
   add_executable(hydra_audio_hardware_test tests/core/audio_hardware_test.cpp)
   target_include_directories(hydra_audio_hardware_test PRIVATE ${CMAKE_SOURCE_DIR}/include)
   add_test(NAME audio_hardware_pcm24_gpio COMMAND hydra_audio_hardware_test)
+
+  add_executable(hydra_wm8978_test tests/core/wm8978_test.cpp src/audio/hydra_wm8978.cpp)
+  target_include_directories(hydra_wm8978_test PRIVATE ${CMAKE_SOURCE_DIR}/include)
+  add_test(NAME audio_hardware_wm8978_control COMMAND hydra_wm8978_test)
   include(cmake/HydraLive.cmake)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
   add_test(NAME fast_tanh_integrity

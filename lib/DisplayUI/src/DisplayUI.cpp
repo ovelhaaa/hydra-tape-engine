@@ -176,15 +176,23 @@ DisplayUI::DisplayUI() {
 // ============================================================================
 // BEGIN - Initialize display and encoder
 // ============================================================================
-bool DisplayUI::begin() {
-    // Initialize I2C on custom pins
-    Wire.begin(OLED_SDA_PIN, OLED_SCL_PIN);
-    
-    // Create display object
-    display = new Adafruit_SSD1306(OLED_WIDTH, OLED_HEIGHT, &Wire, -1);
-    
-    // Initialize display
-    if (!display->begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDR)) {
+bool DisplayUI::begin(bool sharedBus) {
+    if (sharedBus) {
+        Wire.beginTransmission(OLED_I2C_ADDR);
+        if (Wire.endTransmission() != 0) {
+            Serial.println("SSD1306 address did not ACK");
+            return false;
+        }
+        // Keep the owner's clock for both the display transfer and its restore.
+        const uint32_t clock = Wire.getClock();
+        display = new Adafruit_SSD1306(OLED_WIDTH, OLED_HEIGHT, &Wire, -1, clock, clock);
+    } else {
+        Wire.begin(OLED_SDA_PIN, OLED_SCL_PIN);
+        display = new Adafruit_SSD1306(OLED_WIDTH, OLED_HEIGHT, &Wire, -1);
+    }
+
+    // The bus owner initialized Wire already when the codec shares it.
+    if (!display->begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDR, true, !sharedBus)) {
         Serial.println("SSD1306 init FAILED");
         return false;
     }

@@ -21,14 +21,7 @@ def require(condition, message):
     if not condition:
         raise RuntimeError(message)
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--gates', type=Path, required=True)
-    parser.add_argument('--output', type=Path, default=ROOT/'artifacts/hydra-live-v01-pcm1808-pcm5102-hwtest')
-    args = parser.parse_args()
-    gates = args.gates
-    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    require(not subprocess.check_output(['git','status','--porcelain','--untracked-files=no'],cwd=ROOT,text=True).strip(), 'tracked checkout must be clean')
+def verify_gates(gates):
     static = json.loads((gates/'static.json').read_text())
     require(all(static[k] for k in ('static_matrix_bit_exact','frozen_F3_A_bit_exact','musical_static_bit_exact')), 'static gates')
     require(static['canonical_core_sha256']==sha(ROOT/'dsp/core/tape_core.cpp'), 'core provenance')
@@ -43,14 +36,19 @@ def main():
     for name in ('native','wasm'):
         log=(gates/f'{name}.txt').read_text(encoding='utf-8-sig')
         require('100% tests passed' in log and 'audio_hardware_pcm24_gpio' in log, name+' ctest')
-    assembly=(gates/'audio-task-disassembly.txt').read_text(encoding='utf-8-sig')
+
+
+def verify_assembly(path):
+    assembly=path.read_text(encoding='utf-8-sig')
     require(all(word in assembly for word in ('g_hw_route','g_adc_state','memw','l32i','s32i')), 'mailbox disassembly missing')
     require('__atomic_' not in assembly, 'unexpected out-of-line atomic helper in audio object')
-    source=ROOT/'.pio/build'/ENV
+
+
+def verify_identity(source, commit, environment, flags):
     identity=(source/'hydra_firmware_identity.h').read_text()
     require(f'#define HYDRA_FIRMWARE_COMMIT "{commit}"' in identity,'identity commit/dirty')
-    require(f'#define HYDRA_FIRMWARE_BUILD_NAME "{ENV}"' in identity,'identity environment')
-    for flag,value in FLAGS.items():
+    require(f'#define HYDRA_FIRMWARE_BUILD_NAME "{environment}"' in identity,'identity environment')
+    for flag,value in flags.items():
         require(f'{flag}={value}' in identity,flag)
     paths=subprocess.check_output(['git','ls-files','src','include','lib','dsp/core','host/native/esp32',
                                    'platformio.ini','scripts/build_esp32_dsp.py'],cwd=ROOT,text=True).splitlines()
@@ -60,6 +58,20 @@ def main():
     require(f'#define HYDRA_FIRMWARE_SOURCE_SHA256 "{digest.hexdigest()}"' in identity, 'identity source digest')
     for name in ('firmware.bin','firmware.elf'):
         require((source/name).stat().st_size>0,name)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--gates', type=Path, required=True)
+    parser.add_argument('--output', type=Path, default=ROOT/'artifacts/hydra-live-v01-pcm1808-pcm5102-hwtest')
+    args = parser.parse_args()
+    gates = args.gates
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    require(not subprocess.check_output(['git','status','--porcelain','--untracked-files=no'],cwd=ROOT,text=True).strip(), 'tracked checkout must be clean')
+    verify_gates(gates)
+    verify_assembly(gates/'audio-task-disassembly.txt')
+    source=ROOT/'.pio/build'/ENV
+    verify_identity(source, commit, ENV, FLAGS)
     dest=args.output
     dest.mkdir(parents=True,exist_ok=True)
     require(not any(dest.iterdir()), 'use a fresh package directory')

@@ -1,4 +1,5 @@
 #include "hydra_audio_hardware.hpp"
+#include "hydra_audio_backend.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -26,7 +27,7 @@ int main() {
  phase=0; diagnosticFrame(Route::Left,0,0,phase,l,r); CHECK(l!=0 && r==0);
  phase=0; diagnosticFrame(Route::Right,0,0,phase,l,r); CHECK(l==0 && r!=0);
  phase=0; diagnosticFrame(Route::Tone,0,0,phase,l,r); CHECK(l!=0 && l==r);
- const int pins[]={mclkPin,bclkPin,wsPin,doutPin,dinPin,1,2,4,5,6,7,48,43,44,19,20};
+ const int pins[]={mclkPin,bclkPin,wsPin,doutPin,dinPin,controlSda,controlScl,4,5,6,7,48,43,44,19,20};
  for(unsigned i=0;i<sizeof(pins)/sizeof(*pins);++i) for(unsigned j=i+1;j<sizeof(pins)/sizeof(*pins);++j) CHECK(pins[i]!=pins[j]);
  CHECK(mclkPin!=0 && mclkPin!=3 && mclkPin!=45 && mclkPin!=46 && !(mclkPin>=26 && mclkPin<=37));
  CHECK(160000000ULL*441==11289600ULL*(14*441+76));

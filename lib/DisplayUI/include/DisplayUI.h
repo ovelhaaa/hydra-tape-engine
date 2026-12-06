@@ -156,7 +156,7 @@ public:
     DisplayUI();
     
     // Lifecycle
-    bool begin();
+    bool begin(bool sharedBus = false);
     void update();
     
     // Input handling

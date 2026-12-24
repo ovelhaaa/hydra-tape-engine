@@ -270,6 +270,18 @@ export class HydraUiNativeApi {
     return ed.commands.overflowCount;
   }
 
+  public hydra_ui_text_overflow(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.commands.textOverflowCount;
+  }
+
+  public hydra_ui_poly_overflow(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.commands.polyOverflowCount;
+  }
+
   public hydra_ui_text_arena_used(slot: number): number {
     const ed = this.getSlot(slot);
     if (ed === null) return 0;
@@ -336,6 +348,8 @@ export const HYDRA_UI_EXPORTS = {
   hydra_ui_render: (slot: number): number => gApi.hydra_ui_render(slot),
   hydra_ui_cmd_count: (slot: number): number => gApi.hydra_ui_cmd_count(slot),
   hydra_ui_cmd_overflow: (slot: number): number => gApi.hydra_ui_cmd_overflow(slot),
+  hydra_ui_text_overflow: (slot: number): number => gApi.hydra_ui_text_overflow(slot),
+  hydra_ui_poly_overflow: (slot: number): number => gApi.hydra_ui_poly_overflow(slot),
   hydra_ui_cmd_opcode: (slot: number, idx: number): number => gApi.hydra_ui_cmd_opcode(slot, idx),
   hydra_ui_cmd_x: (slot: number, idx: number): number => gApi.hydra_ui_cmd_x(slot, idx),
   hydra_ui_cmd_y: (slot: number, idx: number): number => gApi.hydra_ui_cmd_y(slot, idx),
@@ -385,6 +399,8 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_render(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_count(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_overflow(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_text_overflow(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_poly_overflow(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_opcode(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_x(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_y(s, 0) +

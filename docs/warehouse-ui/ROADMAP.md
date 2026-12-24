@@ -12,9 +12,16 @@
 - Hardened web host lifecycle (removed `onmessage` monkey-patch, guarded concurrent `AudioContext`, synced bypass/BPM/tempoSource on `ready`), eliminated `'?'` text artifacts and invented `IPS`, removed per-frame DOM polling, and implemented idle RAF parking.
 - Added reproducible Playwright browser suite (`host/web/tests/warehouseBrowser.mjs`), dedicated CI workflow (`.github/workflows/warehouse-ui.yml`), and `VST3_PARAMETER_MAPPING_PROPOSAL.md`.
 
-## Milestone M1.2 — Green CI Sign-Off, Live Browser Visual Audit & Real AudioWorklet Proof
-- **Entry Gate:** Push M1.1 PR and verify green runs on `Core Equivalence CI` (including `validate_warp`, `build_wasm_core`, `test_native_vs_wasm`, `listening_review`, `build_esp32_s3`), `Web Demo`, and `Warehouse UI Verification CI`.
-- Inspect captured Playwright Chromium screenshots (`1440×900`, `1280×720`, HiDPI 2x) and verify live Web AudioWorklet + WASM playback, microphone routing, live recording, and offline BWF WAV render in desktop browsers.
+## Milestone M1.1.1 (Completed Locally — CI Recovery, Browser Validation & Native UI Verification)
+- Standardized root Warehouse UI dependency management on `npm` with a real generated `package-lock.json` (removing conflicting `bun.lock`, preserving `tools/phase6-listening-lab/package-lock.json` and `@geastack/compiler@1.0.101`) and configured per-job `cache-dependency-path` in `.github/workflows/warehouse-ui.yml`.
+- Fixed incorrect preset navigation coordinates (`(892, 41)` -> authoritative `(932, 45)` / `(650, 45)` derived from `HydraLayout.ts`) and fixed immediate post-double-click knob drag consumption in `HydraEditor.ts`.
+- Verified real Emscripten 3.1.62 WASM + Chrome AudioWorklet integration (`13/13` checks passing under `--require-wasm`, including 5-tab controls, 7 presets, v2 JSON round-trip, pre-init WASM readback, suspend/resume, scaling `75%..200%` × DPR `1/2`, GitHub Pages `/hydra-tape-engine/` subpath, and 8 live screenshots).
+- Extended GeaStack native C++20 verification to 17 deterministic representative states with 5-category field-level `RenderCommandBuffer` parity (`STATE`, `COMMAND_STRUCTURE`, `COMMAND_GEOMETRY`, `COMMAND_COLOR`, `TEXT`).
+- GitHub Actions verification pending repository push.
+
+## Milestone M1.2 — Visual Refinement & Live Studio Polish
+- **Entry Gate:** Push M1.1.1 and verify green GitHub Actions runs on `Core Equivalence CI`, `Web Demo`, and `Warehouse UI Verification CI` (all 4 jobs).
+- Inspect captured Playwright Chromium screenshots (`01_warehouse_default.png` through `08_warehouse_scaled_150.png`) and refine visual polish, live mic/recording/offline-WAV browser workflows, and ergonomics before advancing to M2.
 - Close any browser-only visual or interaction polish findings before advancing to M2.
 
 ## Milestone M2 — Visual Polish, Custom Emblem & Opt-In Telemetry

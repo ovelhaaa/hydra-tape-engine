@@ -150,6 +150,7 @@ class HydraProcessor extends AudioWorkletProcessor {
         prepare: this.module.cwrap('hydra_dsp_prepare', 'number', ['number', 'number', 'number']),
         reset: this.module.cwrap('hydra_dsp_reset', null, ['number']),
         setParameter: this.module.cwrap('hydra_dsp_set_parameter', 'number', ['number', 'number', 'number']),
+        getParameter: this.module.cwrap('hydra_dsp_get_parameter', 'number', ['number', 'number', 'number']),
         commit: this.module.cwrap('hydra_dsp_commit', 'number', ['number']),
         process: this.module.cwrap('hydra_dsp_process', 'number', ['number', 'number', 'number', 'number', 'number', 'number']),
         getReverseDiagnostics: this.module.cwrap('hydra_dsp_get_reverse_diagnostics', 'number', ['number', 'number', 'number', 'number', 'number']),
@@ -175,6 +176,7 @@ class HydraProcessor extends AudioWorkletProcessor {
       this.tapTempoStatePtr = this.module._malloc(32);
       this.midiClockStatePtr = this.module._malloc(48);
       this.tempoSourcePtr = this.module._malloc(4);
+      this.paramReadPtr = this.module._malloc(4);
 
       const handlePtr = this.module._malloc(4);
       const res = this.api.create(sampleRate, 4000.0, 16100.0, handlePtr);
@@ -236,7 +238,13 @@ class HydraProcessor extends AudioWorkletProcessor {
       if (this.outR) this.module._free(this.outR);
       if (this.transportStatePtr) this.module._free(this.transportStatePtr);
       if (this.reverseDiagPtr) this.module._free(this.reverseDiagPtr);
-      this.inL = this.inR = this.outL = this.outR = this.transportStatePtr = this.reverseDiagPtr = 0;
+      if (this.tapTempoStatePtr) this.module._free(this.tapTempoStatePtr);
+      if (this.midiClockStatePtr) this.module._free(this.midiClockStatePtr);
+      if (this.tempoSourcePtr) this.module._free(this.tempoSourcePtr);
+      if (this.paramReadPtr) this.module._free(this.paramReadPtr);
+      this.inL = this.inR = this.outL = this.outR = 0;
+      this.transportStatePtr = this.reverseDiagPtr = 0;
+      this.tapTempoStatePtr = this.midiClockStatePtr = this.tempoSourcePtr = this.paramReadPtr = 0;
     }
   }
 
@@ -336,6 +344,34 @@ class HydraProcessor extends AudioWorkletProcessor {
       if (this.api.midiClockReset) this.api.midiClockReset(this.handle);
     } else if (msg.type === 'setTempoSource') {
       if (this.api.setTempoSource) this.api.setTempoSource(this.handle, Number(msg.source));
+    } else if (msg.type === 'queryDiagnostics') {
+      const params = {};
+      if (this.paramReadPtr && this.api.getParameter) {
+        const pView = new DataView((this.module.HEAPU8 || this.module.HEAP32).buffer, this.paramReadPtr, 4);
+        for (let id = 0; id < 38; id++) {
+          if (id === 29) continue; // momentary reset command
+          if (this.api.getParameter(this.handle, id, this.paramReadPtr) === 0) {
+            params[id] = pView.getFloat32(0, true);
+          }
+        }
+      }
+      let transportBpm = null;
+      if (this.transportStatePtr && this.api.transportGetState && this.api.transportGetState(this.handle, this.transportStatePtr) === 0) {
+        const tView = new DataView((this.module.HEAPU8 || this.module.HEAP32).buffer, this.transportStatePtr, 72);
+        transportBpm = tView.getFloat32(0, true);
+      }
+      this.port.postMessage({
+        type: 'diagnostics',
+        requestId: msg.requestId ?? null,
+        ready: this.ready,
+        bypass: this.bypass,
+        bypassMixCurrent: this.bypassMixCurrent,
+        bypassMixTarget: this.bypassMixTarget,
+        totalFramesProcessed: this.totalFramesProcessed || 0,
+        sampleRate: typeof sampleRate !== 'undefined' ? sampleRate : 48000,
+        transportBpm,
+        params
+      });
     }
   }
 

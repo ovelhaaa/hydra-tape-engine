@@ -60,9 +60,94 @@ if (runRes.status !== 0) {
 
 const data = JSON.parse(runRes.stdout);
 data.elapsedMs = elapsedMs;
+
+// Cross-check report integrity against canonical 38-parameter inventory
+const inventory = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'ui/hydra/model/hydra_param_inventory.json'), 'utf8')
+);
+const expectedById = new Map(inventory.parameters.map((p) => [p.id, p]));
+const seenIds = new Set();
+const violations = [];
+
+if (!Array.isArray(data.results)) {
+  violations.push('Report results field is missing or not an array');
+} else {
+  for (const row of data.results) {
+    if (!Number.isInteger(row.id) || row.id < 0 || row.id >= inventory.dspParamCount) {
+      violations.push(`Invalid parameter id: ${row.id}`);
+      continue;
+    }
+    if (seenIds.has(row.id)) {
+      violations.push(`Duplicate parameter id in report: ${row.id}`);
+    }
+    seenIds.add(row.id);
+
+    const expected = expectedById.get(row.id);
+    if (!expected) {
+      violations.push(`Unexpected parameter id not in inventory: ${row.id}`);
+    } else if (row.key !== expected.key) {
+      violations.push(`Key mismatch for id ${row.id}: report=${row.key} vs inventory=${expected.key}`);
+    }
+
+    for (const numField of ['baselineVal', 'testVal', 'diffRms', 'diffPeak', 'stereoDiffDelta', 'testPeak']) {
+      if (typeof row[numField] !== 'number' || !Number.isFinite(row[numField])) {
+        violations.push(`Non-finite ${numField} for id ${row.id} (${row.key}): ${row[numField]}`);
+      }
+    }
+    if (row.allFinite !== true) {
+      violations.push(`allFinite !== true for id ${row.id} (${row.key})`);
+    }
+    if (row.passed !== true) {
+      violations.push(`passed !== true for id ${row.id} (${row.key})`);
+    }
+  }
+
+  for (const [id, entry] of expectedById.entries()) {
+    if (!seenIds.has(id)) {
+      violations.push(`Missing supported DSP parameter id ${id} (${entry.key})`);
+    }
+  }
+}
+
+const persistentCount = inventory.parameters.filter((p) => p.id !== 29).length;
+const momentaryCommandCount = inventory.parameters.filter((p) => p.id === 29).length;
+
+if (data.totalParamsTested !== inventory.dspParamCount) {
+  violations.push(`totalParamsTested=${data.totalParamsTested}, expected ${inventory.dspParamCount}`);
+}
+if (data.passedCount !== inventory.dspParamCount) {
+  violations.push(`passedCount=${data.passedCount}, expected ${inventory.dspParamCount}`);
+}
+if (data.directAudioVerified + data.conditionalAudioVerified !== inventory.dspParamCount) {
+  violations.push(
+    `direct (${data.directAudioVerified}) + conditional (${data.conditionalAudioVerified}) != ${inventory.dspParamCount}`
+  );
+}
+if (persistentCount !== 37 || momentaryCommandCount !== 1) {
+  violations.push(
+    `Expected 37 persistent fields + 1 momentary reset command, got ${persistentCount} + ${momentaryCommandCount}`
+  );
+}
+
+data.verification = {
+  scope: 'native_cpp_dsp_parameter_level',
+  note: 'Native C++ DSP parameter-level validation (distinct from browser-to-DSP audio verification).',
+  persistentControlFields: persistentCount,
+  momentaryResetCommands: momentaryCommandCount,
+  uniqueIdsVerified: seenIds.size,
+  violations,
+  passed: violations.length === 0,
+};
+
 fs.writeFileSync(REPORT, JSON.stringify(data, null, 2), 'utf8');
+
+if (violations.length > 0) {
+  console.error('[audio-params] Report verification FAILED:\n  - ' + violations.join('\n  - '));
+  process.exit(1);
+}
 
 console.log(
   `[audio-params] PASS — ${data.passedCount}/${data.totalParamsTested} params audio-verified ` +
-    `(${data.directAudioVerified} direct AUDIO_VERIFIED, ${data.conditionalAudioVerified} CONDITIONAL audio-verified) in ${elapsedMs}ms`
+    `(${data.directAudioVerified} direct AUDIO_VERIFIED, ${data.conditionalAudioVerified} CONDITIONAL audio-verified; ` +
+    `${persistentCount} persistent fields + ${momentaryCommandCount} momentary reset command) in ${elapsedMs}ms`
 );

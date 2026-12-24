@@ -236,9 +236,10 @@ function waitForWorkletReady(node) {
 }
 
 let audioGraphInitPromise = null;
+let workletReady = false;
 
 async function ensureAudioGraph() {
-  if (context) return;
+  if (context && fxNode && workletReady) return;
   if (audioGraphInitPromise) return audioGraphInitPromise;
 
   audioGraphInitPromise = (async () => {
@@ -248,38 +249,64 @@ async function ensureAudioGraph() {
     const wasmBinary = await getWasmBinary();
     
     const nextContext = new AudioContext({ sampleRate: 48000 });
-    await nextContext.audioWorklet.addModule('./hydra-processor.js');
-    
-    const nextFxNode = new AudioWorkletNode(nextContext, 'hydra-processor', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-      processorOptions: {
-        wasmBinary: wasmBinary
-      }
-    });
+    try {
+      await nextContext.audioWorklet.addModule('./hydra-processor.js');
+      
+      const nextFxNode = new AudioWorkletNode(nextContext, 'hydra-processor', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions: {
+          wasmBinary: wasmBinary
+        }
+      });
 
-    context = nextContext;
-    fxNode = nextFxNode;
+      const readyPromise = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          reject(new Error('Timeout waiting for Hydra worklet readiness'));
+        }, 10000);
 
-    fxNode.port.onmessage = (event) => {
-      if (event.data?.type === 'ready') {
-        setStatus('WASM initialized in AudioWorklet context.', 'success');
-        syncAllParams();
-        notifyWarehouseState();
-      } else if (event.data?.type === 'error') {
-        setStatus(`Worklet Exception: ${event.data.message}`, 'error');
-        setActionFeedback('Worklet execution failed', 'error');
-        notifyWarehouseState();
-      } else if (event.data?.type === 'stateAck') {
-        engineState[event.data.key] = event.data.value;
-      } else if (event.data?.type === 'transportTelemetry') {
-        updateTransportUI(event.data);
-        emitWarehouseTelemetry(event.data);
+        nextFxNode.port.onmessage = (event) => {
+          if (event.data?.type === 'ready') {
+            clearTimeout(timeout);
+            workletReady = true;
+            setStatus('WASM initialized in AudioWorklet context.', 'success');
+            syncAllParams(nextFxNode);
+            notifyWarehouseState();
+            resolve();
+          } else if (event.data?.type === 'error') {
+            clearTimeout(timeout);
+            const msg = event.data.message || 'Hydra worklet failed to initialize';
+            setStatus(`Worklet Exception: ${msg}`, 'error');
+            setActionFeedback('Worklet execution failed', 'error');
+            notifyWarehouseState();
+            reject(new Error(msg));
+          } else if (event.data?.type === 'stateAck') {
+            engineState[event.data.key] = event.data.value;
+          } else if (event.data?.type === 'transportTelemetry') {
+            updateTransportUI(event.data);
+            emitWarehouseTelemetry(event.data);
+          }
+        };
+      });
+
+      context = nextContext;
+      fxNode = nextFxNode;
+      await readyPromise;
+      startPerformanceMonitor();
+    } catch (error) {
+      workletReady = false;
+      if (context === nextContext) {
+        context = null;
+        fxNode = null;
       }
-    };
-    
-    startPerformanceMonitor();
+      try {
+        await nextContext.close();
+      } catch {
+        // Ignore close errors during failed startup rollback
+      }
+      throw error;
+    }
   })();
 
   try {
@@ -1086,6 +1113,8 @@ function buildWarehouseSnapshot() {
     : [];
   return {
     audioStarted: Boolean(context && context.state === 'running'),
+    workletReady: Boolean(fxNode && workletReady),
+    audioContextState: context ? context.state : 'uninitialized',
     connected,
     bypassed: bypass,
     playing: Boolean(player && !player.paused),

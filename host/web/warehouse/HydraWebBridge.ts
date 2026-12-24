@@ -54,6 +54,8 @@ export interface HydraTransportTelemetry {
 
 export interface HydraRuntimeSnapshot {
   audioStarted: boolean;
+  workletReady?: boolean;
+  audioContextState?: string;
   connected: boolean;
   bypassed: boolean;
   playing: boolean;

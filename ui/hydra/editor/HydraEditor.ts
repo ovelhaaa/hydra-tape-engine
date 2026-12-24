@@ -257,6 +257,9 @@ export class HydraEditor {
         this.resetParameterToDefault(targetId);
         this.state.dragKind = HIT_NONE;
         this.state.dragParamId = -1;
+        this.state.lastClickKind = HIT_NONE;
+        this.state.lastClickTargetId = -1;
+        this.state.lastClickTimeMs = -10000;
         return 1;
       }
       this.state.dragKind = HIT_KNOB;
@@ -347,6 +350,11 @@ export class HydraEditor {
     if (this.state.dragKind === HIT_KNOB && this.state.dragParamId >= 0) {
       const dy = y - this.state.dragLastY;
       this.state.dragLastY = y;
+      if (Math.abs(y - this.state.dragStartY) > 3.0) {
+        this.state.lastClickKind = HIT_NONE;
+        this.state.lastClickTargetId = -1;
+        this.state.lastClickTimeMs = -10000;
+      }
       const isFine = hasPointerModifier(modifiers, POINTER_MOD_SHIFT);
       this.state.dragFine = isFine ? 1 : 0;
       const desc = getHydraParamDescriptor(this.state.dragParamId);

@@ -233,8 +233,7 @@ if(BUILD_WEB)
   )
 
   set(HYDRA_WEB_DIR "${CMAKE_BINARY_DIR}/web")
-  add_custom_command(
-    TARGET hydra_dsp_web POST_BUILD
+  add_custom_target(hydra_web_assets
     COMMAND ${CMAKE_COMMAND} -E make_directory "${HYDRA_WEB_DIR}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${HYDRA_WEB_DIR}/warehouse"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${HYDRA_WEB_DIR}/assets"
@@ -256,8 +255,10 @@ if(BUILD_WEB)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       "${CMAKE_CURRENT_SOURCE_DIR}/host/web/assets/warehouse-logo.jpg"
       "${HYDRA_WEB_DIR}/assets"
+    COMMENT "Synchronizing HYDRA web runtime and Warehouse UI bundle into ${HYDRA_WEB_DIR}"
     VERBATIM
   )
+  add_dependencies(hydra_dsp_web hydra_web_assets)
 
   if(BUILD_TESTING)
     # Ensure Node-targeted Emscripten outputs remain unambiguously CommonJS

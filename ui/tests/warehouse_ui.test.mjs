@@ -738,3 +738,79 @@ test('Tape reels park cleanly when disconnected and all 5 tabs stay well below R
   assert.ok(maxPoly > 10 && maxPoly < M.MAX_POLY_POINTS * 0.25, `Peak poly points ${maxPoly} out of expected range`);
 });
 
+// ============================================================================
+// 16. M1.1.1 Regression Guards: Preset Stepper Coordinates, Drag After DblClick, Lockfile Authority
+// ============================================================================
+test('Preset prev/next stepper coordinates derive cleanly from HydraLayout and step across all 7 presets', () => {
+  const editor = new M.HydraEditor();
+  editor.renderFrame();
+
+  const prevX = M.PRESET_BAR_X + M.PRESET_STEP_W * 0.5;
+  const nextX = M.PRESET_BAR_X + M.PRESET_BAR_W - M.PRESET_STEP_W * 0.5;
+  const presetY = M.PRESET_BAR_Y + M.PRESET_BAR_H * 0.5;
+
+  // Confirm historical buggy coordinate (892, 41) does NOT hit HIT_PRESET_NEXT
+  const out = new M.HitTestResult();
+  assert.equal(editor.hits.hitTest(892, 41, out), 0, 'Historical buggy coordinate (892, 41) must not hit preset next');
+  assert.equal(editor.hits.hitTest(nextX, presetY, out), 1);
+  assert.equal(out.kind, M.HIT_PRESET_NEXT);
+  assert.equal(editor.hits.hitTest(prevX, presetY, out), 1);
+  assert.equal(out.kind, M.HIT_PRESET_PREV);
+
+  // Step forward 0 -> 1 -> 2, then backward 2 -> 1 -> 0 -> 6 (wrap)
+  editor.onPointerDown(nextX, presetY, 0, 100);
+  editor.onPointerUp();
+  assert.equal(editor.state.presetIndex, 1);
+
+  editor.onPointerDown(nextX, presetY, 0, 200);
+  editor.onPointerUp();
+  assert.equal(editor.state.presetIndex, 2);
+
+  editor.onPointerDown(prevX, presetY, 0, 300);
+  editor.onPointerUp();
+  assert.equal(editor.state.presetIndex, 1);
+
+  editor.onPointerDown(prevX, presetY, 0, 400);
+  editor.onPointerUp();
+  assert.equal(editor.state.presetIndex, 0);
+
+  editor.onPointerDown(prevX, presetY, 0, 500);
+  editor.onPointerUp();
+  assert.equal(editor.state.presetIndex, M.HYDRA_FACTORY_PRESETS.length - 1);
+});
+
+test('Immediate knob drag right after double-click reset is not misclassified as a second double-click', () => {
+  const editor = new M.HydraEditor();
+  editor.renderFrame();
+
+  const kx = M.PERF_PANEL_X + 20 + ((M.PERF_PANEL_W - 40) / 5) * 0.5;
+  const ky = M.PERF_PANEL_Y + 114;
+
+  editor.setParameterValue(M.HYDRA_PARAM_DELAY_MS, 900);
+  editor.onPointerDown(kx, ky, M.POINTER_MOD_DOUBLE_CLICK, 100);
+  editor.onPointerUp();
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 500);
+
+  // Immediately start dragging 10ms later (well inside DOUBLE_CLICK_WINDOW_MS)
+  editor.onPointerDown(kx, ky, M.POINTER_MOD_NONE, 110);
+  editor.onPointerMove(kx, ky - 40, M.POINTER_MOD_NONE);
+  editor.onPointerUp();
+  assert.ok(
+    editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS) > 700,
+    'Drag immediately following double-click reset must adjust parameter normally'
+  );
+});
+
+test('Root dependency management is standardized on npm package-lock.json with pinned @geastack/compiler@1.0.101', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.devDependencies['@geastack/compiler'], '1.0.101');
+  assert.equal(fs.existsSync(path.join(ROOT, 'package-lock.json')), true, 'Root package-lock.json must exist');
+  assert.equal(fs.existsSync(path.join(ROOT, 'bun.lock')), false, 'Conflicting root bun.lock must not exist');
+  assert.equal(
+    fs.existsSync(path.join(ROOT, 'tools/phase6-listening-lab/package-lock.json')),
+    true,
+    'Listening-lab independent package-lock.json must be preserved'
+  );
+});
+
+

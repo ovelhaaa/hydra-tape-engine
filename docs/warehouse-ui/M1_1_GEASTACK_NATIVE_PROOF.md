@@ -60,4 +60,7 @@ No manual C++ reimplementation of the editor was written. Instead, `scripts/geas
 - **500-Frame Native Stress Test:** `minCmds = 571`, `maxCmds = 573`, `maxOverflow = 0`, `questionMarks = 0`, total time `11.373 ms` = **`22.75 µs/frame`** (~43,960 FPS headless command-generation throughput).
 
 ## 4. What This Proves for Future Native VST3 (M2/M3)
-This proves that the exact TypeScript HYDRA UI (`ui/warehouse/` + `ui/hydra/`) compiles in strict mode without `--dynamic-fallback`, links cleanly into a native C++20 binary, executes without runtime crashes or overflows, and generates bit-identical `RenderCommandBuffer` opcodes and ASCII text streams to the browser engine at **~23 µs/frame**.
+This proves that the exact TypeScript HYDRA UI (`ui/warehouse/` + `ui/hydra/`) compiles in strict mode without `--dynamic-fallback`, links cleanly into a native C++20 binary, executes without runtime crashes or overflows, and generates identical `RenderCommandBuffer` command streams to the browser engine at headless throughput.
+
+> **Scope Clarification (M1.1.1):** M1.1 originally compared summary command counts and FNV-1a opcode/text hashes. In **M1.1.1**, `scripts/geastack_native_proof.mjs` and `ui/native/hydra_geastack_native_proof.cpp` were extended to perform full field-level comparison across 17 representative deterministic states (`STATE_PARITY`, `COMMAND_STRUCTURE_PARITY`, `COMMAND_GEOMETRY_PARITY`, `COMMAND_COLOR_PARITY`, and `TEXT_PARITY`), writing `build-geastack-proof/command_parity_report.json`. This verifies **render-command equivalence**, NOT rasterized pixel-level native rendering equivalence (a complete native graphics backend is outside M1.1.1). See `docs/warehouse-ui/M1_1_1_RESULTS.md` for full M1.1.1 metrics.
+

@@ -160,7 +160,7 @@ export function drawHydraHeadConsole(
     dispW,
     tempoRowH,
     formatFixedNumber(bpmVal, 1),
-    'BPM · TAP OR KNOB',
+    'BPM | TAP OR KNOB',
     tapFlashing ? WH_ORANGE_LIT : WH_INK_LIGHT,
     tapFlashing || state.tapStatus === 2,
     18

@@ -23,9 +23,16 @@ import {
 import { HydraWebBridge, HydraWebRuntime } from './HydraWebBridge';
 import { WebHostControls } from './WebHostControls';
 
+export interface WarehouseRenderMetrics {
+  paintCount: number;
+  lastCommandCount: number;
+  rafActive: boolean;
+}
+
 export interface MountedWarehouseEditor {
   editor: HydraEditor;
   bridge: HydraWebBridge;
+  getRenderMetrics: () => WarehouseRenderMetrics;
   dispose: () => void;
 }
 
@@ -66,11 +73,13 @@ export function mountWarehouseEditor(
   const ctx = canvas.getContext('2d', { alpha: false });
 
   let fpsCapMs = 16.0; // ~60 FPS default
+  let hostLowPowerMode = runtime.getSnapshot().lowPowerMode;
   let lastRenderAt = 0;
   let rafId = 0;
   let disposed = false;
   let activePointerId: number | null = null;
   let tabHidden = document.hidden;
+  let paintCount = 0;
 
   const reducedMotion =
     typeof window !== 'undefined' &&
@@ -79,6 +88,68 @@ export function mountWarehouseEditor(
   if (reducedMotion) {
     editor.setAnimationPaused(true);
   }
+
+  const shouldAnimateContinuous = (): boolean => {
+    if (disposed || tabHidden) return false;
+    const st = editor.state;
+    if (st.tapFlashUntilMs > 0) return true;
+    if (st.animationPaused !== 0) return false;
+    if (st.bypassed !== 0) return false;
+    if (st.hostRoutingState === 2) return false;
+    if (st.params[22] >= 0.5) return false; // freeze
+    return true;
+  };
+
+  const paintNow = () => {
+    if (!ctx || disposed) return;
+    editor.renderFrame();
+    renderer.render(ctx, editor.commands, {
+      logicalWidth: HYDRA_LOGICAL_WIDTH,
+      logicalHeight: HYDRA_LOGICAL_HEIGHT,
+      dpr: window.devicePixelRatio || 1,
+    });
+    paintCount += 1;
+  };
+
+  const scheduleLoop = () => {
+    if (disposed || rafId !== 0) return;
+    if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
+      rafId = requestAnimationFrame(loop);
+    }
+  };
+
+  const unsubscribePreview = runtime.subscribe({
+    onStateChange: (snap) => {
+      hostLowPowerMode = snap.lowPowerMode;
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onParamChange: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onControlStateApplied: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onBypassChange: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onTelemetry: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+    },
+  });
 
   const resizeCanvas = () => {
     const rect = stage.getBoundingClientRect();
@@ -114,6 +185,7 @@ export function mountWarehouseEditor(
     onToggleAnimationPaused: (paused) => {
       editor.setAnimationPaused(paused);
       paintNow();
+      scheduleLoop();
     },
     onChromeVisibilityChange: () => {
       requestAnimationFrame(resizeCanvas);
@@ -126,16 +198,6 @@ export function mountWarehouseEditor(
 
   shell.appendChild(stage);
   container.appendChild(shell);
-
-  const paintNow = () => {
-    if (!ctx) return;
-    editor.renderFrame();
-    renderer.render(ctx, editor.commands, {
-      logicalWidth: HYDRA_LOGICAL_WIDTH,
-      logicalHeight: HYDRA_LOGICAL_HEIGHT,
-      dpr: window.devicePixelRatio || 1,
-    });
-  };
 
   const toLogical = (clientX: number, clientY: number): [number, number] => {
     const rect = canvas.getBoundingClientRect();
@@ -162,6 +224,7 @@ export function mountWarehouseEditor(
       }
     }
     paintNow();
+    scheduleLoop();
   };
 
   const onPointerMove = (e: PointerEvent) => {
@@ -172,6 +235,7 @@ export function mountWarehouseEditor(
       if (editor.state.dirty.hasDirty !== 0) {
         paintNow();
       }
+      scheduleLoop();
     }
   };
 
@@ -190,6 +254,7 @@ export function mountWarehouseEditor(
     if (changed !== 0) {
       bridge.flushEditorEvents();
       paintNow();
+      scheduleLoop();
     }
   };
 
@@ -207,6 +272,7 @@ export function mountWarehouseEditor(
     editor.onPointerUp();
     bridge.flushEditorEvents();
     paintNow();
+    scheduleLoop();
   };
 
   const onWheel = (e: WheelEvent) => {
@@ -216,6 +282,7 @@ export function mountWarehouseEditor(
       e.preventDefault();
       bridge.flushEditorEvents();
       paintNow();
+      scheduleLoop();
     }
   };
 
@@ -223,6 +290,7 @@ export function mountWarehouseEditor(
     tabHidden = document.hidden;
     if (!tabHidden) {
       editor.state.lastAnimTimeMs = performance.now();
+      scheduleLoop();
     }
   };
 
@@ -237,33 +305,42 @@ export function mountWarehouseEditor(
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   const loop = (nowMs: number) => {
-    if (disposed) return;
-    rafId = requestAnimationFrame(loop);
+    rafId = 0;
+    if (disposed || tabHidden) return;
 
-    if (tabHidden) return;
-
-    const effectiveCap = runtime.getSnapshot().lowPowerMode ? Math.max(fpsCapMs, 50.0) : fpsCapMs;
-    if (nowMs - lastRenderAt < effectiveCap && editor.state.dirty.hasDirty === 0) {
-      return;
+    const effectiveCap = hostLowPowerMode ? Math.max(fpsCapMs, 50.0) : fpsCapMs;
+    if (nowMs - lastRenderAt >= effectiveCap || editor.state.dirty.hasDirty !== 0) {
+      const animChanged = editor.tick(nowMs);
+      if (animChanged !== 0 || editor.state.dirty.hasDirty !== 0) {
+        lastRenderAt = nowMs;
+        paintNow();
+      }
     }
 
-    const animChanged = editor.tick(nowMs);
-    if (animChanged !== 0 || editor.state.dirty.hasDirty !== 0) {
-      lastRenderAt = nowMs;
-      paintNow();
+    if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
+      rafId = requestAnimationFrame(loop);
     }
   };
 
   resizeCanvas();
   paintNow();
-  rafId = requestAnimationFrame(loop);
+  scheduleLoop();
 
-  return {
+  const mounted: MountedWarehouseEditor = {
     editor,
     bridge,
+    getRenderMetrics: () => ({
+      paintCount,
+      lastCommandCount: editor.commands.count,
+      rafActive: rafId !== 0,
+    }),
     dispose: () => {
       disposed = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      unsubscribePreview();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUpOrCancel);
@@ -278,14 +355,24 @@ export function mountWarehouseEditor(
       container.innerHTML = '';
       container.hidden = true;
       document.body.classList.remove('hydra-warehouse-mode');
+      if (window.__HYDRA_WAREHOUSE_INSTANCE__ === mounted) {
+        delete window.__HYDRA_WAREHOUSE_INSTANCE__;
+      }
     },
   };
+
+  if (typeof window !== 'undefined') {
+    window.__HYDRA_WAREHOUSE_INSTANCE__ = mounted;
+  }
+
+  return mounted;
 }
 
-// Expose stable global hook for `host/web/main.js` dynamic boot
+// Expose stable global hooks for `host/web/main.js` dynamic boot & automated tests
 declare global {
   interface Window {
     __HYDRA_WAREHOUSE_MOUNT__?: typeof mountWarehouseEditor;
+    __HYDRA_WAREHOUSE_INSTANCE__?: MountedWarehouseEditor;
   }
 }
 

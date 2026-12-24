@@ -355,6 +355,8 @@ export function drawHydraTapeTransport(
   const isFreeze = state.getParam(HYDRA_PARAM_FREEZE) >= 0.5;
   const isWarp = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   const isBypassed = state.bypassed !== 0;
+  const isDisconnected = state.hostRoutingState === 2;
+  const isStandby = state.hostRoutingState === 1;
   const speedVal = Math.round(state.getParam(HYDRA_PARAM_TAPE_SPEED));
 
   const statusX = 312;
@@ -369,12 +371,15 @@ export function drawHydraTapeTransport(
     statusH,
     WH_RADIUS_CONTROL,
     1.0,
-    isFreeze ? WH_AMBER : isWarp || isReverse ? WH_ORANGE : WH_DARK_BORDER
+    isDisconnected || isFreeze ? WH_AMBER : isWarp || isReverse ? WH_ORANGE : WH_DARK_BORDER
   );
 
   let modeText = 'FWD ECHO';
   let modeCol = isDelayOn ? WH_INK_LIGHT : WH_WARM_GRAY;
-  if (isBypassed) {
+  if (isDisconnected) {
+    modeText = 'DSP DISCONNECTED';
+    modeCol = WH_AMBER;
+  } else if (isBypassed) {
     modeText = 'BYPASSED';
     modeCol = WH_WARM_GRAY;
   } else if (isFreeze) {
@@ -391,12 +396,21 @@ export function drawHydraTapeTransport(
     modeCol = WH_OLIVE;
   }
 
-  cmd.drawText(modeText, statusX + statusW * 0.5, statusY + 24, 11.0, modeCol, TEXT_ALIGN_CENTER, 1, 1);
+  cmd.drawText(
+    modeText,
+    statusX + statusW * 0.5,
+    statusY + 24,
+    isDisconnected ? 9.5 : 11.0,
+    modeCol,
+    TEXT_ALIGN_CENTER,
+    1,
+    1
+  );
 
   // Direction chevron graphic
   const arrowY = statusY + 41;
   const arrowCx = statusX + statusW * 0.5;
-  if (!isBypassed && !isFreeze) {
+  if (!isDisconnected && !isBypassed && !isFreeze) {
     const dir = isReverse ? -1 : 1;
     cmd.drawLine(arrowCx - 28, arrowY, arrowCx + 28, arrowY, 1.5, WH_ORANGE);
     const tipX = arrowCx + dir * 28;
@@ -407,14 +421,13 @@ export function drawHydraTapeTransport(
     cmd.fillPolygonRange(pTri, 3, WH_ORANGE);
   } else {
     // Pause / Hold bars
-    cmd.fillRect(arrowCx - 7, arrowY - 4, 4, 8, isFreeze ? WH_AMBER : WH_WARM_GRAY);
-    cmd.fillRect(arrowCx + 3, arrowY - 4, 4, 8, isFreeze ? WH_AMBER : WH_WARM_GRAY);
+    cmd.fillRect(arrowCx - 7, arrowY - 4, 4, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
+    cmd.fillRect(arrowCx + 3, arrowY - 4, 4, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
   }
 
-  // Tape speed sub-readout
-  const ipsApprox = (3.75 + (speedVal / 100.0) * 11.25).toFixed(1);
+  // Honest virtual tape speed readout (DSP models tapeSpeed 0..100%, not physical IPS)
   cmd.drawText(
-    'CAPSTAN ' + String(speedVal) + '% (' + ipsApprox + ' IPS)',
+    'TAPE SPEED ' + String(speedVal) + '%',
     statusX + statusW * 0.5,
     statusY + 59,
     7.5,
@@ -443,7 +456,7 @@ export function drawHydraTapeTransport(
   cmd.strokePolylineRange(pathStart, 6, 1.2, WH_TAPE_EDGE);
 
   // Subtle animated tape-travel markers along straight headblock run (artistic motion cue)
-  if (!isBypassed && !isFreeze) {
+  if (!isDisconnected && !isBypassed && !isFreeze) {
     const dashStep = 24;
     const spanStart = 284;
     const spanEnd = 510;
@@ -498,12 +511,22 @@ export function drawHydraTapeTransport(
     1,
     1
   );
+  const rightLegend =
+    state.reverseClamped !== 0
+      ? 'REV BUFFER LIMITED'
+      : isDisconnected
+      ? 'HOST DRY PASSTHROUGH'
+      : isStandby
+      ? 'WEB AUDIO STANDBY'
+      : 'STEREO MAGNETIC PATH';
+  const rightLegendCol =
+    state.reverseClamped !== 0 || isDisconnected ? WH_AMBER : WH_WARM_GRAY;
   cmd.drawText(
-    state.reverseClamped !== 0 ? 'REV BUFFER LIMITED' : 'STEREO MAGNETIC PATH',
+    rightLegend,
     x + w - 24,
     y + h - 12,
     7.5,
-    state.reverseClamped !== 0 ? WH_AMBER : WH_WARM_GRAY,
+    rightLegendCol,
     TEXT_ALIGN_RIGHT,
     1,
     1

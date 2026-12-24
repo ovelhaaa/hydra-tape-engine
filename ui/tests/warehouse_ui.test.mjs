@@ -519,3 +519,222 @@ test('Portable shared UI directories (`ui/warehouse/`, `ui/hydra/`) contain ZERO
   scanDir(path.join(ROOT, 'ui/warehouse'));
   scanDir(path.join(ROOT, 'ui/hydra'));
 });
+
+// ============================================================================
+// 11. M1.1 Preset Edge Cases, Dirty Indicator Reset & No Browser-Only Keys
+// ============================================================================
+test('Preset dirty indicator resets when parameter returns to saved value and rejects invalid payloads', () => {
+  const editor = new M.HydraEditor();
+  editor.state.applyPresetIndex(0);
+  assert.equal(editor.state.presetModified, 0);
+
+  const origTime = editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  editor.setParameterValue(M.HYDRA_PARAM_DELAY_MS, 920);
+  assert.equal(editor.state.presetModified, 1, 'Modifying a parameter must mark preset dirty');
+
+  editor.setParameterValue(M.HYDRA_PARAM_DELAY_MS, origTime);
+  assert.equal(editor.state.presetModified, 0, 'Returning parameter to saved preset value must clear dirty flag');
+
+  // Serialized preset must NEVER contain browser-only or editor-only state
+  const exportedObj = {};
+  for (let id = 0; id < M.HYDRA_PARAM_COUNT; id++) {
+    if (id === M.HYDRA_PARAM_RESET) continue;
+    exportedObj[M.getHydraParamDescriptor(id).key] = editor.getParameterValue(id);
+  }
+  const serialized = JSON.parse(serializePreset(exportedObj, { name: 'Clean Check' }));
+  const forbiddenKeys = ['lowPowerMode', 'animationPaused', 'hostRoutingState', 'activeTab', 'fpsCap', 'micActive', 'recording'];
+  for (const k of forbiddenKeys) {
+    assert.equal(Object.prototype.hasOwnProperty.call(serialized.engineParams, k), false, `Forbidden non-DSP key ${k} leaked into preset`);
+  }
+
+  // Invalid JSON & unsupported versions must throw cleanly
+  assert.throws(() => deserializePresetFromText('{not-valid-json'));
+  assert.throws(() => deserializePresetFromText(JSON.stringify({ version: 99, name: 'Bad', engineParams: {} })));
+
+  // Missing optional fields + unknown extra fields + NaN/out-of-range values sanitize cleanly
+  const edgePayload = JSON.stringify({
+    version: 2,
+    name: 'Edge Preset',
+    engineParams: {
+      delayTimeMs: 99999,
+      feedback: -20,
+      warpMode: 99,
+      activeHeads: 0,
+      drive: 'not-a-number',
+      unknownFutureKey: 1234,
+    },
+  });
+  const parsedEdge = deserializePresetFromText(edgePayload);
+  assert.equal(parsedEdge.preset.name, 'Edge Preset');
+  assert.equal(parsedEdge.controlState.delayTimeMs, 2000);
+  assert.equal(parsedEdge.controlState.feedback, 0);
+  assert.equal(parsedEdge.controlState.warpMode, 3);
+  assert.equal(parsedEdge.controlState.activeHeads, 1);
+  assert.equal(parsedEdge.controlState.drive, DEFAULT_CONTROL_STATE.drive);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsedEdge.controlState, 'unknownFutureKey'), false);
+});
+
+// ============================================================================
+// 12. M1.1 Text Encoding Purity (Zero '?' / Non-ASCII) & No Invented IPS
+// ============================================================================
+test('Rendered text arena has zero ? encoding artifacts, zero non-ASCII bytes, and zero invented IPS across all tabs/states', () => {
+  const editor = new M.HydraEditor();
+
+  const inspectTextArena = (label) => {
+    const used = editor.commands.textArenaUsed;
+    assert.ok(used > 100, `Expected populated textArena for ${label}, got ${used}`);
+    let combined = '';
+    for (let i = 0; i < used; i++) {
+      const code = editor.commands.textArena[i];
+      assert.notEqual(code, 63, `Found '?' (0x3F) text encoding artifact in state: ${label}`);
+      assert.ok(code >= 32 && code <= 126, `Found non-printable/non-ASCII byte ${code} in state: ${label}`);
+      combined += String.fromCharCode(code);
+    }
+    assert.equal(combined.includes('IPS'), false, `Found invented IPS unit in tape transport (${label}): ${combined}`);
+  };
+
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    editor.state.activeTab = tab;
+    editor.renderFrame();
+    inspectTextArena(`tab-${tab}`);
+  }
+
+  // Test all operational display modes: Bypass, Disconnected, Standby, Freeze, Reverse, Warp, Tape-Only
+  editor.state.activeTab = 0;
+  editor.syncHostBypass(true);
+  editor.renderFrame();
+  inspectTextArena('bypass');
+  editor.syncHostBypass(false);
+
+  editor.syncHostRoutingState(2);
+  editor.renderFrame();
+  inspectTextArena('disconnected');
+
+  editor.syncHostRoutingState(1);
+  editor.renderFrame();
+  inspectTextArena('standby');
+
+  editor.syncHostRoutingState(0);
+  editor.syncHostParameter(M.HYDRA_PARAM_FREEZE, 1);
+  editor.renderFrame();
+  inspectTextArena('freeze');
+  editor.syncHostParameter(M.HYDRA_PARAM_FREEZE, 0);
+
+  editor.syncHostParameter(M.HYDRA_PARAM_REVERSE, 1);
+  editor.renderFrame();
+  inspectTextArena('reverse');
+  editor.syncHostParameter(M.HYDRA_PARAM_REVERSE, 0);
+
+  editor.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 1);
+  editor.renderFrame();
+  inspectTextArena('warp');
+  editor.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 0);
+
+  editor.syncHostParameter(M.HYDRA_PARAM_DELAY_ACTIVE, 0);
+  editor.renderFrame();
+  inspectTextArena('tape-only');
+});
+
+// ============================================================================
+// 13. M1.1 CommonJS / ESM Compatibility Regression Guard
+// ============================================================================
+test('Root package.json and CMakeLists.txt preserve CommonJS execution for legacy scripts & Emscripten Node tests', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.notEqual(pkg.type, 'module', 'Root package.json must NOT set "type":"module" (breaks CommonJS scripts & Emscripten Node outputs)');
+
+  const cmake = fs.readFileSync(path.join(ROOT, 'CMakeLists.txt'), 'utf8');
+  assert.ok(
+    cmake.includes('wasm-tests/package.json') && cmake.includes('commonjs'),
+    'CMakeLists.txt must write build-wasm/wasm-tests/package.json with {"type":"commonjs"}'
+  );
+
+  // Execute legacy CommonJS script scripts/run_simulator_worklet.js without arguments:
+  // expected exit code 1 with Usage message (NOT ReferenceError: require is not defined).
+  let output = '';
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts/run_simulator_worklet.js')], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    output = `${err.stdout || ''}${err.stderr || ''}`;
+  }
+  assert.ok(output.includes('Usage: node run_simulator_worklet.js'), `Unexpected CJS script output: ${output}`);
+  assert.equal(output.includes('require is not defined'), false);
+  assert.equal(output.includes('ERR_REQUIRE_ESM'), false);
+});
+
+// ============================================================================
+// 14. M1.1 Cross-Layer 38-Parameter Inventory & Host Consistency Audit
+// ============================================================================
+test('All 38 canonical DSP IDs align across hydra_dsp.h, main.js, hydra-processor.js, presetSerialization.js, HydraParamCatalog, and inventory JSON', () => {
+  const inventory = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'ui/hydra/model/hydra_param_inventory.json'), 'utf8')
+  );
+  const headerSrc = fs.readFileSync(path.join(ROOT, 'include/hydra_dsp.h'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'host/web/main.js'), 'utf8');
+  const workletSrc = fs.readFileSync(path.join(ROOT, 'host/web/hydra-processor.js'), 'utf8');
+
+  assert.equal(inventory.dspParamCount, 38);
+  assert.equal(inventory.parameters.length, 38);
+
+  for (const entry of inventory.parameters) {
+    const desc = M.getHydraParamDescriptor(entry.id);
+    assert.ok(desc, `Missing catalog descriptor for id ${entry.id}`);
+    assert.equal(desc.key, entry.key);
+    assert.equal(desc.minValue, entry.min, `Min mismatch for ${entry.key}`);
+    assert.equal(desc.maxValue, entry.max, `Max mismatch for ${entry.key}`);
+    assert.equal(desc.defaultValue, entry.webDefault, `Default mismatch for ${entry.key}`);
+    assert.ok(
+      headerSrc.includes(`${entry.enum} = ${entry.id}`),
+      `C header missing ${entry.enum} = ${entry.id}`
+    );
+    assert.ok(
+      mainSrc.includes(`${entry.key}: ${entry.id}`),
+      `host/web/main.js PARAM missing ${entry.key}: ${entry.id}`
+    );
+    if (entry.kind === 'continuous') {
+      assert.ok(
+        workletSrc.includes(`name: 'p_${entry.id}'`),
+        `AudioWorklet CONTINUOUS_PARAM_SPECS missing p_${entry.id} (${entry.key})`
+      );
+    }
+    if (entry.id !== M.HYDRA_PARAM_RESET) {
+      assert.equal(
+        DEFAULT_CONTROL_STATE[entry.key],
+        entry.webDefault,
+        `DEFAULT_CONTROL_STATE mismatch for ${entry.key}`
+      );
+    }
+  }
+});
+
+// ============================================================================
+// 15. M1.1 Idle Animation Parking & Render Buffer Utilization Metrics
+// ============================================================================
+test('Tape reels park cleanly when disconnected and all 5 tabs stay well below RenderCommandBuffer ceilings', () => {
+  const editor = new M.HydraEditor();
+  assert.equal(editor.tick(1000), 0);
+  editor.syncHostRoutingState(2); // DSP Disconnected
+  assert.equal(editor.tick(1050), 0, 'Reels must not animate when host DSP is disconnected');
+  editor.syncHostRoutingState(0);
+
+  let maxCmds = 0;
+  let maxText = 0;
+  let maxPoly = 0;
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    editor.state.activeTab = tab;
+    editor.renderFrame();
+    maxCmds = Math.max(maxCmds, editor.commands.count);
+    maxText = Math.max(maxText, editor.commands.textArenaUsed);
+    maxPoly = Math.max(maxPoly, editor.commands.polyUsed);
+    assert.equal(editor.commands.overflowCount, 0);
+    assert.equal(editor.commands.textOverflowCount, 0);
+    assert.equal(editor.commands.polyOverflowCount, 0);
+  }
+  assert.ok(maxCmds < M.MAX_RENDER_COMMANDS * 0.5, `Peak command count ${maxCmds} exceeds 50% headroom`);
+  assert.ok(maxText > 100 && maxText < M.MAX_TEXT_ARENA_CHARS * 0.25, `Peak text bytes ${maxText} out of expected range`);
+  assert.ok(maxPoly > 10 && maxPoly < M.MAX_POLY_POINTS * 0.25, `Peak poly points ${maxPoly} out of expected range`);
+});
+

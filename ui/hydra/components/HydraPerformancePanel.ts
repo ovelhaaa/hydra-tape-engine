@@ -110,7 +110,7 @@ export function drawHydraPerformancePanel(
     y + 24,
     innerW,
     'PERFORMANCE',
-    'SHIFT = FINE · DBL-CLICK = DEFAULT',
+    'SHIFT = FINE | DBL-CLICK = DEFAULT',
     true
   );
 

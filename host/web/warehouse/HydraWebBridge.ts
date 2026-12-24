@@ -121,6 +121,7 @@ export class HydraWebBridge {
     const snap = runtime.getSnapshot();
     this.syncControlStateIntoEditor(snap.controlState, '');
     this.editor.syncHostBypass(snap.bypassed);
+    this.editor.syncHostRoutingState(!snap.audioStarted ? 1 : snap.connected ? 0 : 2);
 
     this.unsubscribe = runtime.subscribe({
       onParamChange: (key, value) => {
@@ -137,6 +138,9 @@ export class HydraWebBridge {
       onBypassChange: (bypassed) => {
         if (this.syncingFromEditor) return;
         this.editor.syncHostBypass(bypassed);
+      },
+      onStateChange: (nextSnap) => {
+        this.editor.syncHostRoutingState(!nextSnap.audioStarted ? 1 : nextSnap.connected ? 0 : 2);
       },
       onTelemetry: (data) => {
         this.editor.syncTransportTelemetry(

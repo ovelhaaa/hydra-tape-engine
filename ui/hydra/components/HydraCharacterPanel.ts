@@ -48,6 +48,8 @@ import { HydraEditorState } from '../model/HydraEditorState';
 import {
   formatHydraParamValue,
   formatReverseDivisionLabel,
+  formatWarpModeDetail,
+  formatWarpModeLabel,
   getHydraParamDescriptor,
 } from '../model/HydraParamCatalog';
 import {
@@ -297,12 +299,11 @@ function drawWarpTab(
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_WARP_ACTIVE, x, y + 8, w, 36, 'ENGAGE ACCIDENTAL WARP', WH_ORANGE);
 
   // Warp Mode selector (0..3)
-  cmd.drawText('INTERPOLATION & TAP TOPOLOGY', x, y + 62, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  const modeY = y + 70;
+  cmd.drawText('INTERPOLATION & TAP TOPOLOGY', x, y + 60, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  const modeY = y + 68;
   const modeH = 30;
   drawSegmentedTrack(cmd, x, modeY, w, modeH, false);
   const currentMode = Math.round(state.getParam(HYDRA_PARAM_WARP_MODE));
-  const modeLabels = ['2T HERM', '1T HERM', '1T RAW', '2T RAW'];
   const segW = w * 0.25;
   for (let m = 0; m < 4; m++) {
     const mx = x + m * segW;
@@ -311,16 +312,29 @@ function drawWarpTab(
       state.hoverTargetId === HYDRA_PARAM_WARP_MODE &&
       state.hoverAux === m;
     hits.addRect(HIT_ENUM_OPTION, HYDRA_PARAM_WARP_MODE, m, mx, modeY, segW, modeH);
-    drawSegmentedOption(cmd, mx, modeY, segW, modeH, modeLabels[m], currentMode === m, hover, 8.5, false, 0);
+    drawSegmentedOption(cmd, mx, modeY, segW, modeH, formatWarpModeLabel(m), currentMode === m, hover, 8.0, false, 0);
   }
 
   // 4 Warp continuous rotary knobs
-  const knobY = y + 178;
+  const knobY = y + 162;
   const step4 = w * 0.25;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_SPEED, x + step4 * 0.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_GRAIN_MS, x + step4 * 1.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_STEREO, x + step4 * 2.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_FEEDBACK, x + step4 * 3.5, knobY, WH_KNOB_SECONDARY_R);
+
+  // Explicit DSP topology & interpolation readout
+  const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
+  drawValueReadout(
+    cmd,
+    x,
+    y + 224,
+    w,
+    26,
+    'MODE ' + String(currentMode),
+    formatWarpModeDetail(currentMode),
+    warpOn
+  );
 }
 
 function drawSpringTab(

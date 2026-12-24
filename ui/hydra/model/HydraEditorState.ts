@@ -32,9 +32,15 @@ export class HydraEditorState {
 
   // Canonical parameter array indexed by hydra_dsp_param_id (0..37)
   public params: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
+  // Snapshot of the last loaded/imported preset for accurate modified-state tracking
+  public savedParams: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
 
   // Plugin-level bypass (AudioWorklet smooth clickless bypass, distinct from delayActive)
   public bypassed: number = 0;
+
+  // Read-only host routing state (NOT a DSP param, NOT serialized in presets):
+  // 0 = Active/Native DSP connected, 1 = Web Audio Standby, 2 = Web DSP Chain Disconnected
+  public hostRoutingState: number = 0;
 
   // UI view state
   public activeTab: number = HYDRA_TAB_ECHO;
@@ -87,7 +93,9 @@ export class HydraEditorState {
 
   public loadDefaults(): void {
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      this.params[i] = HYDRA_PARAM_CATALOG[i].defaultValue;
+      const v = HYDRA_PARAM_CATALOG[i].defaultValue;
+      this.params[i] = v;
+      this.savedParams[i] = v;
     }
     this.presetIndex = 0;
     this.presetName = HYDRA_FACTORY_PRESETS[0].name;
@@ -99,6 +107,19 @@ export class HydraEditorState {
     const id = paramId | 0;
     if (id < 0 || id >= HYDRA_PARAM_COUNT) return 0.0;
     return this.params[id];
+  }
+
+  public recomputePresetModified(): void {
+    let diff = 0;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      // Skip momentary reset trigger (ID 29)
+      if (i === 29) continue;
+      if (Math.abs(this.params[i] - this.savedParams[i]) > 1e-4) {
+        diff = 1;
+        break;
+      }
+    }
+    this.presetModified = diff;
   }
 
   public setParamInternal(paramId: number, rawValue: number, markModified: boolean): number {
@@ -115,7 +136,7 @@ export class HydraEditorState {
       this.transportBpm = sanitized;
     }
     if (markModified) {
-      this.presetModified = 1;
+      this.recomputePresetModified();
     }
     this.dirty.markFull(this.width, this.height);
     return 1;
@@ -128,7 +149,9 @@ export class HydraEditorState {
     if (wrapped < 0) wrapped += count;
     const preset = HYDRA_FACTORY_PRESETS[wrapped];
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      this.params[i] = preset.values[i];
+      const v = preset.values[i];
+      this.params[i] = v;
+      this.savedParams[i] = v;
     }
     this.transportBpm = this.params[HYDRA_PARAM_BPM];
     this.presetIndex = wrapped;
@@ -142,10 +165,12 @@ export class HydraEditorState {
     const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
     for (let i = 0; i < n; i++) {
       const desc = HYDRA_PARAM_CATALOG[i];
-      this.params[i] =
+      const v =
         i === HYDRA_PARAM_ACTIVE_HEADS
           ? sanitizeHeadBitmask(values[i])
           : desc.sanitize(values[i]);
+      this.params[i] = v;
+      this.savedParams[i] = v;
     }
     this.transportBpm = this.params[HYDRA_PARAM_BPM];
     if (presetLabel.length > 0) {
@@ -158,7 +183,7 @@ export class HydraEditorState {
   /**
    * Advances tape reel visual rotation using host-supplied timestamp (ms).
    * Artistic speed mapping derived from `tapeSpeed`, `freeze`, `reverse`, `delayActive`,
-   * and `bypassed` parameters. Returns 1 if animation changed visual state.
+   * `bypassed`, and `hostRoutingState`. Returns 1 if animation changed visual state.
    */
   public advanceAnimation(nowMs: number): number {
     if (!Number.isFinite(nowMs)) return 0;
@@ -172,12 +197,13 @@ export class HydraEditorState {
     if (dtMs <= 0 || dtMs > 500) return 0;
     if (this.animationPaused !== 0) return 0;
 
-    const dtSec = dtMs * 0.001;
     const isFrozen = this.params[HYDRA_PARAM_FREEZE] >= 0.5;
     const isBypassed = this.bypassed !== 0;
+    const isDisconnected = this.hostRoutingState === 2;
     const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
-    if (isFrozen || isBypassed) return 0;
+    if (isFrozen || isBypassed || isDisconnected) return 0;
 
+    const dtSec = dtMs * 0.001;
     const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
     const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1.0 : 1.0;
     // Subtle idle drift if delay relay off, full motor transport when engaged

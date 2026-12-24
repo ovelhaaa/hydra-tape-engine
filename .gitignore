@@ -30,4 +30,6 @@ __pycache__/
 /tools/phase6-listening-lab/node_modules/
 /node_modules/
 /build-geastack-check/
+/build-geastack-proof/
+/build-audio-param-validation/
 

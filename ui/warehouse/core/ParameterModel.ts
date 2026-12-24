@@ -91,11 +91,16 @@ export function formatFixedNumber(value: number, decimals: number): string {
     return String(Math.round(value));
   }
   const scale = decimals === 1 ? 10 : decimals === 2 ? 100 : 1000;
-  const rounded = Math.round(value * scale) / scale;
-  const neg = rounded < 0;
-  const absVal = neg ? -rounded : rounded;
-  const intPart = Math.floor(absVal);
-  const fracInt = Math.round((absVal - intPart) * scale);
+  const neg = value < 0;
+  const absVal = neg ? -value : value;
+  const totalScaled = Math.round(absVal * scale);
+  if (totalScaled === 0) {
+    let z = '0.';
+    for (let i = 0; i < decimals; i++) z += '0';
+    return z;
+  }
+  const intPart = Math.floor(totalScaled / scale);
+  const fracInt = totalScaled - intPart * scale;
   let fracStr = String(fracInt);
   while (fracStr.length < decimals) {
     fracStr = '0' + fracStr;

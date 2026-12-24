@@ -1187,11 +1187,16 @@ function formatFixedNumber(value, decimals) {
     return String(Math.round(value));
   }
   const scale = decimals === 1 ? 10 : decimals === 2 ? 100 : 1e3;
-  const rounded = Math.round(value * scale) / scale;
-  const neg = rounded < 0;
-  const absVal = neg ? -rounded : rounded;
-  const intPart = Math.floor(absVal);
-  const fracInt = Math.round((absVal - intPart) * scale);
+  const neg = value < 0;
+  const absVal = neg ? -value : value;
+  const totalScaled = Math.round(absVal * scale);
+  if (totalScaled === 0) {
+    let z = "0.";
+    for (let i = 0; i < decimals; i++) z += "0";
+    return z;
+  }
+  const intPart = Math.floor(totalScaled / scale);
+  const fracInt = totalScaled - intPart * scale;
   let fracStr = String(fracInt);
   while (fracStr.length < decimals) {
     fracStr = "0" + fracStr;
@@ -1350,10 +1355,17 @@ function formatReverseDivisionLabel(div) {
 }
 function formatWarpModeLabel(mode) {
   const m = Math.round(mode);
-  if (m === 0) return "2T HERM";
-  if (m === 1) return "1T HERM";
-  if (m === 2) return "1T RAW";
-  return "2T RAW";
+  if (m === 0) return "2-TAP SMOOTH";
+  if (m === 1) return "1-TAP SMOOTH";
+  if (m === 2) return "1-TAP RAW";
+  return "2-TAP RAW";
+}
+function formatWarpModeDetail(mode) {
+  const m = Math.round(mode);
+  if (m === 0) return "2-TAP MUSICAL (HERMITE)";
+  if (m === 1) return "1-TAP CRU (HERMITE)";
+  if (m === 2) return "1-TAP CRU (RAW INT)";
+  return "2-TAP MUSICAL (RAW INT)";
 }
 function formatHydraParamValue(paramId, value) {
   const desc = getHydraParamDescriptor(paramId);
@@ -1536,25 +1548,35 @@ function drawReverseTab(cmd, hits, state, x, y, w) {
 }
 function drawWarpTab(cmd, hits, state, x, y, w) {
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_WARP_ACTIVE, x, y + 8, w, 36, "ENGAGE ACCIDENTAL WARP", WH_ORANGE);
-  cmd.drawText("INTERPOLATION & TAP TOPOLOGY", x, y + 62, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  const modeY = y + 70;
+  cmd.drawText("INTERPOLATION & TAP TOPOLOGY", x, y + 60, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  const modeY = y + 68;
   const modeH = 30;
   drawSegmentedTrack(cmd, x, modeY, w, modeH, false);
   const currentMode = Math.round(state.getParam(HYDRA_PARAM_WARP_MODE));
-  const modeLabels = ["2T HERM", "1T HERM", "1T RAW", "2T RAW"];
   const segW = w * 0.25;
   for (let m = 0; m < 4; m++) {
     const mx = x + m * segW;
     const hover = state.hoverKind === HIT_ENUM_OPTION && state.hoverTargetId === HYDRA_PARAM_WARP_MODE && state.hoverAux === m;
     hits.addRect(HIT_ENUM_OPTION, HYDRA_PARAM_WARP_MODE, m, mx, modeY, segW, modeH);
-    drawSegmentedOption(cmd, mx, modeY, segW, modeH, modeLabels[m], currentMode === m, hover, 8.5, false, 0);
+    drawSegmentedOption(cmd, mx, modeY, segW, modeH, formatWarpModeLabel(m), currentMode === m, hover, 8, false, 0);
   }
-  const knobY = y + 178;
+  const knobY = y + 162;
   const step4 = w * 0.25;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_SPEED, x + step4 * 0.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_GRAIN_MS, x + step4 * 1.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_STEREO, x + step4 * 2.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_FEEDBACK, x + step4 * 3.5, knobY, WH_KNOB_SECONDARY_R);
+  const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
+  drawValueReadout(
+    cmd,
+    x,
+    y + 224,
+    w,
+    26,
+    "MODE " + String(currentMode),
+    formatWarpModeDetail(currentMode),
+    warpOn
+  );
 }
 function drawSpringTab(cmd, hits, state, x, y, w) {
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_SPRING, x, y + 8, w, 38, "SPRING REVERB TANK", WH_ORANGE);
@@ -1718,7 +1740,7 @@ function drawHydraHeadConsole(cmd, hits, state) {
     dispW,
     tempoRowH,
     formatFixedNumber(bpmVal, 1),
-    "BPM \xB7 TAP OR KNOB",
+    "BPM | TAP OR KNOB",
     tapFlashing ? WH_ORANGE_LIT : WH_INK_LIGHT,
     tapFlashing || state.tapStatus === 2,
     18
@@ -1824,7 +1846,7 @@ function drawHydraPerformancePanel(cmd, hits, state) {
     y + 24,
     innerW,
     "PERFORMANCE",
-    "SHIFT = FINE \xB7 DBL-CLICK = DEFAULT",
+    "SHIFT = FINE | DBL-CLICK = DEFAULT",
     true
   );
   const primaryIds = [
@@ -2082,6 +2104,8 @@ function drawHydraTapeTransport(cmd, hits, state) {
   const isFreeze = state.getParam(HYDRA_PARAM_FREEZE) >= 0.5;
   const isWarp = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   const isBypassed = state.bypassed !== 0;
+  const isDisconnected = state.hostRoutingState === 2;
+  const isStandby = state.hostRoutingState === 1;
   const speedVal = Math.round(state.getParam(HYDRA_PARAM_TAPE_SPEED));
   const statusX = 312;
   const statusY = 128;
@@ -2095,11 +2119,14 @@ function drawHydraTapeTransport(cmd, hits, state) {
     statusH,
     WH_RADIUS_CONTROL,
     1,
-    isFreeze ? WH_AMBER : isWarp || isReverse ? WH_ORANGE : WH_DARK_BORDER
+    isDisconnected || isFreeze ? WH_AMBER : isWarp || isReverse ? WH_ORANGE : WH_DARK_BORDER
   );
   let modeText = "FWD ECHO";
   let modeCol = isDelayOn ? WH_INK_LIGHT : WH_WARM_GRAY;
-  if (isBypassed) {
+  if (isDisconnected) {
+    modeText = "DSP DISCONNECTED";
+    modeCol = WH_AMBER;
+  } else if (isBypassed) {
     modeText = "BYPASSED";
     modeCol = WH_WARM_GRAY;
   } else if (isFreeze) {
@@ -2115,10 +2142,19 @@ function drawHydraTapeTransport(cmd, hits, state) {
     modeText = "TAPE ONLY";
     modeCol = WH_OLIVE;
   }
-  cmd.drawText(modeText, statusX + statusW * 0.5, statusY + 24, 11, modeCol, TEXT_ALIGN_CENTER, 1, 1);
+  cmd.drawText(
+    modeText,
+    statusX + statusW * 0.5,
+    statusY + 24,
+    isDisconnected ? 9.5 : 11,
+    modeCol,
+    TEXT_ALIGN_CENTER,
+    1,
+    1
+  );
   const arrowY = statusY + 41;
   const arrowCx = statusX + statusW * 0.5;
-  if (!isBypassed && !isFreeze) {
+  if (!isDisconnected && !isBypassed && !isFreeze) {
     const dir = isReverse ? -1 : 1;
     cmd.drawLine(arrowCx - 28, arrowY, arrowCx + 28, arrowY, 1.5, WH_ORANGE);
     const tipX = arrowCx + dir * 28;
@@ -2128,12 +2164,11 @@ function drawHydraTapeTransport(cmd, hits, state) {
     cmd.pushPolyPoint(tipX - dir * 8, arrowY + 4);
     cmd.fillPolygonRange(pTri, 3, WH_ORANGE);
   } else {
-    cmd.fillRect(arrowCx - 7, arrowY - 4, 4, 8, isFreeze ? WH_AMBER : WH_WARM_GRAY);
-    cmd.fillRect(arrowCx + 3, arrowY - 4, 4, 8, isFreeze ? WH_AMBER : WH_WARM_GRAY);
+    cmd.fillRect(arrowCx - 7, arrowY - 4, 4, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
+    cmd.fillRect(arrowCx + 3, arrowY - 4, 4, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
   }
-  const ipsApprox = (3.75 + speedVal / 100 * 11.25).toFixed(1);
   cmd.drawText(
-    "CAPSTAN " + String(speedVal) + "% (" + ipsApprox + " IPS)",
+    "TAPE SPEED " + String(speedVal) + "%",
     statusX + statusW * 0.5,
     statusY + 59,
     7.5,
@@ -2154,7 +2189,7 @@ function drawHydraTapeTransport(cmd, hits, state) {
   cmd.pushPolyPoint(RIGHT_REEL_CX - 50, RIGHT_REEL_CY + 14);
   cmd.strokePolylineRange(pathStart, 6, 4.4, WH_TAPE_OXIDE);
   cmd.strokePolylineRange(pathStart, 6, 1.2, WH_TAPE_EDGE);
-  if (!isBypassed && !isFreeze) {
+  if (!isDisconnected && !isBypassed && !isFreeze) {
     const dashStep = 24;
     const spanStart = 284;
     const spanEnd = 510;
@@ -2195,12 +2230,14 @@ function drawHydraTapeTransport(cmd, hits, state) {
     1,
     1
   );
+  const rightLegend = state.reverseClamped !== 0 ? "REV BUFFER LIMITED" : isDisconnected ? "HOST DRY PASSTHROUGH" : isStandby ? "WEB AUDIO STANDBY" : "STEREO MAGNETIC PATH";
+  const rightLegendCol = state.reverseClamped !== 0 || isDisconnected ? WH_AMBER : WH_WARM_GRAY;
   cmd.drawText(
-    state.reverseClamped !== 0 ? "REV BUFFER LIMITED" : "STEREO MAGNETIC PATH",
+    rightLegend,
     x + w - 24,
     y + h - 12,
     7.5,
-    state.reverseClamped !== 0 ? WH_AMBER : WH_WARM_GRAY,
+    rightLegendCol,
     TEXT_ALIGN_RIGHT,
     1,
     1
@@ -2444,8 +2481,13 @@ var HydraEditorState = class {
   height = 760;
   // Canonical parameter array indexed by hydra_dsp_param_id (0..37)
   params = new Float64Array(HYDRA_PARAM_COUNT);
+  // Snapshot of the last loaded/imported preset for accurate modified-state tracking
+  savedParams = new Float64Array(HYDRA_PARAM_COUNT);
   // Plugin-level bypass (AudioWorklet smooth clickless bypass, distinct from delayActive)
   bypassed = 0;
+  // Read-only host routing state (NOT a DSP param, NOT serialized in presets):
+  // 0 = Active/Native DSP connected, 1 = Web Audio Standby, 2 = Web DSP Chain Disconnected
+  hostRoutingState = 0;
   // UI view state
   activeTab = HYDRA_TAB_ECHO;
   presetIndex = 0;
@@ -2491,7 +2533,9 @@ var HydraEditorState = class {
   }
   loadDefaults() {
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      this.params[i] = HYDRA_PARAM_CATALOG[i].defaultValue;
+      const v = HYDRA_PARAM_CATALOG[i].defaultValue;
+      this.params[i] = v;
+      this.savedParams[i] = v;
     }
     this.presetIndex = 0;
     this.presetName = HYDRA_FACTORY_PRESETS[0].name;
@@ -2502,6 +2546,17 @@ var HydraEditorState = class {
     const id = paramId | 0;
     if (id < 0 || id >= HYDRA_PARAM_COUNT) return 0;
     return this.params[id];
+  }
+  recomputePresetModified() {
+    let diff = 0;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      if (i === 29) continue;
+      if (Math.abs(this.params[i] - this.savedParams[i]) > 1e-4) {
+        diff = 1;
+        break;
+      }
+    }
+    this.presetModified = diff;
   }
   setParamInternal(paramId, rawValue, markModified) {
     const desc = getHydraParamDescriptor(paramId);
@@ -2514,7 +2569,7 @@ var HydraEditorState = class {
       this.transportBpm = sanitized;
     }
     if (markModified) {
-      this.presetModified = 1;
+      this.recomputePresetModified();
     }
     this.dirty.markFull(this.width, this.height);
     return 1;
@@ -2526,7 +2581,9 @@ var HydraEditorState = class {
     if (wrapped < 0) wrapped += count;
     const preset = HYDRA_FACTORY_PRESETS[wrapped];
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      this.params[i] = preset.values[i];
+      const v = preset.values[i];
+      this.params[i] = v;
+      this.savedParams[i] = v;
     }
     this.transportBpm = this.params[HYDRA_PARAM_BPM];
     this.presetIndex = wrapped;
@@ -2539,7 +2596,9 @@ var HydraEditorState = class {
     const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
     for (let i = 0; i < n; i++) {
       const desc = HYDRA_PARAM_CATALOG[i];
-      this.params[i] = i === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(values[i]) : desc.sanitize(values[i]);
+      const v = i === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(values[i]) : desc.sanitize(values[i]);
+      this.params[i] = v;
+      this.savedParams[i] = v;
     }
     this.transportBpm = this.params[HYDRA_PARAM_BPM];
     if (presetLabel.length > 0) {
@@ -2551,7 +2610,7 @@ var HydraEditorState = class {
   /**
    * Advances tape reel visual rotation using host-supplied timestamp (ms).
    * Artistic speed mapping derived from `tapeSpeed`, `freeze`, `reverse`, `delayActive`,
-   * and `bypassed` parameters. Returns 1 if animation changed visual state.
+   * `bypassed`, and `hostRoutingState`. Returns 1 if animation changed visual state.
    */
   advanceAnimation(nowMs) {
     if (!Number.isFinite(nowMs)) return 0;
@@ -2564,11 +2623,12 @@ var HydraEditorState = class {
     this.lastAnimTimeMs = nowMs;
     if (dtMs <= 0 || dtMs > 500) return 0;
     if (this.animationPaused !== 0) return 0;
-    const dtSec = dtMs * 1e-3;
     const isFrozen = this.params[HYDRA_PARAM_FREEZE] >= 0.5;
     const isBypassed = this.bypassed !== 0;
+    const isDisconnected = this.hostRoutingState === 2;
     const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
-    if (isFrozen || isBypassed) return 0;
+    if (isFrozen || isBypassed || isDisconnected) return 0;
+    const dtSec = dtMs * 1e-3;
     const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
     const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1 : 1;
     const motorScale = isDelayOn ? 1 : 0.25;
@@ -2642,6 +2702,14 @@ var HydraEditor = class {
     const next = bypassed ? 1 : 0;
     if (this.state.bypassed !== next) {
       this.state.bypassed = next;
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+  }
+  syncHostRoutingState(routingState) {
+    const next = routingState | 0;
+    if (next < 0 || next > 2) return;
+    if (this.state.hostRoutingState !== next) {
+      this.state.hostRoutingState = next;
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -2963,6 +3031,7 @@ var HydraWebBridge = class {
     const snap = runtime.getSnapshot();
     this.syncControlStateIntoEditor(snap.controlState, "");
     this.editor.syncHostBypass(snap.bypassed);
+    this.editor.syncHostRoutingState(!snap.audioStarted ? 1 : snap.connected ? 0 : 2);
     this.unsubscribe = runtime.subscribe({
       onParamChange: (key, value) => {
         if (this.syncingFromEditor) return;
@@ -2978,6 +3047,9 @@ var HydraWebBridge = class {
       onBypassChange: (bypassed) => {
         if (this.syncingFromEditor) return;
         this.editor.syncHostBypass(bypassed);
+      },
+      onStateChange: (nextSnap) => {
+        this.editor.syncHostRoutingState(!nextSnap.audioStarted ? 1 : nextSnap.connected ? 0 : 2);
       },
       onTelemetry: (data) => {
         this.editor.syncTransportTelemetry(
@@ -3420,15 +3492,75 @@ function mountWarehouseEditor(runtime, container) {
   const bridge = new HydraWebBridge(editor, runtime);
   const ctx = canvas.getContext("2d", { alpha: false });
   let fpsCapMs = 16;
+  let hostLowPowerMode = runtime.getSnapshot().lowPowerMode;
   let lastRenderAt = 0;
   let rafId = 0;
   let disposed = false;
   let activePointerId = null;
   let tabHidden = document.hidden;
+  let paintCount = 0;
   const reducedMotion = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reducedMotion) {
     editor.setAnimationPaused(true);
   }
+  const shouldAnimateContinuous = () => {
+    if (disposed || tabHidden) return false;
+    const st = editor.state;
+    if (st.tapFlashUntilMs > 0) return true;
+    if (st.animationPaused !== 0) return false;
+    if (st.bypassed !== 0) return false;
+    if (st.hostRoutingState === 2) return false;
+    if (st.params[22] >= 0.5) return false;
+    return true;
+  };
+  const paintNow = () => {
+    if (!ctx || disposed) return;
+    editor.renderFrame();
+    renderer.render(ctx, editor.commands, {
+      logicalWidth: HYDRA_LOGICAL_WIDTH,
+      logicalHeight: HYDRA_LOGICAL_HEIGHT,
+      dpr: window.devicePixelRatio || 1
+    });
+    paintCount += 1;
+  };
+  const scheduleLoop = () => {
+    if (disposed || rafId !== 0) return;
+    if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
+      rafId = requestAnimationFrame(loop);
+    }
+  };
+  const unsubscribePreview = runtime.subscribe({
+    onStateChange: (snap) => {
+      hostLowPowerMode = snap.lowPowerMode;
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onParamChange: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onControlStateApplied: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onBypassChange: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      scheduleLoop();
+    },
+    onTelemetry: () => {
+      if (editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+    }
+  });
   const resizeCanvas = () => {
     const rect = stage.getBoundingClientRect();
     const availW = Math.max(320, rect.width - 24);
@@ -3459,6 +3591,7 @@ function mountWarehouseEditor(runtime, container) {
     onToggleAnimationPaused: (paused) => {
       editor.setAnimationPaused(paused);
       paintNow();
+      scheduleLoop();
     },
     onChromeVisibilityChange: () => {
       requestAnimationFrame(resizeCanvas);
@@ -3469,15 +3602,6 @@ function mountWarehouseEditor(runtime, container) {
   }
   shell.appendChild(stage);
   container.appendChild(shell);
-  const paintNow = () => {
-    if (!ctx) return;
-    editor.renderFrame();
-    renderer.render(ctx, editor.commands, {
-      logicalWidth: HYDRA_LOGICAL_WIDTH,
-      logicalHeight: HYDRA_LOGICAL_HEIGHT,
-      dpr: window.devicePixelRatio || 1
-    });
-  };
   const toLogical = (clientX, clientY) => {
     const rect = canvas.getBoundingClientRect();
     return [
@@ -3500,6 +3624,7 @@ function mountWarehouseEditor(runtime, container) {
       }
     }
     paintNow();
+    scheduleLoop();
   };
   const onPointerMove = (e) => {
     const [lx, ly] = toLogical(e.clientX, e.clientY);
@@ -3509,6 +3634,7 @@ function mountWarehouseEditor(runtime, container) {
       if (editor.state.dirty.hasDirty !== 0) {
         paintNow();
       }
+      scheduleLoop();
     }
   };
   const onPointerUpOrCancel = (e) => {
@@ -3525,6 +3651,7 @@ function mountWarehouseEditor(runtime, container) {
     if (changed !== 0) {
       bridge.flushEditorEvents();
       paintNow();
+      scheduleLoop();
     }
   };
   const onPointerLeave = () => {
@@ -3540,6 +3667,7 @@ function mountWarehouseEditor(runtime, container) {
     editor.onPointerUp();
     bridge.flushEditorEvents();
     paintNow();
+    scheduleLoop();
   };
   const onWheel = (e) => {
     const [lx, ly] = toLogical(e.clientX, e.clientY);
@@ -3548,12 +3676,14 @@ function mountWarehouseEditor(runtime, container) {
       e.preventDefault();
       bridge.flushEditorEvents();
       paintNow();
+      scheduleLoop();
     }
   };
   const onVisibilityChange = () => {
     tabHidden = document.hidden;
     if (!tabHidden) {
       editor.state.lastAnimTimeMs = performance.now();
+      scheduleLoop();
     }
   };
   canvas.addEventListener("pointerdown", onPointerDown);
@@ -3566,28 +3696,38 @@ function mountWarehouseEditor(runtime, container) {
   window.addEventListener("resize", resizeCanvas);
   document.addEventListener("visibilitychange", onVisibilityChange);
   const loop = (nowMs) => {
-    if (disposed) return;
-    rafId = requestAnimationFrame(loop);
-    if (tabHidden) return;
-    const effectiveCap = runtime.getSnapshot().lowPowerMode ? Math.max(fpsCapMs, 50) : fpsCapMs;
-    if (nowMs - lastRenderAt < effectiveCap && editor.state.dirty.hasDirty === 0) {
-      return;
+    rafId = 0;
+    if (disposed || tabHidden) return;
+    const effectiveCap = hostLowPowerMode ? Math.max(fpsCapMs, 50) : fpsCapMs;
+    if (nowMs - lastRenderAt >= effectiveCap || editor.state.dirty.hasDirty !== 0) {
+      const animChanged = editor.tick(nowMs);
+      if (animChanged !== 0 || editor.state.dirty.hasDirty !== 0) {
+        lastRenderAt = nowMs;
+        paintNow();
+      }
     }
-    const animChanged = editor.tick(nowMs);
-    if (animChanged !== 0 || editor.state.dirty.hasDirty !== 0) {
-      lastRenderAt = nowMs;
-      paintNow();
+    if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
+      rafId = requestAnimationFrame(loop);
     }
   };
   resizeCanvas();
   paintNow();
-  rafId = requestAnimationFrame(loop);
-  return {
+  scheduleLoop();
+  const mounted = {
     editor,
     bridge,
+    getRenderMetrics: () => ({
+      paintCount,
+      lastCommandCount: editor.commands.count,
+      rafActive: rafId !== 0
+    }),
     dispose: () => {
       disposed = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      unsubscribePreview();
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUpOrCancel);
@@ -3602,8 +3742,15 @@ function mountWarehouseEditor(runtime, container) {
       container.innerHTML = "";
       container.hidden = true;
       document.body.classList.remove("hydra-warehouse-mode");
+      if (window.__HYDRA_WAREHOUSE_INSTANCE__ === mounted) {
+        delete window.__HYDRA_WAREHOUSE_INSTANCE__;
+      }
     }
   };
+  if (typeof window !== "undefined") {
+    window.__HYDRA_WAREHOUSE_INSTANCE__ = mounted;
+  }
+  return mounted;
 }
 if (typeof window !== "undefined") {
   window.__HYDRA_WAREHOUSE_MOUNT__ = mountWarehouseEditor;

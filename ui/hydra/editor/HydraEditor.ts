@@ -154,6 +154,15 @@ export class HydraEditor {
     }
   }
 
+  public syncHostRoutingState(routingState: number): void {
+    const next = routingState | 0;
+    if (next < 0 || next > 2) return;
+    if (this.state.hostRoutingState !== next) {
+      this.state.hostRoutingState = next;
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+  }
+
   public syncTransportTelemetry(
     bpm: number,
     playing: boolean,

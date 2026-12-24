@@ -264,6 +264,48 @@ export class HydraUiNativeApi {
     return ed.events.valA[i];
   }
 
+  public hydra_ui_cmd_overflow(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.commands.overflowCount;
+  }
+
+  public hydra_ui_text_arena_used(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.commands.textArenaUsed;
+  }
+
+  public hydra_ui_poly_used(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.commands.polyUsed;
+  }
+
+  public hydra_ui_get_active_tab(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.state.activeTab;
+  }
+
+  public hydra_ui_get_bypass(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.state.bypassed;
+  }
+
+  public hydra_ui_get_preset_index(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.state.presetIndex;
+  }
+
+  public hydra_ui_get_preset_modified(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.state.presetModified;
+  }
+
   public hydra_ui_event_clear(slot: number): number {
     const ed = this.getSlot(slot);
     if (ed === null) return 0;
@@ -293,6 +335,7 @@ export const HYDRA_UI_EXPORTS = {
     gApi.hydra_ui_sync_bypass(slot, bypassed),
   hydra_ui_render: (slot: number): number => gApi.hydra_ui_render(slot),
   hydra_ui_cmd_count: (slot: number): number => gApi.hydra_ui_cmd_count(slot),
+  hydra_ui_cmd_overflow: (slot: number): number => gApi.hydra_ui_cmd_overflow(slot),
   hydra_ui_cmd_opcode: (slot: number, idx: number): number => gApi.hydra_ui_cmd_opcode(slot, idx),
   hydra_ui_cmd_x: (slot: number, idx: number): number => gApi.hydra_ui_cmd_x(slot, idx),
   hydra_ui_cmd_y: (slot: number, idx: number): number => gApi.hydra_ui_cmd_y(slot, idx),
@@ -305,9 +348,15 @@ export const HYDRA_UI_EXPORTS = {
   hydra_ui_cmd_color2: (slot: number, idx: number): number => gApi.hydra_ui_cmd_color2(slot, idx),
   hydra_ui_cmd_text_offset: (slot: number, idx: number): number => gApi.hydra_ui_cmd_text_offset(slot, idx),
   hydra_ui_cmd_text_length: (slot: number, idx: number): number => gApi.hydra_ui_cmd_text_length(slot, idx),
+  hydra_ui_text_arena_used: (slot: number): number => gApi.hydra_ui_text_arena_used(slot),
   hydra_ui_text_arena_char: (slot: number, idx: number): number => gApi.hydra_ui_text_arena_char(slot, idx),
+  hydra_ui_poly_used: (slot: number): number => gApi.hydra_ui_poly_used(slot),
   hydra_ui_poly_x: (slot: number, idx: number): number => gApi.hydra_ui_poly_x(slot, idx),
   hydra_ui_poly_y: (slot: number, idx: number): number => gApi.hydra_ui_poly_y(slot, idx),
+  hydra_ui_get_active_tab: (slot: number): number => gApi.hydra_ui_get_active_tab(slot),
+  hydra_ui_get_bypass: (slot: number): number => gApi.hydra_ui_get_bypass(slot),
+  hydra_ui_get_preset_index: (slot: number): number => gApi.hydra_ui_get_preset_index(slot),
+  hydra_ui_get_preset_modified: (slot: number): number => gApi.hydra_ui_get_preset_modified(slot),
   hydra_ui_event_count: (slot: number): number => gApi.hydra_ui_event_count(slot),
   hydra_ui_event_type: (slot: number, idx: number): number => gApi.hydra_ui_event_type(slot, idx),
   hydra_ui_event_id_a: (slot: number, idx: number): number => gApi.hydra_ui_event_id_a(slot, idx),
@@ -315,12 +364,12 @@ export const HYDRA_UI_EXPORTS = {
   hydra_ui_event_clear: (slot: number): number => gApi.hydra_ui_event_clear(slot),
 };
 
-// GeaStack C++ runtime intrinsic used solely inside the dead-branch keep-alive
-// sink (identical to MORSE's `morse_ui_entry.ts`) so `@geastack/compiler` keeps
-// the full `HYDRA_UI_EXPORTS` struct and `HydraEditor` call graph live.
+// Guarded non-executing reference using opaque Uint8Array(0) length (matching MORSE's
+// `morse_ui_entry.ts`) so `@geastack/compiler` retains the complete `HYDRA_UI_EXPORTS`
+// record struct and the entire `HydraEditor` render/interaction call graph.
 declare const console: { log(value: number): void };
 
-const __hydraKeepAlive: number[] = [];
+const __hydraKeepAlive = new Uint8Array(0);
 if (__hydraKeepAlive.length > 0) {
   const s = HYDRA_UI_EXPORTS.hydra_ui_create();
   const sink =
@@ -335,6 +384,7 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_sync_bypass(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_render(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_count(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_cmd_overflow(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_opcode(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_x(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_y(s, 0) +
@@ -347,9 +397,15 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_cmd_color2(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_text_offset(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_text_length(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_text_arena_used(s) +
     HYDRA_UI_EXPORTS.hydra_ui_text_arena_char(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_poly_used(s) +
     HYDRA_UI_EXPORTS.hydra_ui_poly_x(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_poly_y(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_get_active_tab(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_get_bypass(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_get_preset_index(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_get_preset_modified(s) +
     HYDRA_UI_EXPORTS.hydra_ui_event_count(s) +
     HYDRA_UI_EXPORTS.hydra_ui_event_type(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_event_id_a(s, 0) +

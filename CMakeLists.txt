@@ -260,6 +260,11 @@ if(BUILD_WEB)
   )
 
   if(BUILD_TESTING)
+    # Ensure Node-targeted Emscripten outputs remain unambiguously CommonJS
+    # regardless of any ancestor package.json module setting.
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/wasm-tests")
+    file(WRITE "${CMAKE_BINARY_DIR}/wasm-tests/package.json" "{\"type\":\"commonjs\"}\n")
+
     add_executable(hydra_listen_wasm tests/core/listen.cpp)
     target_link_libraries(hydra_listen_wasm PRIVATE hydra_dsp_core)
     set_target_properties(hydra_listen_wasm PROPERTIES

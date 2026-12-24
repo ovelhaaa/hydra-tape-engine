@@ -2,7 +2,6 @@
   "name": "hydra-tape-engine-warehouse-ui",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
   "description": "HYDRA Tape Engine — Warehouse Plugins cross-platform UI toolkit and web host",
   "scripts": {
     "dev": "node scripts/serve_web.mjs",
@@ -11,8 +10,11 @@
     "lint": "tsc -p tsconfig.warehouse-ui.json --noEmit",
     "test:web": "node --test host/web/tests/*.test.mjs",
     "test:warehouse-ui": "node --test ui/tests/warehouse_ui.test.mjs",
+    "test:audio-params": "node scripts/run_audio_param_validation.mjs",
+    "test:browser": "node host/web/tests/warehouseBrowser.mjs",
     "test:all": "npm run lint && npm run build:warehouse-ui && npm run test:web && npm run test:warehouse-ui",
-    "geastack:check": "node scripts/geastack_compile_check.mjs"
+    "geastack:check": "node scripts/geastack_compile_check.mjs",
+    "geastack:proof": "node scripts/geastack_native_proof.mjs"
   },
   "devDependencies": {
     "@geastack/compiler": "1.0.101",

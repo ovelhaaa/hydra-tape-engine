@@ -57,6 +57,9 @@ jobs:
           test -f build-web/web/hydra_dsp.wasm
           test -f build-web/web/hydra-processor.js
           test -f build-web/web/main.js
+          test -f build-web/web/warehouse/hydra-warehouse.bundle.js
+          test -f build-web/web/warehouse/warehouse.css
+          test -f build-web/web/assets/warehouse-logo.jpg
 
       - uses: actions/setup-node@v4
         with:

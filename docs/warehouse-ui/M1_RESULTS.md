@@ -11,7 +11,7 @@
 | Single-Engine Web Host Integration (`?view=warehouse`) | **IMPLEMENTED / PARTIALLY TESTED** | Bridge unit-tested with mock runtime (zero feedback loops, preset v1/v2 round-trip, single `AudioContext` check); live Web Audio + WASM execution is **UNVERIFIED** here (no browser/Emscripten binary in container). |
 | Legacy Web App Preservation (`host/web/index.html`, `main.js`) | **TESTED** | All existing `host/web/tests/*.test.mjs` pass (33 pass, 0 fail, 7 WASM-only skipped) and `python3 tests/core/web_param_ids_check.py` passes (`ok`). |
 | Native C++ DSP Core Preservation (`dsp/core/*`, `include/*`) | **TESTED** | Zero files modified in `dsp/core/` or `include/`. Verified directly via `g++ -std=c++17 -ffp-contract=off`: `smoke_core`, `regression_core`, `audible_controls`, and `fast_tanh_integrity.py` all PASS. |
-| GeaStack Strict-Mode C++20 Compilation | **TESTED** | `@geastack/compiler@1.0.101` (NO `--dynamic-fallback`) compiled full `HydraEditor` (`hydra_geastack_entry.ts`, 1,832 C++20 lines, 10 classes) and `g++ -std=c++20 -O1 -c` built a 1,851.3 KB native `.o` file cleanly. |
+| GeaStack Strict-Mode C++20 Compilation | **PARTIALLY VERIFIED (Erratum fixed in M1.1)** | `@geastack/compiler@1.0.101` (NO `--dynamic-fallback`) compiled `hydra_geastack_entry.ts` (1,832 C++20 lines, 10 classes) and `g++ -std=c++20 -O1 -c` built a 1,851.3 KB `.o` file. **M1.1 Erratum:** M1's `const __hydraKeepAlive: number[] = []` was statically folded to dead code, tree-shaking `HYDRA_UI_EXPORTS` (`exportsStruct: null`). Fixed in M1.1 using `new Uint8Array(0)` -> full `11,771` lines + real linked native C++20 headless proof (`M1_1_GEASTACK_NATIVE_PROOF.md`). |
 | Emscripten WASM Rebuild & Live Browser Screenshots | **UNVERIFIED** | Container lacks `emcc`, `cmake`, and headless Chromium/Chrome/Playwright binaries. Reproducible local build & verification commands are listed below. |
 | Native C++ VSTGUI Renderer & VST3 Plugin Wrapper | **INCOMPLETE (Planned M3/M4)** | Out of scope for M1; portable command ABI (`1..13`) and GeaStack entry point are ready. |
 
@@ -24,7 +24,7 @@
 - `python3 tests/core/web_param_ids_check.py`: **PASS (`web_param_ids_check: ok`)**
 - `python3 tests/core/fast_tanh_integrity.py`: **PASS**
 - Native C++ DSP checks (`g++ -std=c++17 -ffp-contract=off`): `smoke_core` **PASS**, `regression_core` **PASS**, `audible_controls` **PASS**
-- `npm run geastack:check`: **PASS** (`@geastack/compiler@1.0.101`, strict mode, 1,832 C++20 lines, 10 classes, `g++ -std=c++20 -O1 -c` -> 1,851.3 KB `.o`)
+- `npm run geastack:check`: **PARTIALLY VERIFIED in M1** (1,832 tree-shaken lines; superseded by full `11,771`-line native proof in M1.1)
 
 ## 3. Build & Run Instructions (Local Developer & CI)
 

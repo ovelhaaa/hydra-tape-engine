@@ -1,0 +1,111 @@
+name: Warehouse UI Verification CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warehouse-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warehouse_ui_and_geastack:
+    name: UI Tests, Audio Params & GeaStack Native Proof
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Strict TypeScript lint (Web & Portable UI)
+        run: npm run lint
+
+      - name: Strict DOM-free TypeScript check (GeaStack target)
+        run: npx tsc -p tsconfig.geastack-hydra.json --noEmit
+
+      - name: Build Warehouse UI bundle & verify committed bundle freshness
+        run: |
+          npm run build:warehouse-ui
+          git diff --exit-code -- host/web/warehouse/hydra-warehouse.bundle.js
+
+      - name: Verify canonical web parameter IDs
+        run: python3 tests/core/web_param_ids_check.py
+
+      - name: Run Web host tests (JS/Schema/CommonJS)
+        run: npm run test:web
+
+      - name: Run Warehouse UI test suite (presets, encoding, CJS/ESM, 38-param inventory, idle)
+        run: npm run test:warehouse-ui
+
+      - name: Run native C++ audio-level validation across all 38 DSP parameter IDs
+        run: npm run test:audio-params
+
+      - name: Compile & execute GeaStack native C++20 headless proof + TS parity check
+        run: npm run geastack:proof
+
+      - name: Upload M1.1 native verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-ui-native-reports
+          path: |
+            build-audio-param-validation/audio_param_report.json
+            build-geastack-proof/native_proof_report.json
+
+  warehouse_browser_integration:
+    name: Browser Integration (Emscripten WASM + Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Emscripten 3.1.62
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.62
+
+      - name: Build Emscripten web runtime
+        run: |
+          emcmake cmake -S . -B build-web -DBUILD_WEB=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --target hydra_dsp_web --config Release -j
+
+      - name: Install Playwright dependencies (listening-lab toolchain)
+        working-directory: tools/phase6-listening-lab
+        run: npm ci
+
+      - name: Run Warehouse UI browser integration suite
+        env:
+          HYDRA_WEB_BUILD: build-web/web
+          HYDRA_BROWSER_CHANNEL: chrome
+          NODE_PATH: ${{ github.workspace }}/tools/phase6-listening-lab/node_modules
+        run: node host/web/tests/warehouseBrowser.mjs --web-dir build-web/web --output-dir artifacts/warehouse-browser
+
+      - name: Upload Warehouse browser verification artifacts & screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-browser-evidence
+          path: artifacts/warehouse-browser

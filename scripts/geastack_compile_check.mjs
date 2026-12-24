@@ -96,9 +96,16 @@ if (fs.existsSync(genCpp)) {
       report.gppObjectCompile = `passed (${(fs.statSync(objOut).size / 1024).toFixed(1)} KB .o)`;
     } else {
       report.gppObjectCompile = `failed (exit ${res.status}): ${(res.stderr || '').slice(0, 600)}`;
+      fs.writeFileSync(path.join(OUT_DIR, 'report.json'), JSON.stringify(report, null, 2));
+      console.error('[geastack:check] g++ compile FAILED:', report.gppObjectCompile);
+      process.exit(1);
     }
   }
 }
 
 fs.writeFileSync(path.join(OUT_DIR, 'report.json'), JSON.stringify(report, null, 2));
 console.log('[geastack:check] Report:', JSON.stringify(report, null, 2));
+if (!report.exportsStruct || !report.exportsGlobal) {
+  console.error('[geastack:check] FAILED: HYDRA_UI_EXPORTS struct/global missing (tree-shaken?)');
+  process.exit(1);
+}

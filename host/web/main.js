@@ -235,41 +235,58 @@ function waitForWorkletReady(node) {
   });
 }
 
+let audioGraphInitPromise = null;
+
 async function ensureAudioGraph() {
   if (context) return;
+  if (audioGraphInitPromise) return audioGraphInitPromise;
 
-  setStatus('Initializing Audio Graph...', 'info');
-  
-  // Obtain pre-fetched WASM ArrayBuffer in the main thread to bypass AudioWorklet scope limits
-  const wasmBinary = await getWasmBinary();
-  
-  context = new AudioContext({ sampleRate: 48000 });
-  await context.audioWorklet.addModule('./hydra-processor.js');
-  
-  fxNode = new AudioWorkletNode(context, 'hydra-processor', {
-    numberOfInputs: 1,
-    numberOfOutputs: 1,
-    outputChannelCount: [2],
-    processorOptions: {
-      wasmBinary: wasmBinary
-    }
-  });
+  audioGraphInitPromise = (async () => {
+    setStatus('Initializing Audio Graph...', 'info');
+    
+    // Obtain pre-fetched WASM ArrayBuffer in the main thread to bypass AudioWorklet scope limits
+    const wasmBinary = await getWasmBinary();
+    
+    const nextContext = new AudioContext({ sampleRate: 48000 });
+    await nextContext.audioWorklet.addModule('./hydra-processor.js');
+    
+    const nextFxNode = new AudioWorkletNode(nextContext, 'hydra-processor', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      processorOptions: {
+        wasmBinary: wasmBinary
+      }
+    });
 
-  fxNode.port.onmessage = (event) => {
-    if (event.data?.type === 'ready') {
-      setStatus('WASM initialized in AudioWorklet context.', 'success');
-      syncAllParams();
-    } else if (event.data?.type === 'error') {
-      setStatus(`Worklet Exception: ${event.data.message}`, 'error');
-      setActionFeedback('Worklet execution failed', 'error');
-    } else if (event.data?.type === 'stateAck') {
-      engineState[event.data.key] = event.data.value;
-    } else if (event.data?.type === 'transportTelemetry') {
-      updateTransportUI(event.data);
-    }
-  };
-  
-  startPerformanceMonitor();
+    context = nextContext;
+    fxNode = nextFxNode;
+
+    fxNode.port.onmessage = (event) => {
+      if (event.data?.type === 'ready') {
+        setStatus('WASM initialized in AudioWorklet context.', 'success');
+        syncAllParams();
+        notifyWarehouseState();
+      } else if (event.data?.type === 'error') {
+        setStatus(`Worklet Exception: ${event.data.message}`, 'error');
+        setActionFeedback('Worklet execution failed', 'error');
+        notifyWarehouseState();
+      } else if (event.data?.type === 'stateAck') {
+        engineState[event.data.key] = event.data.value;
+      } else if (event.data?.type === 'transportTelemetry') {
+        updateTransportUI(event.data);
+        emitWarehouseTelemetry(event.data);
+      }
+    };
+    
+    startPerformanceMonitor();
+  })();
+
+  try {
+    await audioGraphInitPromise;
+  } finally {
+    audioGraphInitPromise = null;
+  }
 }
 
 function connectGraph() {
@@ -280,6 +297,9 @@ function connectGraph() {
     source.connect(fxNode).connect(context.destination);
   } else {
     source.connect(context.destination);
+  }
+  if (liveRecorder && liveRecorder.state === 'recording' && liveRecDest) {
+    fxNode.connect(liveRecDest);
   }
 }
 
@@ -331,6 +351,18 @@ function syncAllParams(node = fxNode) {
       node?.port.postMessage({ type: 'command', command: id, value });
     }
   });
+  if (node) {
+    const bpmVal = Number(uiState.bpm ?? DEFAULT_CONTROL_STATE.bpm);
+    if (Number.isFinite(bpmVal) && bpmVal > 0) {
+      node.port.postMessage({ type: 'transportSetBpm', bpm: bpmVal });
+    }
+    if (node === fxNode) {
+      node.port.postMessage({ type: 'bypass', enabled: Boolean(bypass) });
+      if (warehouseTempoSource !== 0) {
+        node.port.postMessage({ type: 'setTempoSource', source: warehouseTempoSource });
+      }
+    }
+  }
   requestUIFlush();
 }
 
@@ -1031,6 +1063,7 @@ offlineBtn.addEventListener('click', async () => {
 // ============================================================================
 const warehouseListeners = new Set();
 let warehouseLoadedFileName = '';
+let warehouseLoadedAudioUrl = '';
 let warehouseTempoSource = 0;
 let micStream = null;
 let micSourceNode = null;
@@ -1112,34 +1145,11 @@ ALL_PARAM_IDS.forEach((id) => {
   });
 });
 
-// Hook into worklet telemetry and MIDI list changes cleanly
-const origUpdateTransportUI = updateTransportUI;
-function wrappedTelemetryDispatch(data) {
-  origUpdateTransportUI(data);
-  emitWarehouseTelemetry(data);
-}
-
-// Patch ensureAudioGraph port handler after creation via runtime helper
-function attachWarehouseWorkletHook() {
-  if (!fxNode || fxNode.__warehouseHooked) return;
-  const prevHandler = fxNode.port.onmessage;
-  fxNode.port.onmessage = (event) => {
-    if (typeof prevHandler === 'function') prevHandler(event);
-    if (event.data?.type === 'transportTelemetry') {
-      emitWarehouseTelemetry(event.data);
-    } else if (event.data?.type === 'ready' || event.data?.type === 'error') {
-      notifyWarehouseState();
-    }
-  };
-  fxNode.__warehouseHooked = true;
-}
-
 const hydraWebRuntime = {
   getSnapshot: buildWarehouseSnapshot,
   async startAudio() {
     try {
       await ensurePlaybackReady();
-      attachWarehouseWorkletHook();
       if (!connected) {
         connected = true;
         connectBtn.textContent = 'Disconnect DSP Chain';
@@ -1157,7 +1167,6 @@ const hydraWebRuntime = {
     if (!context) {
       try {
         await ensurePlaybackReady();
-        attachWarehouseWorkletHook();
       } catch (error) {
         reportRuntimeError('Engine start exception', error);
         notifyWarehouseState();
@@ -1195,8 +1204,11 @@ const hydraWebRuntime = {
   },
   async loadAudioFile(file) {
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    player.src = url;
+    if (warehouseLoadedAudioUrl) {
+      URL.revokeObjectURL(warehouseLoadedAudioUrl);
+    }
+    warehouseLoadedAudioUrl = URL.createObjectURL(file);
+    player.src = warehouseLoadedAudioUrl;
     currentFileArrayBuffer = await file.arrayBuffer();
     warehouseLoadedFileName = file.name;
     setStatus(`Loaded: ${file.name}`, 'success');
@@ -1206,7 +1218,6 @@ const hydraWebRuntime = {
   async playAudio() {
     try {
       await ensurePlaybackReady();
-      attachWarehouseWorkletHook();
       if (!connected) {
         connected = true;
         connectBtn.textContent = 'Disconnect DSP Chain';
@@ -1256,7 +1267,6 @@ const hydraWebRuntime = {
     }
     try {
       await ensurePlaybackReady();
-      attachWarehouseWorkletHook();
       micStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
@@ -1285,6 +1295,13 @@ const hydraWebRuntime = {
           const fileName = `hydra-live-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
           liveRecChunks = [];
           liveRecorder = null;
+          if (fxNode && liveRecDest) {
+            try {
+              fxNode.disconnect(liveRecDest);
+            } catch {
+              // ignore if already disconnected
+            }
+          }
           setStatus('Live output recording ready for download.', 'success');
           notifyWarehouseState();
           resolve({ active: false, downloadUrl, fileName });
@@ -1299,7 +1316,6 @@ const hydraWebRuntime = {
     }
     try {
       await ensurePlaybackReady();
-      attachWarehouseWorkletHook();
       if (!liveRecDest) {
         liveRecDest = context.createMediaStreamDestination();
       }
@@ -1351,14 +1367,18 @@ const hydraWebRuntime = {
     if (!file) return;
     try {
       const text = await file.text();
-      const { controlState, migratedFromVersion } = deserializePresetFromText(text);
+      const { preset, controlState, migratedFromVersion } = deserializePresetFromText(text);
       applyControlStateToUI(controlState);
-      const label = file.name.replace(/\.json$/i, '');
+      if (typeof controlState.bpm === 'number') {
+        post({ type: 'transportSetBpm', bpm: controlState.bpm });
+        if (transportBpmInput) transportBpmInput.value = String(Math.round(controlState.bpm));
+      }
+      const label = (preset && preset.name) ? preset.name : file.name.replace(/\.json$/i, '');
       warehouseListeners.forEach((l) => l.onControlStateApplied?.(controlState, label));
       if (migratedFromVersion) {
         setStatus(`Preset imported and migrated from v${migratedFromVersion} schema.`, 'success');
       } else {
-        setStatus(`Preset imported: ${file.name}`, 'success');
+        setStatus(`Preset imported: ${label}`, 'success');
       }
     } catch (error) {
       setStatus(`Import failed: ${error.message}`, 'error');
@@ -1408,9 +1428,6 @@ const hydraWebRuntime = {
 };
 
 window.__HYDRA_WEB_RUNTIME__ = hydraWebRuntime;
-
-// Keep telemetry dispatch referenced cleanly
-void wrappedTelemetryDispatch;
 
 player.addEventListener('play', notifyWarehouseState);
 player.addEventListener('pause', notifyWarehouseState);

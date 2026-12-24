@@ -3,12 +3,21 @@
  *
  * Holds the complete canonical parameter values, active UI tab, preset metadata,
  * host telemetry (transport BPM/playing/reverseClamped/tap status), pointer
- * drag state, and tape transport animation phase.
+ * drag state, and mechanically coherent tape transport animation angles.
  *
  * Zero DOM dependencies, zero browser APIs, GeaStack-compilable.
  */
 
 import { DirtyRect } from '../../warehouse/core/Geometry';
+import {
+  CAPSTAN_R,
+  GUIDE_ROLLER_R,
+  LEFT_TENSION_ROLLER_R,
+  PINCH_ROLLER_R,
+  RIGHT_TENSION_ROLLER_R,
+  SUPPLY_PACK_R,
+  TAKEUP_PACK_R,
+} from '../editor/HydraLayout';
 import { HYDRA_FACTORY_PRESETS } from './HydraFactoryPresets';
 import {
   getHydraParamDescriptor,
@@ -25,6 +34,19 @@ import {
   HYDRA_PARAM_TAPE_SPEED,
   HYDRA_TAB_ECHO,
 } from './HydraParamIds';
+
+const TWO_PI = Math.PI * 2.0;
+
+/**
+ * Numerically stable angle wrap into [0, 2π).
+ */
+export function wrapAngleTwoPi(rad: number): number {
+  if (!Number.isFinite(rad)) return 0.0;
+  let w = rad % TWO_PI;
+  if (w < 0.0) w += TWO_PI;
+  if (w >= TWO_PI || w === 0.0) return 0.0;
+  return w;
+}
 
 export class HydraEditorState {
   public width: number = 1200;
@@ -77,11 +99,19 @@ export class HydraEditorState {
   public reverseRequestedMs: number = 0;
   public reverseEffectiveMs: number = 0;
 
-  // Tape transport visual animation state (artistic representation driven by tapeSpeed/freeze/reverse)
+  // Coherent electromechanical tape transport animation state.
+  // Every rotating component integrates its own angle from the shared virtual linear
+  // tape velocity divided by its displayed working radius and wraps independently in [0, 2π).
   public animationPaused: number = 0;
   public leftReelAngleRad: number = 0.2;
   public rightReelAngleRad: number = 0.85;
+  public leftTensionRollerAngleRad: number = 0.4;
+  public rightTensionRollerAngleRad: number = 1.65;
+  public guideRollerAngleRad: number = 0.95;
+  public capstanAngleRad: number = 2.15;
+  public pinchRollerAngleRad: number = 1.25;
   public tapeDashOffset: number = 0.0;
+  public lastLinearTapeVelPxPerSec: number = 0.0;
   public lastAnimTimeMs: number = -1;
 
   // Invalidation tracking
@@ -135,6 +165,9 @@ export class HydraEditorState {
     if (paramId === HYDRA_PARAM_BPM) {
       this.transportBpm = sanitized;
     }
+    if (paramId === HYDRA_PARAM_FREEZE) {
+      this.lastAnimTimeMs = -1;
+    }
     if (markModified) {
       this.recomputePresetModified();
     }
@@ -181,13 +214,58 @@ export class HydraEditorState {
   }
 
   /**
-   * Advances tape reel visual rotation using host-supplied timestamp (ms).
-   * Artistic speed mapping derived from `tapeSpeed`, `freeze`, `reverse`, `delayActive`,
-   * `bypassed`, and `hostRoutingState`. Returns 1 if animation changed visual state.
+   * Sets deterministic static poses for visual screenshot comparison harnesses.
+   * Never invoked during live animation.
+   */
+  public syncRollersToPose(leftReelRad: number, rightReelRad: number): void {
+    this.leftReelAngleRad = wrapAngleTwoPi(leftReelRad);
+    this.rightReelAngleRad = wrapAngleTwoPi(rightReelRad);
+    this.leftTensionRollerAngleRad = wrapAngleTwoPi(leftReelRad * 2.0);
+    this.rightTensionRollerAngleRad = wrapAngleTwoPi(rightReelRad * 2.0);
+    this.guideRollerAngleRad = wrapAngleTwoPi(leftReelRad * 3.0);
+    this.capstanAngleRad = wrapAngleTwoPi(rightReelRad * 3.0);
+    this.pinchRollerAngleRad = wrapAngleTwoPi(-rightReelRad * 2.0);
+  }
+
+  public resetAnimationClock(): void {
+    this.lastAnimTimeMs = -1;
+  }
+
+  /**
+   * Computes current virtual linear tape velocity in logical px/s along the lower head path.
+   * Positive = forward (left-to-right), Negative = reverse (right-to-left), 0 = parked.
+   * Cosmetic model only; never alters DSP timing or introduces fictional physical IPS.
+   */
+  public computeLinearTapeVelocity(): number {
+    if (this.animationPaused !== 0) return 0.0;
+    if (this.bypassed !== 0) return 0.0;
+    if (this.hostRoutingState === 2) return 0.0;
+    if (this.params[HYDRA_PARAM_FREEZE] >= 0.5) return 0.0;
+
+    const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
+    const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
+    const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1.0 : 1.0;
+    const motorScale = isDelayOn ? 1.0 : 0.25;
+    return (30.0 + speedNorm * 116.0) * motorScale * dir;
+  }
+
+  /**
+   * Advances tape reel and roller rotation using host-supplied timestamp (ms).
+   * Each component integrates angularVelocity = (+/- linearTapeVel / workingRadius)
+   * and wraps its own angle independently in [0, 2π), eliminating all non-integer
+   * wrap discontinuities and catch-up jumps across pause/resume.
    */
   public advanceAnimation(nowMs: number): number {
     if (!Number.isFinite(nowMs)) return 0;
     this.hostTimeMs = nowMs;
+
+    const linearTapeVel = this.computeLinearTapeVelocity();
+    this.lastLinearTapeVelPxPerSec = linearTapeVel;
+    if (linearTapeVel === 0.0) {
+      this.lastAnimTimeMs = nowMs;
+      return 0;
+    }
+
     if (this.lastAnimTimeMs < 0) {
       this.lastAnimTimeMs = nowMs;
       return 0;
@@ -195,30 +273,41 @@ export class HydraEditorState {
     const dtMs = nowMs - this.lastAnimTimeMs;
     this.lastAnimTimeMs = nowMs;
     if (dtMs <= 0 || dtMs > 500) return 0;
-    if (this.animationPaused !== 0) return 0;
-
-    const isFrozen = this.params[HYDRA_PARAM_FREEZE] >= 0.5;
-    const isBypassed = this.bypassed !== 0;
-    const isDisconnected = this.hostRoutingState === 2;
-    const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
-    if (isFrozen || isBypassed || isDisconnected) return 0;
 
     const dtSec = dtMs * 0.001;
-    const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
-    const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1.0 : 1.0;
-    // Subtle idle drift if delay relay off, full motor transport when engaged
-    const motorScale = isDelayOn ? 1.0 : 0.25;
 
-    const twoPi = Math.PI * 2.0;
-    // Shared virtual linear tape velocity (px/s) divided by displayed pack radii
-    // (fixed continuous virtual transport radii; no invented physical IPS).
-    const supplyPackR = 56.0;
-    const takeupPackR = 50.0;
-    const linearTapeVel = (30.0 + speedNorm * 116.0) * motorScale * dir;
-    this.leftReelAngleRad = (this.leftReelAngleRad + (linearTapeVel / supplyPackR) * dtSec) % twoPi;
-    this.rightReelAngleRad = (this.rightReelAngleRad + (linearTapeVel / takeupPackR) * dtSec) % twoPi;
-    this.tapeDashOffset = (this.tapeDashOffset + linearTapeVel * 0.42 * dtSec) % 24.0;
-    if (this.tapeDashOffset < 0) this.tapeDashOffset += 24.0;
+    // Screen space (+x right, +y down):
+    // Upper rotating assemblies contact the tape along their bottom edge (y = cy + r),
+    // so rightward tape travel (+linearTapeVel) drives counter-clockwise rotation (-v/r).
+    // The opposing rubber pinch roller contacts the tape along its top edge (y = cy - r),
+    // rotating clockwise (+v/r) in rolling opposition to the steel capstan.
+    this.leftReelAngleRad = wrapAngleTwoPi(
+      this.leftReelAngleRad - (linearTapeVel / SUPPLY_PACK_R) * dtSec
+    );
+    this.rightReelAngleRad = wrapAngleTwoPi(
+      this.rightReelAngleRad - (linearTapeVel / TAKEUP_PACK_R) * dtSec
+    );
+    this.leftTensionRollerAngleRad = wrapAngleTwoPi(
+      this.leftTensionRollerAngleRad - (linearTapeVel / LEFT_TENSION_ROLLER_R) * dtSec
+    );
+    this.rightTensionRollerAngleRad = wrapAngleTwoPi(
+      this.rightTensionRollerAngleRad - (linearTapeVel / RIGHT_TENSION_ROLLER_R) * dtSec
+    );
+    this.guideRollerAngleRad = wrapAngleTwoPi(
+      this.guideRollerAngleRad - (linearTapeVel / GUIDE_ROLLER_R) * dtSec
+    );
+    this.capstanAngleRad = wrapAngleTwoPi(
+      this.capstanAngleRad - (linearTapeVel / CAPSTAN_R) * dtSec
+    );
+    this.pinchRollerAngleRad = wrapAngleTwoPi(
+      this.pinchRollerAngleRad + (linearTapeVel / PINCH_ROLLER_R) * dtSec
+    );
+
+    const dashPeriod = 24.0;
+    let nextDash = (this.tapeDashOffset + linearTapeVel * dtSec) % dashPeriod;
+    if (nextDash < 0.0) nextDash += dashPeriod;
+    if (nextDash >= dashPeriod || nextDash === 0.0) nextDash = 0.0;
+    this.tapeDashOffset = nextDash;
 
     // Dirty only the transport well (with small margin) for efficient repaint
     this.dirty.markRect(14, 88, 766, 272);

@@ -1,12 +1,13 @@
 /**
- * HYDRA — Head Matrix Selector & Tempo / Performance Switches Console
+ * HYDRA — Playback Head Selector & Tempo Console (M1.2.1)
  *
  * Right upper bay (`394x266`) housing:
- *  - Three tactile playback head toggles (H1, H2, H3) directly mirroring the
- *    `activeHeads` bitmask (1..7) and clickable transport heads.
- *  - Grid Sync (`headsMusical`) switch.
- *  - Recessed dark BPM numeric readout + momentary TAP TEMPO trigger.
- *  - Illuminated PING-PONG (`pingPong`) and FREEZE (`freeze`) performance switches.
+ *  - Three tactile latching playback head switches (HEAD 1, HEAD 2, HEAD 3)
+ *    synchronized with `activeHeads` (1..7) and clickable transport heads.
+ *  - MUSICAL GRID SYNC latching switch.
+ *  - Recessed dark BPM instrument display with host-synced beat jewel lens
+ *    + momentary orange TAP TEMPO performance trigger.
+ *  - Tactile PING-PONG and FREEZE performance switches.
  */
 
 import { drawPushButton, drawToggleButton } from '../../warehouse/controls/ToggleButton';
@@ -66,7 +67,7 @@ export function drawHydraHeadConsole(
   const innerW = w - pad * 2;
   const mask = state.getParam(HYDRA_PARAM_ACTIVE_HEADS);
 
-  // Section 1: HEAD MATRIX
+  // Section 1: PLAYBACK HEADS
   drawSectionHeader(
     cmd,
     innerX,
@@ -77,7 +78,7 @@ export function drawHydraHeadConsole(
     true
   );
 
-  // 3 Head Bitmask Toggle Switches
+  // 3 Playback Head Switches (Cream when inactive, Graphite Latching when engaged)
   const headY = y + 40;
   const headH = 38;
   const gap = 8;
@@ -103,13 +104,13 @@ export function drawHydraHeadConsole(
       hovered,
       pressed,
       WH_ORANGE,
-      9.5,
+      9.2,
       false,
       true
     );
   }
 
-  // Grid Sync toggle row
+  // Musical Grid Sync latching switch (concise fixed hardware legend)
   const syncY = headY + headH + 8;
   const syncH = 30;
   const syncActive = state.getParam(HYDRA_PARAM_HEADS_MUSICAL) >= 0.5;
@@ -122,30 +123,28 @@ export function drawHydraHeadConsole(
     syncY,
     innerW,
     syncH,
-    syncActive ? 'MUSICAL GRID SYNC: ON (BPM)' : 'MUSICAL GRID SYNC: OFF (FREE)',
+    'MUSICAL GRID SYNC',
     syncActive,
     syncHover,
     syncPress,
     WH_AMBER,
-    9.0,
+    8.8,
     false,
     true
   );
 
   drawDivider(cmd, innerX, y + 132, innerX + innerW, y + 132, false);
 
-  // Section 2: TEMPO & LIVE PERFORMANCE SWITCHES
+  // Section 2: TEMPO & LIVE PERFORMANCE
   const bpmVal = state.transportBpm > 0 ? state.transportBpm : state.getParam(HYDRA_PARAM_BPM);
   const tapFlashing = state.hostTimeMs < state.tapFlashUntilMs;
-  const tapLabel =
-    state.tapStatus === 2
-      ? 'TAP LOCKED'
-      : state.tapStatus === 1
-      ? 'ACQUIRING'
-      : 'TEMPO';
 
-  cmd.drawText('TEMPO & PERFORMANCE', innerX, y + 150, 9.5, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText(tapLabel, innerX + innerW, y + 150, 8.5, state.tapStatus === 2 ? WH_OLIVE : WH_INK_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+  cmd.drawText('TEMPO', innerX, y + 150, 9.2, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  if (state.tapStatus === 2) {
+    cmd.drawText('TAP LOCKED', innerX + innerW, y + 150, 8.2, WH_OLIVE, TEXT_ALIGN_RIGHT, 1, 1);
+  } else if (state.tapStatus === 1) {
+    cmd.drawText('ACQUIRING', innerX + innerW, y + 150, 8.2, WH_INK_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+  }
 
   const tempoRowY = y + 158;
   const tempoRowH = 44;
@@ -165,12 +164,13 @@ export function drawHydraHeadConsole(
     tapFlashing || state.tapStatus === 2,
     20
   );
-  // Subtle beat indicator strictly synced to real host transport telemetry (unlit when stopped)
+  // Beat jewel indicator strictly synced to real host transport telemetry
   const beatLit =
     tapFlashing ||
     (state.transportPlaying !== 0 && state.transportBeatPhase >= 0 && state.transportBeatPhase < 0.22);
-  drawLEDIndicator(cmd, innerX + 14, tempoRowY + 14, 2.3, beatLit, WH_AMBER, WH_AMBER_DIM);
+  drawLEDIndicator(cmd, innerX + 14, tempoRowY + 14, 2.3, beatLit, WH_AMBER, WH_AMBER_DIM, true);
 
+  // Orange Performance Button: TAP TEMPO
   const tapHover = state.hoverKind === HIT_TAP_BUTTON;
   const tapPress = state.pressKind === HIT_TAP_BUTTON || tapFlashing;
   hits.addRect(HIT_TAP_BUTTON, 0, 0, tapBtnX, tempoRowY, tapBtnW, tempoRowH);
@@ -184,10 +184,10 @@ export function drawHydraHeadConsole(
     tapHover,
     tapPress,
     true,
-    10.0
+    9.8
   );
 
-  // Bottom Row: PING-PONG & FREEZE large tactile switches
+  // Bottom Row: PING-PONG & FREEZE latching switches
   const perfSwitchY = tempoRowY + tempoRowH + 10;
   const perfSwitchH = 38;
   const halfW = (innerW - 10) * 0.5;
@@ -207,7 +207,7 @@ export function drawHydraHeadConsole(
     ppHover,
     ppPress,
     WH_ORANGE,
-    9.5,
+    9.2,
     false,
     true
   );
@@ -228,7 +228,7 @@ export function drawHydraHeadConsole(
     frzHover,
     frzPress,
     WH_AMBER,
-    9.5,
+    9.2,
     false,
     true
   );

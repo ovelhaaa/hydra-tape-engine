@@ -1,31 +1,36 @@
 /**
- * Warehouse UI Kit — Equipment Selector Strip (M1.2)
+ * Warehouse UI Kit — Segmented Mechanical Selector Rail (M1.2.1)
  *
- * Recessed metal selector track housing tactile segmented tabs or enum options,
- * with crisp upper-left bevels and optional physical LED pilot indicators for
- * non-exclusive combinable DSP bays.
+ * Family D: Shared recessed mounting rail housing individual low-profile
+ * rectangular selector caps with subtle separators, restrained physical depth,
+ * and independent processing-enabled indicator lenses where relevant.
  */
 
+import { drawLEDIndicator } from '../primitives/Indicators';
 import {
   RenderCommandBuffer,
   TEXT_ALIGN_CENTER,
 } from '../rendering/RenderCommandBuffer';
 import {
-  WH_ALUMINUM_SHADOW,
-  WH_BAKELITE,
-  WH_BEVEL_LIGHT,
-  WH_BORDER_STRONG,
-  WH_CHARCOAL,
-  WH_CHARCOAL_DEEP,
+  WH_AMBER_DIM,
+  WH_CAVITY_BEZEL,
+  WH_CAVITY_INNER,
+  WH_CAVITY_LIP_HI,
+  WH_CAVITY_LIP_SHADE,
+  WH_CREAM_CAP,
+  WH_CREAM_CAP_HI,
+  WH_CREAM_CAP_HOVER,
+  WH_CREAM_SIDEWALL,
   WH_DARK_BORDER,
-  WH_GRAPHITE_LIGHT,
+  WH_GRAPHITE_CAP,
+  WH_GRAPHITE_CAP_HI,
+  WH_GRAPHITE_CAP_HOVER,
+  WH_GRAPHITE_SIDEWALL,
   WH_INK_BLACK,
   WH_INK_LIGHT,
   WH_INK_LIGHT_MUTED,
   WH_INK_MUTED,
   WH_ORANGE,
-  WH_PANEL_HOVER,
-  WH_PANEL_SUB,
   WH_RADIUS_CONTROL,
 } from '../theme/WarehouseTheme';
 
@@ -37,35 +42,19 @@ export function drawSegmentedTrack(
   h: number,
   darkVariant: boolean = false
 ): void {
-  cmd.fillRoundedRect(
-    x,
-    y,
-    w,
-    h,
-    WH_RADIUS_CONTROL,
-    darkVariant ? WH_CHARCOAL : WH_PANEL_SUB
-  );
-  // Subtle recessed inner top groove
-  cmd.drawLine(
-    x + 1,
-    y + 1,
-    x + w - 1,
-    y + 1,
-    1.0,
-    darkVariant ? WH_CHARCOAL_DEEP : WH_ALUMINUM_SHADOW
-  );
-  // Subtle outer bottom chamfer
   if (!darkVariant) {
-    cmd.drawLine(x + 1, y + h + 0.5, x + w - 1, y + h + 0.5, 0.8, WH_BEVEL_LIGHT);
+    cmd.drawLine(x - 0.5, y - 0.8, x + w + 0.5, y - 0.8, 0.9, WH_CAVITY_LIP_SHADE);
+    cmd.drawLine(x, y + h + 0.9, x + w + 0.8, y + h + 0.9, 0.95, WH_CAVITY_LIP_HI);
   }
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CAVITY_INNER);
   cmd.strokeRoundedRect(
     x,
     y,
     w,
     h,
     WH_RADIUS_CONTROL,
-    1.0,
-    darkVariant ? WH_DARK_BORDER : WH_BORDER_STRONG
+    0.95,
+    darkVariant ? WH_DARK_BORDER : WH_CAVITY_BEZEL
   );
 }
 
@@ -80,37 +69,65 @@ export function drawSegmentedOption(
   hovered: boolean,
   fontSize: number = 9.0,
   darkVariant: boolean = false,
-  ledColor: number = 0
+  ledColor: number = 0,
+  showInactiveLens: boolean = false
 ): void {
-  const pad = 2;
-  const rx = x + pad;
-  const ry = y + pad;
-  const rw = w - pad * 2;
-  const rh = h - pad * 2;
+  // Subtle separator gap between individual rectangular caps inside shared rail
+  const padX = 1.6;
+  const rx = x + padX;
+  const rw = w - padX * 2.0;
+  const travelY = selected ? 0.8 : 0.0;
+  const sideH = selected ? 0.7 : 1.5;
+  const ry = y + 1.6 + travelY;
+  const faceH = h - 3.2 - 1.5;
+  const capR = 1.4;
 
   if (selected) {
-    cmd.fillRoundedRect(rx, ry, rw, rh, 1.5, darkVariant ? WH_ORANGE : WH_BAKELITE);
-    if (!darkVariant) {
-      cmd.fillRect(rx, ry, rw, 2.2, WH_ORANGE);
-    }
-  } else if (hovered) {
+    cmd.fillRoundedRect(rx, ry, rw, faceH + sideH, capR, WH_GRAPHITE_SIDEWALL);
     cmd.fillRoundedRect(
       rx,
       ry,
       rw,
-      rh,
-      1.5,
-      darkVariant ? WH_GRAPHITE_LIGHT : WH_PANEL_HOVER
+      faceH,
+      capR,
+      hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP
     );
+    cmd.drawLine(rx + 1, ry + 0.7, rx + rw - 1, ry + 0.7, 0.8, WH_GRAPHITE_CAP_HI);
+    // Restrained bottom orange selection bar (distinct from round DSP-enabled lens)
+    cmd.fillRect(rx + 4, ry + faceH - 2.1, rw - 8, 1.7, WH_ORANGE);
+  } else {
+    const sideCol = darkVariant ? WH_GRAPHITE_SIDEWALL : WH_CREAM_SIDEWALL;
+    const faceCol = darkVariant
+      ? hovered
+        ? WH_GRAPHITE_CAP_HOVER
+        : WH_GRAPHITE_CAP
+      : hovered
+      ? WH_CREAM_CAP_HOVER
+      : WH_CREAM_CAP;
+    const hiCol = darkVariant ? WH_GRAPHITE_CAP_HI : WH_CREAM_CAP_HI;
+    cmd.fillRoundedRect(rx, ry, rw, faceH + sideH, capR, sideCol);
+    cmd.fillRoundedRect(rx, ry, rw, faceH, capR, faceCol);
+    cmd.drawLine(rx + 1, ry + 0.7, rx + rw - 1, ry + 0.7, 0.85, hiCol);
+    if (hovered) {
+      cmd.strokeRoundedRect(rx, ry, rw, faceH, capR, 0.85, WH_ORANGE);
+    }
   }
 
-  const hasLed = ledColor !== 0;
-  if (hasLed) {
-    const lx = rx + 8;
-    const ly = y + h * 0.5;
-    cmd.fillCircle(lx, ly, 3.2, WH_CHARCOAL_DEEP);
-    cmd.fillCircle(lx, ly, 2.3, ledColor);
-    cmd.fillCircle(lx - 0.6, ly - 0.6, 0.7, WH_INK_LIGHT);
+  const faceCy = ry + faceH * 0.5 - (selected ? 0.3 : 0.0);
+  const isLit = ledColor !== 0;
+  const hasLens = isLit || showInactiveLens;
+  if (hasLens) {
+    const lx = rx + 8.5;
+    drawLEDIndicator(
+      cmd,
+      lx,
+      faceCy,
+      1.95,
+      isLit,
+      ledColor,
+      WH_AMBER_DIM,
+      selected || darkVariant
+    );
   }
 
   const txtCol = selected
@@ -123,6 +140,6 @@ export function drawSegmentedOption(
     ? WH_INK_BLACK
     : WH_INK_MUTED;
 
-  const tx = hasLed ? x + w * 0.5 + 4 : x + w * 0.5;
-  cmd.drawText(label, tx, y + h * 0.5 + fontSize * 0.35, fontSize, txtCol, TEXT_ALIGN_CENTER, 1, 0);
+  const tx = hasLens ? x + w * 0.5 + 4.5 : x + w * 0.5;
+  cmd.drawText(label, tx, faceCy + fontSize * 0.35, fontSize, txtCol, TEXT_ALIGN_CENTER, 1, 0);
 }

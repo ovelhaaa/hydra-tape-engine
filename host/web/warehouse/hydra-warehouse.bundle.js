@@ -362,55 +362,107 @@ var Canvas2DRenderer = class {
 // ui/warehouse/theme/WarehouseTheme.ts
 var WH_CHASSIS_BG = 3890469119;
 var WH_CHASSIS_RIM = 572727551;
+var WH_CHASSIS_INNER_LIP = 875901183;
 var WH_PANEL_LIGHT = 3957841151;
 var WH_PANEL_HEADER = 3755592959;
 var WH_PANEL_SUB = 3604071679;
-var WH_PANEL_HOVER = 3823031039;
-var WH_BEVEL_LIGHT = 4126271487;
-var WH_ALUMINUM_SHADOW = 3115690751;
-var WH_BORDER_HAIRLINE = 3284054783;
-var WH_BORDER_STRONG = 2475590399;
+var WH_BEVEL_LIGHT = 4143114495;
+var WH_ALUMINUM_SHADOW = 3048252671;
+var WH_BORDER_HAIRLINE = 3267211519;
+var WH_BORDER_STRONG = 2408218367;
+var WH_CAVITY_INNER = 370611711;
+var WH_CAVITY_BEZEL = 1549291519;
+var WH_CAVITY_LIP_SHADE = 2273474303;
+var WH_CAVITY_LIP_HI = 4109428479;
+var WH_CAVITY_CONTACT = 185338504;
 var WH_GRAPHITE = 707405823;
 var WH_GRAPHITE_LIGHT = 976893439;
-var WH_BAKELITE = 606347775;
-var WH_BAKELITE_SKIRT = 421140735;
-var WH_BAKELITE_HI = 1179009279;
-var WH_BAKELITE_FLUTE = 842149631;
-var WH_CHARCOAL = 421140735;
-var WH_CHARCOAL_DEEP = 269553663;
-var WH_DARK_BORDER = 1027422463;
-var WH_DARK_RING = 1381125375;
-var WH_INK_BLACK = 606347775;
-var WH_INK_MUTED = 1448365823;
-var WH_WARM_GRAY = 2122019583;
-var WH_INK_LIGHT = 3991460351;
-var WH_INK_LIGHT_MUTED = 2829359359;
+var WH_CHARCOAL = 404297727;
+var WH_CHARCOAL_DEEP = 252710655;
+var WH_DARK_BORDER = 1010579455;
+var WH_DARK_RING = 1347439359;
+var WH_CREAM_CAP = 4008370431;
+var WH_CREAM_CAP_HOVER = 4109428735;
+var WH_CREAM_CAP_PRESSED = 3789345023;
+var WH_CREAM_CAP_DISABLED = 3671443967;
+var WH_CREAM_SIDEWALL = 3048252159;
+var WH_CREAM_SIDEWALL_DARK = 2576648191;
+var WH_CREAM_CAP_HI = 4227396095;
+var WH_CREAM_CAP_SHADE = 3368269567;
+var WH_GRAPHITE_CAP = 707471359;
+var WH_GRAPHITE_CAP_HOVER = 859058431;
+var WH_GRAPHITE_CAP_PRESSED = 555884543;
+var WH_GRAPHITE_SIDEWALL = 353768703;
+var WH_GRAPHITE_CAP_HI = 1212760831;
+var WH_GRAPHITE_CAP_SHADE = 437983487;
 var WH_ORANGE = 3931380735;
+var WH_ORANGE_HOVER = 4083165183;
 var WH_ORANGE_LIT = 4285544703;
-var WH_ORANGE_MUTED = 3091010559;
-var WH_ORANGE_TINT = 3931380526;
+var WH_ORANGE_MUTED = 3258913535;
+var WH_ORANGE_SIDEWALL = 2519600127;
+var WH_ORANGE_CAP_HI = 4287784703;
+var WH_ORANGE_CAP_SHADE = 3090681343;
+var WH_ORANGE_TINT = 3931380518;
 var WH_LOGO_RED = 3860600063;
+var WH_BAKELITE_WASHER = 320082687;
+var WH_BAKELITE_SKIRT = 404297727;
+var WH_BAKELITE = 606347775;
+var WH_BAKELITE_HOVER = 741091583;
+var WH_BAKELITE_DISH = 488512511;
+var WH_BAKELITE_HI = 1280067071;
+var WH_BAKELITE_FLUTE = 858992383;
+var WH_BAKELITE_SHADE = 336925695;
+var WH_SATIN_ALUM_POLISHED = 3806385663;
+var WH_SATIN_ALUM_STEP = 1768382463;
+var WH_REEL_METAL = 2762053375;
+var WH_SATIN_ALUM_MID = 2576780287;
+var WH_SATIN_ALUM_INNER = 2930351871;
+var WH_SATIN_ALUM_SHEEN = 4176866086;
+var WH_SATIN_ALUM_SHADE = 303239470;
+var WH_SATIN_ALUM_RING_HI = 3840071488;
+var WH_SATIN_ALUM_RING_LO = 1212629320;
+var WH_SATIN_ALUM_CUT_HI = 3418996479;
+var WH_REEL_LOWER = 1044199679;
+var WH_REEL_RIM = 3739013375;
+var WH_REEL_SHADOW = 640033791;
+var WH_STEEL = 2745276671;
+var WH_STEEL_MID = 2071556607;
+var WH_STEEL_HI = 3772699647;
+var WH_STEEL_DARK = 1330530559;
+var WH_STEEL_BORE = 454826495;
+var WH_RUBBER = 555884799;
+var WH_RUBBER_CORE = 387454719;
+var WH_RUBBER_HI = 1061174271;
+var WH_TAPE_DEEP_OXIDE = 958733567;
+var WH_TAPE_MID_OXIDE = 1463364351;
+var WH_TAPE_WARM_SURFACE = 1917860607;
+var WH_TAPE_CONTROLLED_HI = 2439662847;
+var WH_TAPE_FLANGE_SHADOW = 302778746;
+var WH_TAPE_OXIDE = WH_TAPE_MID_OXIDE;
+var WH_TAPE_HI = WH_TAPE_CONTROLLED_HI;
+var WH_LENS_SOCKET = 252710655;
+var WH_LENS_RING = 1583175167;
+var WH_LENS_RING_DARK = 993736447;
 var WH_AMBER = 4289742079;
-var WH_AMBER_DIM = 1514282239;
-var WH_AMBER_TINT = 4289741875;
+var WH_AMBER_DIM = 1329076735;
+var WH_LENS_OFF_SHADE = 790629887;
+var WH_LENS_OFF_SPEC = 2659674111;
+var WH_LENS_ON_BODY = 4036306175;
+var WH_LENS_ON_SHADE = 3043037439;
+var WH_LENS_ON_CORE = 4292446975;
+var WH_LENS_ON_SPEC = 4294435583;
+var WH_AMBER_TINT = 4289741862;
 var WH_OLIVE = 1937005823;
-var WH_TAPE_OXIDE = 1480273151;
-var WH_TAPE_EDGE = 807541759;
-var WH_TAPE_HI = 2052473599;
-var WH_TAPE_PACK_GROOVE = 1026105087;
-var WH_REEL_METAL = 2610532351;
-var WH_REEL_LOWER = 1162100479;
-var WH_REEL_RIM = 3638021375;
-var WH_REEL_SHADOW = 741091583;
-var WH_STEEL = 2694813439;
-var WH_STEEL_HI = 3638021375;
-var WH_STEEL_DARK = 1347373567;
-var WH_RUBBER = 572662015;
-var WH_RUBBER_HI = 1044265471;
-var WH_SHADOW_SOFT = 387454500;
-var WH_SHADOW_MED = 387454528;
+var WH_INK_BLACK = 589504767;
+var WH_INK_MUTED = 1431522815;
+var WH_WARM_GRAY = 2088333567;
+var WH_INK_DISABLED = 2391441663;
+var WH_INK_LIGHT = 4042055935;
+var WH_INK_LIGHT_MUTED = 2829359359;
+var WH_SHADOW_SOFT = 370611490;
+var WH_SHADOW_MED = 336925501;
 var WH_RADIUS_PANEL = 2;
-var WH_RADIUS_CONTROL = 2;
+var WH_RADIUS_CONTROL = 2.2;
 var WH_RADIUS_BAY = 2;
 var WH_KNOB_HERO_R = 31;
 var WH_KNOB_PRIMARY_R = 28;
@@ -418,19 +470,37 @@ var WH_KNOB_SECONDARY_R = 20;
 var WH_KNOB_MINI_R = 16;
 
 // ui/warehouse/controls/PresetHeader.ts
-function drawPresetHeader(cmd, x, y, w, h, presetIndex, presetCount, presetName, modified, hoverPrev, hoverNext) {
+function drawStepperKey(cmd, x, y, w, h, glyph, hovered, pressed) {
+  cmd.drawLine(x, y - 0.8, x + w, y - 0.8, 0.9, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(x, y + h + 0.9, x + w, y + h + 0.9, 0.95, WH_BEVEL_LIGHT);
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CAVITY_INNER);
+  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 0.95, WH_CAVITY_BEZEL);
+  const travelY = pressed ? 1.5 : 0;
+  const sideH = pressed ? 0.7 : 2.2;
+  const cx = x + 1.8;
+  const cy = y + 1.8 + travelY;
+  const cw = w - 3.6;
+  const faceH = h - 3.6 - 2.2 - 0.6;
+  cmd.fillRoundedRect(cx, cy, cw, faceH + sideH, 1.5, WH_GRAPHITE_SIDEWALL);
+  cmd.fillRoundedRect(cx, cy, cw, faceH, 1.5, hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP);
+  cmd.drawLine(cx + 1, cy + 0.8, cx + cw - 1, cy + 0.8, 0.85, WH_GRAPHITE_CAP_HI);
+  if (hovered) {
+    cmd.strokeRoundedRect(cx, cy, cw, faceH, 1.5, 0.85, WH_ORANGE);
+  }
+  cmd.drawText(glyph, x + w * 0.5, cy + faceH * 0.5 + 3.8, 10.5, WH_INK_LIGHT, TEXT_ALIGN_CENTER, 1, 1);
+}
+function drawPresetHeader(cmd, x, y, w, h, presetIndex, presetCount, presetName, modified, hoverPrev, hoverNext, pressPrev = false, pressNext = false) {
   const stepW = 28;
-  const displayX = x + stepW + 3;
-  const displayW = w - (stepW + 3) * 2;
+  const displayX = x + stepW + 4;
+  const displayW = w - (stepW + 4) * 2;
   const nextX = x + w - stepW;
-  cmd.drawLine(displayX, y + h + 1, displayX + displayW, y + h + 1, 1, WH_BEVEL_LIGHT);
-  cmd.drawLine(displayX, y - 1, displayX + displayW, y - 1, 0.8, WH_ALUMINUM_SHADOW);
-  cmd.fillRoundedRect(x, y, stepW, h, WH_RADIUS_CONTROL, hoverPrev ? WH_GRAPHITE_LIGHT : WH_BAKELITE);
-  cmd.drawLine(x + 1, y + 1, x + stepW - 1, y + 1, 0.8, WH_BAKELITE_HI);
-  cmd.strokeRoundedRect(x, y, stepW, h, WH_RADIUS_CONTROL, 1, hoverPrev ? WH_ORANGE : WH_DARK_BORDER);
-  cmd.drawText("<", x + stepW * 0.5, y + h * 0.5 + 4, 11, WH_INK_LIGHT, TEXT_ALIGN_CENTER, 1, 1);
+  drawStepperKey(cmd, x, y, stepW, h, "<", hoverPrev, pressPrev);
+  cmd.drawLine(displayX, y - 0.8, displayX + displayW, y - 0.8, 0.9, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(displayX, y + h + 0.9, displayX + displayW, y + h + 0.9, 1, WH_BEVEL_LIGHT);
   cmd.fillRoundedRect(displayX, y, displayW, h, WH_RADIUS_CONTROL, WH_CHARCOAL);
-  cmd.fillRect(displayX + 1, y + 1, displayW - 2, 3, WH_CHARCOAL_DEEP);
+  cmd.fillRect(displayX + 1, y + 1, displayW - 2, 3.2, WH_CHARCOAL_DEEP);
+  cmd.fillRect(displayX + 1, y + 1, 2.2, h - 2, WH_CHARCOAL_DEEP);
+  cmd.drawLine(displayX + 3, y + 4.8, displayX + displayW - 4, y + 4.8, 0.7, WH_DARK_BORDER);
   cmd.strokeRoundedRect(
     displayX,
     y,
@@ -438,171 +508,250 @@ function drawPresetHeader(cmd, x, y, w, h, presetIndex, presetCount, presetName,
     h,
     WH_RADIUS_CONTROL,
     modified ? 1.3 : 1,
-    modified ? WH_AMBER : WH_DARK_BORDER
+    modified ? WH_AMBER : WH_CAVITY_BEZEL
   );
   const slotNum = presetIndex + 1;
   const slotTag = (slotNum < 10 ? "0" : "") + String(slotNum) + "/" + (presetCount < 10 ? "0" : "") + String(presetCount);
-  cmd.drawText(slotTag, displayX + 9, y + h * 0.5 + 3.5, 9, WH_ORANGE, TEXT_ALIGN_LEFT, 1, 1);
+  cmd.drawText(slotTag, displayX + 10, y + h * 0.5 + 3.5, 9, WH_ORANGE, TEXT_ALIGN_LEFT, 1, 1);
   const displayName = modified ? presetName + " *" : presetName;
   cmd.drawText(
     displayName,
-    displayX + 50,
-    y + h * 0.5 + 4,
+    displayX + 52,
+    y + h * 0.5 + 3.8,
     10.5,
     modified ? WH_AMBER : WH_INK_LIGHT,
     TEXT_ALIGN_LEFT,
     1,
     0
   );
-  cmd.drawText("MEM", displayX + displayW - 9, y + h * 0.5 + 3.2, 7.5, WH_INK_LIGHT_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
-  cmd.fillRoundedRect(nextX, y, stepW, h, WH_RADIUS_CONTROL, hoverNext ? WH_GRAPHITE_LIGHT : WH_BAKELITE);
-  cmd.drawLine(nextX + 1, y + 1, nextX + stepW - 1, y + 1, 0.8, WH_BAKELITE_HI);
-  cmd.strokeRoundedRect(nextX, y, stepW, h, WH_RADIUS_CONTROL, 1, hoverNext ? WH_ORANGE : WH_DARK_BORDER);
-  cmd.drawText(">", nextX + stepW * 0.5, y + h * 0.5 + 4, 11, WH_INK_LIGHT, TEXT_ALIGN_CENTER, 1, 1);
+  cmd.drawText("PRESET", displayX + displayW - 9, y + h * 0.5 + 3, 7.2, WH_INK_LIGHT_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+  drawStepperKey(cmd, nextX, y, stepW, h, ">", hoverNext, pressNext);
 }
 
 // ui/warehouse/primitives/Indicators.ts
-function drawLEDIndicator(cmd, cx, cy, radius, active, litColor = WH_ORANGE, dimColor = WH_AMBER_DIM) {
-  cmd.fillCircle(cx, cy, radius + 1.6, WH_CHARCOAL_DEEP);
-  cmd.strokeCircle(cx, cy, radius + 1.3, 0.8, WH_STEEL_DARK);
+function drawLEDIndicator(cmd, cx, cy, radius, active, litColor = WH_AMBER, dimColor = WH_AMBER_DIM, onDarkSurface = false) {
   if (active) {
-    const halo = litColor === WH_AMBER ? WH_AMBER_TINT : WH_ORANGE_TINT;
-    cmd.fillCircle(cx, cy, radius + 3, halo);
-    cmd.fillCircle(cx, cy, radius, litColor);
-    cmd.fillCircle(cx, cy, radius * 0.56, WH_AMBER);
-    cmd.fillCircle(cx - radius * 0.3, cy - radius * 0.3, Math.max(0.8, radius * 0.3), WH_INK_LIGHT);
+    const isOrange = litColor === WH_ORANGE || litColor === WH_ORANGE_LIT;
+    cmd.fillCircle(cx, cy, radius + 2, isOrange ? WH_ORANGE_TINT : WH_AMBER_TINT);
+    cmd.fillCircle(cx, cy, radius + 1.35, WH_LENS_SOCKET);
+    cmd.strokeCircle(cx, cy, radius + 0.95, 0.85, WH_LENS_RING);
+    const bodyCol = isOrange ? WH_ORANGE : litColor === WH_OLIVE ? WH_OLIVE : WH_LENS_ON_BODY;
+    const shadeCol = isOrange ? WH_ORANGE_MUTED : WH_LENS_ON_SHADE;
+    cmd.fillCircle(cx, cy, radius, bodyCol);
+    if (radius >= 2) {
+      cmd.drawArc(cx, cy, radius - 0.5, 0.14 * Math.PI, 0.86 * Math.PI, 0.85, shadeCol);
+    }
+    cmd.fillCircle(cx - radius * 0.06, cy - radius * 0.06, radius * 0.54, WH_LENS_ON_CORE);
+    cmd.fillCircle(
+      cx - radius * 0.34,
+      cy - radius * 0.34,
+      Math.max(0.7, radius * 0.26),
+      WH_LENS_ON_SPEC
+    );
   } else {
+    cmd.fillCircle(cx, cy, radius + 1.35, WH_LENS_SOCKET);
+    cmd.strokeCircle(
+      cx,
+      cy,
+      radius + 0.95,
+      0.8,
+      onDarkSurface ? WH_LENS_RING : WH_LENS_RING_DARK
+    );
     cmd.fillCircle(cx, cy, radius, dimColor);
-    cmd.fillCircle(cx - radius * 0.28, cy - radius * 0.28, Math.max(0.6, radius * 0.24), WH_GRAPHITE);
+    if (radius >= 2) {
+      cmd.drawArc(cx, cy, radius - 0.5, 0.14 * Math.PI, 0.86 * Math.PI, 0.8, WH_LENS_OFF_SHADE);
+    }
+    cmd.fillCircle(
+      cx - radius * 0.32,
+      cy - radius * 0.32,
+      Math.max(0.65, radius * 0.24),
+      WH_LENS_OFF_SPEC
+    );
   }
 }
 function drawNumericDisplay(cmd, x, y, w, h, valueText, unitOrSub, valueColor = WH_INK_LIGHT, highlighted = false, fontSize = 20) {
-  cmd.drawLine(x, y + h + 1, x + w, y + h + 1, 1, WH_BEVEL_LIGHT);
-  cmd.drawLine(x, y - 1, x + w, y - 1, 0.8, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(x - 0.5, y - 1, x + w + 0.5, y - 1, 1, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(x - 1, y - 0.5, x - 1, y + h, 1, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(x, y + h + 1, x + w + 1, y + h + 1, 1.1, WH_BEVEL_LIGHT);
+  cmd.drawLine(x + w + 1, y, x + w + 1, y + h + 1, 1, WH_BEVEL_LIGHT);
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CHARCOAL);
-  cmd.fillRect(x + 1, y + 1, w - 2, 3, WH_CHARCOAL_DEEP);
-  cmd.fillRect(x + 1, y + 1, 2, h - 2, WH_CHARCOAL_DEEP);
+  cmd.fillRect(x + 1, y + 1, w - 2, 3.5, WH_CHARCOAL_DEEP);
+  cmd.fillRect(x + 1, y + 1, 2.5, h - 2, WH_CHARCOAL_DEEP);
+  cmd.drawLine(x + 3, y + 5, x + w - 4, y + 5, 0.7, WH_DARK_BORDER);
   cmd.strokeRoundedRect(
     x,
     y,
     w,
     h,
     WH_RADIUS_CONTROL,
-    highlighted ? 1.4 : 1.1,
-    highlighted ? WH_ORANGE : WH_DARK_BORDER
+    highlighted ? 1.35 : 1.1,
+    highlighted ? WH_ORANGE : WH_CAVITY_BEZEL
   );
   const hasSub = unitOrSub.length > 0;
   const valY = hasSub ? y + h * 0.54 + fontSize * 0.14 : y + h * 0.5 + fontSize * 0.34;
   cmd.drawText(valueText, x + w * 0.5, valY, fontSize, valueColor, TEXT_ALIGN_CENTER, 1, 1);
   if (hasSub) {
-    cmd.drawText(unitOrSub, x + w * 0.5, y + h - 5, 7.5, WH_INK_LIGHT_MUTED, TEXT_ALIGN_CENTER, 1, 1);
+    cmd.drawText(unitOrSub, x + w * 0.5, y + h - 5.2, 7.4, WH_INK_LIGHT_MUTED, TEXT_ALIGN_CENTER, 1, 1);
   }
 }
 function drawValueReadout(cmd, x, y, w, h, label, valueText, darkVariant = false) {
   const bg = darkVariant ? WH_CHARCOAL : WH_PANEL_SUB;
-  const border = darkVariant ? WH_DARK_BORDER : WH_BORDER_HAIRLINE;
+  const border = darkVariant ? WH_DARK_BORDER : WH_BORDER_STRONG;
   const labelCol = darkVariant ? WH_INK_LIGHT_MUTED : WH_INK_MUTED;
   const valCol = darkVariant ? WH_AMBER : WH_INK_BLACK;
+  cmd.drawLine(x, y + h + 0.8, x + w, y + h + 0.8, 0.9, WH_BEVEL_LIGHT);
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, bg);
   if (darkVariant) {
-    cmd.fillRect(x + 1, y + 1, w - 2, 2, WH_CHARCOAL_DEEP);
+    cmd.fillRect(x + 1, y + 1, w - 2, 2.2, WH_CHARCOAL_DEEP);
+  } else {
+    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 0.9, WH_ALUMINUM_SHADOW);
   }
-  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 1, border);
+  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 0.95, border);
   const textY = y + h * 0.5 + 3.2;
-  cmd.drawText(label, x + 7, textY, 8.2, labelCol, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText(valueText, x + w - 7, textY, 9, valCol, TEXT_ALIGN_RIGHT, 1, 1);
+  cmd.drawText(label, x + 8, textY, 8, labelCol, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText(valueText, x + w - 8, textY, 8.6, valCol, TEXT_ALIGN_RIGHT, 1, 1);
 }
 
 // ui/warehouse/controls/ToggleButton.ts
-function drawToggleButton(cmd, x, y, w, h, label, active, hovered, pressed, accentColor = WH_ORANGE, fontSize = 9.5, darkVariant = false, showLed = true) {
-  if (!darkVariant) {
-    cmd.fillRoundedRect(x - 1, y - 1, w + 2, h + 2, WH_RADIUS_CONTROL, WH_ALUMINUM_SHADOW);
+function drawSwitchCavity(cmd, x, y, w, h, darkChassis) {
+  if (!darkChassis) {
+    cmd.drawLine(x - 0.5, y - 0.8, x + w + 0.5, y - 0.8, 1, WH_CAVITY_LIP_SHADE);
+    cmd.drawLine(x - 0.8, y - 0.5, x - 0.8, y + h, 1, WH_CAVITY_LIP_SHADE);
+    cmd.drawLine(x, y + h + 0.9, x + w + 0.9, y + h + 0.9, 1, WH_CAVITY_LIP_HI);
+    cmd.drawLine(x + w + 0.9, y, x + w + 0.9, y + h + 0.9, 1, WH_CAVITY_LIP_HI);
   }
-  let fill = darkVariant ? WH_GRAPHITE : WH_PANEL_LIGHT;
-  let border = darkVariant ? WH_DARK_BORDER : WH_BORDER_STRONG;
-  let textCol = darkVariant ? WH_INK_LIGHT_MUTED : WH_INK_BLACK;
-  if (active) {
-    fill = pressed ? WH_ORANGE_MUTED : darkVariant ? WH_CHARCOAL : WH_BAKELITE;
-    border = accentColor;
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CAVITY_INNER);
+  cmd.strokeRoundedRect(
+    x,
+    y,
+    w,
+    h,
+    WH_RADIUS_CONTROL,
+    0.95,
+    darkChassis ? WH_DARK_BORDER : WH_CAVITY_BEZEL
+  );
+}
+function drawToggleButton(cmd, x, y, w, h, label, active, hovered, pressed, accentColor = WH_ORANGE, fontSize = 9.5, darkVariant = false, showLed = true, disabled = false) {
+  drawSwitchCavity(cmd, x, y, w, h, darkVariant);
+  const compact = h <= 32;
+  const baseSideWall = compact ? 2.1 : 2.6;
+  let travelY = 0;
+  let sideWallH = baseSideWall;
+  if (pressed && !disabled) {
+    travelY = compact ? 1.4 : 1.8;
+    sideWallH = 0.7;
+  } else if (active) {
+    travelY = compact ? 0.9 : 1.15;
+    sideWallH = compact ? 1.1 : 1.35;
+  }
+  const insetX = 2.2;
+  const capX = x + insetX;
+  const capW = w - insetX * 2;
+  const capY = y + 1.8 + travelY;
+  const faceH = h - 3.6 - baseSideWall - 0.8;
+  const capR = 1.8;
+  if (!pressed) {
+    cmd.fillRect(capX + 0.5, capY + faceH + sideWallH, capW - 1, active ? 0.8 : 1.3, WH_CAVITY_CONTACT);
+  }
+  let capFill;
+  let sideFill;
+  let hiCol;
+  let shadeCol;
+  let textCol;
+  if (disabled) {
+    capFill = darkVariant ? WH_GRAPHITE_CAP : WH_CREAM_CAP_DISABLED;
+    sideFill = darkVariant ? WH_GRAPHITE_SIDEWALL : WH_CREAM_SIDEWALL;
+    hiCol = darkVariant ? WH_DARK_BORDER : WH_CREAM_CAP_SHADE;
+    shadeCol = darkVariant ? WH_CHARCOAL_DEEP : WH_CREAM_SIDEWALL_DARK;
+    textCol = WH_INK_DISABLED;
+  } else if (active) {
+    capFill = pressed ? WH_GRAPHITE_CAP_PRESSED : hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP;
+    sideFill = WH_GRAPHITE_SIDEWALL;
+    hiCol = WH_GRAPHITE_CAP_HI;
+    shadeCol = WH_GRAPHITE_CAP_SHADE;
     textCol = WH_INK_LIGHT;
-  } else if (pressed) {
-    fill = darkVariant ? WH_CHARCOAL : WH_PANEL_SUB;
-    border = accentColor;
-  } else if (hovered) {
-    fill = darkVariant ? WH_GRAPHITE_LIGHT : WH_PANEL_HOVER;
-    border = accentColor;
-    textCol = darkVariant ? WH_INK_LIGHT : WH_INK_BLACK;
+  } else if (darkVariant) {
+    capFill = pressed ? WH_GRAPHITE_CAP_PRESSED : hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP;
+    sideFill = WH_GRAPHITE_SIDEWALL;
+    hiCol = WH_GRAPHITE_CAP_HI;
+    shadeCol = WH_GRAPHITE_CAP_SHADE;
+    textCol = hovered ? WH_INK_LIGHT : WH_INK_LIGHT_MUTED;
+  } else {
+    capFill = pressed ? WH_CREAM_CAP_PRESSED : hovered ? WH_CREAM_CAP_HOVER : WH_CREAM_CAP;
+    sideFill = WH_CREAM_SIDEWALL;
+    hiCol = WH_CREAM_CAP_HI;
+    shadeCol = WH_CREAM_CAP_SHADE;
+    textCol = WH_INK_BLACK;
   }
-  if (!active && !pressed && !darkVariant) {
-    cmd.fillRoundedRect(x, y + 1.2, w, h, WH_RADIUS_CONTROL, WH_SHADOW_SOFT);
+  cmd.fillRoundedRect(capX, capY, capW, faceH + sideWallH, capR, sideFill);
+  cmd.fillRoundedRect(capX, capY, capW, faceH, capR, capFill);
+  cmd.drawLine(capX + 1.2, capY + 0.8, capX + capW - 1.2, capY + 0.8, 0.95, hiCol);
+  cmd.drawLine(capX + 0.8, capY + 1.2, capX + 0.8, capY + faceH - 1.2, 0.85, hiCol);
+  cmd.drawLine(capX + 1.2, capY + faceH - 0.6, capX + capW - 1.2, capY + faceH - 0.6, 0.95, shadeCol);
+  if (hovered && !disabled) {
+    cmd.strokeRoundedRect(capX, capY, capW, faceH, capR, 0.9, accentColor);
   }
-  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, fill);
-  if (active) {
-    cmd.fillRect(x + 1, y + 1, w - 2, 2.5, accentColor);
-    cmd.fillRect(x + 1, y + 3.5, w - 2, 1.5, WH_CHARCOAL_DEEP);
-  } else if (!pressed && !darkVariant) {
-    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 1, WH_BEVEL_LIGHT);
-    cmd.drawLine(x + 1, y + 1, x + 1, y + h - 2, 0.9, WH_BEVEL_LIGHT);
-    cmd.drawLine(x + 1, y + h - 1, x + w - 1, y + h - 1, 1, WH_ALUMINUM_SHADOW);
-  } else if (active || darkVariant) {
-    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 0.8, WH_BAKELITE_HI);
+  if (active && !disabled) {
+    const pipH = Math.max(8, faceH - 11);
+    const pipY = capY + (faceH - pipH) * 0.5;
+    cmd.fillRect(capX + capW - 5.2, pipY, 2.2, pipH, accentColor);
   }
-  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, active ? 1.3 : 1, border);
+  const faceCy = capY + faceH * 0.5;
   if (showLed) {
-    const ledX = x + 12;
-    const ledY = y + h * 0.5 + (active ? 0.5 : 0);
+    const ledX = capX + (compact ? 10.5 : 11.5);
+    const lensR = compact ? 2.35 : 2.65;
     drawLEDIndicator(
       cmd,
       ledX,
-      ledY,
-      2.8,
-      active,
-      accentColor,
-      darkVariant ? WH_DARK_BORDER : WH_AMBER_DIM
+      faceCy,
+      lensR,
+      active && !disabled,
+      WH_AMBER,
+      WH_AMBER_DIM,
+      active || darkVariant
     );
   }
-  const textX = showLed ? x + w * 0.5 + 6 : x + w * 0.5;
-  const textY = y + h * 0.5 + fontSize * 0.35 + (active || pressed ? 0.5 : 0);
+  const textX = showLed ? x + w * 0.5 + 5 : x + w * 0.5;
+  const textY = faceCy + fontSize * 0.35;
   cmd.drawText(label, textX, textY, fontSize, textCol, TEXT_ALIGN_CENTER, 1, 0);
 }
 function drawPushButton(cmd, x, y, w, h, label, hovered, pressed, primary = false, fontSize = 10) {
-  cmd.fillRoundedRect(x - 1, y - 1, w + 2, h + 2, WH_RADIUS_CONTROL, WH_ALUMINUM_SHADOW);
-  let fill = WH_PANEL_LIGHT;
-  let border = WH_BORDER_STRONG;
-  let textCol = WH_INK_BLACK;
-  if (primary) {
-    fill = pressed ? WH_ORANGE_MUTED : hovered ? WH_ORANGE_LIT : WH_ORANGE;
-    border = WH_ORANGE_MUTED;
-    textCol = WH_INK_LIGHT;
-  } else if (pressed) {
-    fill = WH_PANEL_SUB;
-    border = WH_ORANGE;
-    textCol = WH_INK_BLACK;
-  } else if (hovered) {
-    fill = WH_PANEL_HOVER;
-    border = WH_ORANGE;
-    textCol = WH_INK_BLACK;
-  }
+  drawSwitchCavity(cmd, x, y, w, h, false);
+  const baseSideWall = 3;
+  const travelY = pressed ? 2 : 0;
+  const sideWallH = pressed ? 0.8 : baseSideWall;
+  const insetX = 2.2;
+  const capX = x + insetX;
+  const capW = w - insetX * 2;
+  const capY = y + 1.8 + travelY;
+  const faceH = h - 3.6 - baseSideWall - 0.8;
+  const capR = 1.8;
   if (!pressed) {
-    cmd.fillRoundedRect(x, y + 1.5, w, h, WH_RADIUS_CONTROL, WH_SHADOW_SOFT);
+    cmd.fillRect(capX + 0.5, capY + faceH + sideWallH, capW - 1, 1.4, WH_CAVITY_CONTACT);
   }
-  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, fill);
-  if (primary) {
-    if (!pressed) {
-      cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 1.2, WH_ORANGE_LIT);
-      cmd.drawLine(x + 1, y + h - 1, x + w - 1, y + h - 1, 1.4, WH_ORANGE_MUTED);
-    } else {
-      cmd.fillRect(x + 1, y + 1, w - 2, 2.5, WH_ORANGE_MUTED);
-    }
-  } else if (!pressed) {
-    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 1, WH_BEVEL_LIGHT);
-    cmd.drawLine(x + 1, y + h - 1, x + w - 1, y + h - 1, 1, WH_ALUMINUM_SHADOW);
+  const capFill = primary ? pressed ? WH_ORANGE_MUTED : hovered ? WH_ORANGE_HOVER : WH_ORANGE : pressed ? WH_CREAM_CAP_PRESSED : hovered ? WH_CREAM_CAP_HOVER : WH_CREAM_CAP;
+  const sideFill = primary ? WH_ORANGE_SIDEWALL : WH_CREAM_SIDEWALL;
+  const hiCol = primary ? WH_ORANGE_CAP_HI : WH_CREAM_CAP_HI;
+  const shadeCol = primary ? WH_ORANGE_CAP_SHADE : WH_CREAM_CAP_SHADE;
+  const textCol = primary ? WH_INK_LIGHT : WH_INK_BLACK;
+  cmd.fillRoundedRect(capX, capY, capW, faceH + sideWallH, capR, sideFill);
+  cmd.fillRoundedRect(capX, capY, capW, faceH, capR, capFill);
+  cmd.drawLine(capX + 1.2, capY + 0.9, capX + capW - 1.2, capY + 0.9, 1, hiCol);
+  cmd.drawLine(capX + 0.9, capY + 1.2, capX + 0.9, capY + faceH - 1.2, 0.9, hiCol);
+  cmd.drawLine(capX + 1.2, capY + faceH - 0.7, capX + capW - 1.2, capY + faceH - 0.7, 1, shadeCol);
+  if (primary && capW >= 80) {
+    const ribTop = capY + 6.5;
+    const ribBot = capY + faceH - 6.5;
+    cmd.drawLine(capX + 8, ribTop, capX + 8, ribBot, 1, shadeCol);
+    cmd.drawLine(capX + 9.2, ribTop, capX + 9.2, ribBot, 0.8, hiCol);
+    cmd.drawLine(capX + capW - 9.2, ribTop, capX + capW - 9.2, ribBot, 1, shadeCol);
+    cmd.drawLine(capX + capW - 8, ribTop, capX + capW - 8, ribBot, 0.8, hiCol);
   }
-  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 1.1, border);
+  const faceCy = capY + faceH * 0.5;
   cmd.drawText(
     label,
     x + w * 0.5,
-    y + h * 0.5 + fontSize * 0.35 + (pressed ? 0.8 : 0),
+    faceCy + fontSize * 0.35,
     fontSize,
     textCol,
     TEXT_ALIGN_CENTER,
@@ -865,12 +1014,16 @@ function clientToLogicalCoord(clientPos, rectOrigin, rectExtent, logicalExtent) 
 
 // ui/warehouse/primitives/Panel.ts
 function drawMountingScrew(cmd, cx, cy, radius = 4, slotAngleRad = 0.65, darkSurface = false) {
-  cmd.fillCircle(cx, cy, radius + 1.1, darkSurface ? WH_CHARCOAL_DEEP : WH_ALUMINUM_SHADOW);
+  cmd.fillCircle(cx, cy, radius + 1.15, darkSurface ? WH_CHARCOAL_DEEP : WH_ALUMINUM_SHADOW);
+  if (!darkSurface && radius >= 2.5) {
+    cmd.drawArc(cx, cy, radius + 1.15, 0.05 * Math.PI, 0.78 * Math.PI, 0.8, WH_BEVEL_LIGHT);
+  }
   cmd.fillCircle(cx, cy, radius, darkSurface ? WH_STEEL_DARK : WH_STEEL);
+  cmd.strokeCircle(cx, cy, radius, 0.7, darkSurface ? WH_CHARCOAL_DEEP : WH_STEEL_MID);
   cmd.fillCircle(
     cx - radius * 0.3,
     cy - radius * 0.3,
-    Math.max(1, radius * 0.32),
+    Math.max(0.85, radius * 0.3),
     darkSurface ? WH_STEEL : WH_STEEL_HI
   );
   const ca = Math.cos(slotAngleRad);
@@ -881,7 +1034,7 @@ function drawMountingScrew(cmd, cx, cy, radius = 4, slotAngleRad = 0.65, darkSur
     cy - sa * half,
     cx + ca * half,
     cy + sa * half,
-    Math.max(0.9, radius * 0.24),
+    Math.max(0.85, radius * 0.24),
     WH_CHARCOAL_DEEP
   );
 }
@@ -891,15 +1044,16 @@ function drawChassisFrame(cmd, width, height, bgColor) {
   cmd.drawLine(0.5, 0, 0.5, height, 1, WH_BAKELITE_HI);
   cmd.drawLine(0, height - 0.5, width, height - 0.5, 1, WH_CHARCOAL_DEEP);
   cmd.drawLine(width - 0.5, 0, width - 0.5, height, 1, WH_CHARCOAL_DEEP);
-  const rim = 5;
+  cmd.strokeRect(4.2, 4.2, width - 8.4, height - 8.4, 1, WH_CHASSIS_INNER_LIP);
+  const rim = 5.5;
   const fw = width - rim * 2;
   const fh = height - rim * 2;
   cmd.fillRoundedRect(rim, rim, fw, fh, WH_RADIUS_PANEL, bgColor);
-  cmd.drawLine(rim + 1, rim + 1, rim + fw - 1, rim + 1, 1.5, WH_BEVEL_LIGHT);
-  cmd.drawLine(rim + 1, rim + 1, rim + 1, rim + fh - 1, 1.5, WH_BEVEL_LIGHT);
-  cmd.drawLine(rim + 1, rim + fh - 1, rim + fw - 1, rim + fh - 1, 1.8, WH_ALUMINUM_SHADOW);
-  cmd.drawLine(rim + fw - 1, rim + 1, rim + fw - 1, rim + fh - 1, 1.8, WH_ALUMINUM_SHADOW);
-  const bolt = 13;
+  cmd.drawLine(rim + 1, rim + 1, rim + fw - 1, rim + 1, 1.4, WH_BEVEL_LIGHT);
+  cmd.drawLine(rim + 1, rim + 1, rim + 1, rim + fh - 1, 1.4, WH_BEVEL_LIGHT);
+  cmd.drawLine(rim + 1, rim + fh - 0.8, rim + fw - 1, rim + fh - 0.8, 1.6, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(rim + fw - 0.8, rim + 1, rim + fw - 0.8, rim + fh - 1, 1.6, WH_ALUMINUM_SHADOW);
+  const bolt = 13.5;
   drawMountingScrew(cmd, bolt, bolt, 3.8, 0.52, false);
   drawMountingScrew(cmd, width - bolt, bolt, 3.8, 2.35, false);
   drawMountingScrew(cmd, bolt, height - bolt, 3.8, 1.12, false);
@@ -907,45 +1061,53 @@ function drawChassisFrame(cmd, width, height, bgColor) {
 }
 function drawHeaderFascia(cmd, x, y, w, h) {
   cmd.fillRect(x, y, w, h, WH_PANEL_HEADER);
-  cmd.drawLine(x, y + 0.5, x + w, y + 0.5, 1, WH_BEVEL_LIGHT);
+  cmd.drawLine(x, y + 0.6, x + w, y + 0.6, 1.1, WH_BEVEL_LIGHT);
+  cmd.drawLine(x, y + h - 1, x + w, y + h - 1, 0.9, WH_SHADOW_SOFT);
   drawEngravedDivider(cmd, x, y + h, x + w, y + h, false);
 }
 function drawPanel(cmd, x, y, w, h, elevated = false) {
   const bg = elevated ? WH_PANEL_LIGHT : WH_PANEL_SUB;
   if (elevated) {
-    cmd.drawLine(x + 1, y + h + 1, x + w + 1, y + h + 1, 1.2, WH_SHADOW_SOFT);
-    cmd.drawLine(x + w + 1, y + 1, x + w + 1, y + h + 1, 1.2, WH_SHADOW_SOFT);
+    cmd.fillRoundedRect(x + 1.2, y + 1.6, w + 0.6, h + 0.8, WH_RADIUS_PANEL, WH_SHADOW_SOFT);
+    cmd.drawLine(x + 1.5, y + h + 1.2, x + w + 1.2, y + h + 1.2, 1.1, WH_SHADOW_MED);
+    cmd.drawLine(x + w + 1.2, y + 1.5, x + w + 1.2, y + h + 1.2, 1.1, WH_SHADOW_MED);
   }
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_PANEL, bg);
   if (elevated) {
-    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 1, WH_BEVEL_LIGHT);
-    cmd.drawLine(x + 1, y + 1, x + 1, y + h - 2, 1, WH_BEVEL_LIGHT);
-    cmd.drawLine(x + 1, y + h - 1, x + w - 1, y + h - 1, 1, WH_ALUMINUM_SHADOW);
-    cmd.drawLine(x + w - 1, y + 2, x + w - 1, y + h - 1, 1, WH_ALUMINUM_SHADOW);
+    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 1.05, WH_BEVEL_LIGHT);
+    cmd.drawLine(x + 1, y + 1, x + 1, y + h - 1.5, 1.05, WH_BEVEL_LIGHT);
+    cmd.drawLine(x + 1.5, y + h - 0.9, x + w - 1, y + h - 0.9, 1, WH_ALUMINUM_SHADOW);
+    cmd.drawLine(x + w - 0.9, y + 1.5, x + w - 0.9, y + h - 1, 1, WH_ALUMINUM_SHADOW);
+    cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_PANEL, 0.95, WH_BORDER_STRONG);
   } else {
-    cmd.drawLine(x + 1, y + 1, x + w - 1, y + 1, 1, WH_ALUMINUM_SHADOW);
-    cmd.drawLine(x + 1, y + h - 1, x + w - 1, y + h - 1, 0.9, WH_BEVEL_LIGHT);
+    cmd.drawLine(x + 1, y + 0.9, x + w - 1, y + 0.9, 1.1, WH_ALUMINUM_SHADOW);
+    cmd.drawLine(x + 0.9, y + 1, x + 0.9, y + h - 1, 1, WH_ALUMINUM_SHADOW);
+    cmd.drawLine(x + 1, y + h + 0.8, x + w, y + h + 0.8, 1, WH_BEVEL_LIGHT);
+    cmd.drawLine(x + w + 0.8, y + 1, x + w + 0.8, y + h + 0.8, 0.9, WH_BEVEL_LIGHT);
+    cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_PANEL, 0.9, WH_BORDER_HAIRLINE);
   }
-  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_PANEL, 1, WH_BORDER_HAIRLINE);
 }
 function drawRecessedBay(cmd, x, y, w, h, borderColor = WH_DARK_BORDER) {
-  cmd.drawLine(x, y + h + 1, x + w + 1, y + h + 1, 1.4, WH_BEVEL_LIGHT);
-  cmd.drawLine(x + w + 1, y, x + w + 1, y + h + 1, 1.4, WH_BEVEL_LIGHT);
-  cmd.drawLine(x - 1, y - 1, x + w, y - 1, 1.2, WH_ALUMINUM_SHADOW);
-  cmd.drawLine(x - 1, y - 1, x - 1, y + h, 1.2, WH_ALUMINUM_SHADOW);
+  cmd.drawLine(x - 1.2, y - 1.4, x + w + 0.8, y - 1.4, 1.5, WH_BORDER_STRONG);
+  cmd.drawLine(x - 1.4, y - 1.2, x - 1.4, y + h + 0.8, 1.5, WH_BORDER_STRONG);
+  cmd.drawLine(x - 0.8, y + h + 1.5, x + w + 1.6, y + h + 1.5, 1.5, WH_BEVEL_LIGHT);
+  cmd.drawLine(x + w + 1.5, y - 0.8, x + w + 1.5, y + h + 1.6, 1.5, WH_BEVEL_LIGHT);
+  cmd.fillRoundedRect(x - 0.5, y - 0.5, w + 1, h + 1, WH_RADIUS_BAY, WH_CAVITY_INNER);
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_BAY, WH_CHARCOAL);
-  cmd.fillRect(x + 1, y + 1, w - 2, 4.5, WH_CHARCOAL_DEEP);
-  cmd.fillRect(x + 1, y + 1, 3.5, h - 2, WH_CHARCOAL_DEEP);
-  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_BAY, 1.5, borderColor);
+  cmd.fillRect(x + 1, y + 1, w - 2, 5.8, WH_CHARCOAL_DEEP);
+  cmd.fillRect(x + 1, y + 1, 4.6, h - 2, WH_CHARCOAL_DEEP);
+  cmd.drawLine(x + 2, y + h - 1.2, x + w - 1.2, y + h - 1.2, 0.9, WH_GRAPHITE);
+  cmd.drawLine(x + w - 1.2, y + 2, x + w - 1.2, y + h - 1.2, 0.9, WH_GRAPHITE);
+  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_BAY, 1.35, borderColor);
 }
 function drawSectionHeader(cmd, x, y, w, title, subText = "", accentMark = false) {
-  const titleX = accentMark ? x + 10 : x;
+  const titleX = accentMark ? x + 9.5 : x;
   if (accentMark) {
-    cmd.fillRect(x, y - 8.5, 4.5, 9.5, WH_ORANGE);
+    cmd.fillRect(x, y - 8.2, 3.8, 9, WH_ORANGE);
   }
-  cmd.drawText(title, titleX, y, 10.5, WH_INK_BLACK, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText(title, titleX, y, 10.2, WH_INK_BLACK, TEXT_ALIGN_LEFT, 1, 0);
   if (subText.length > 0) {
-    cmd.drawText(subText, x + w, y, 8.2, WH_INK_MUTED, TEXT_ALIGN_RIGHT, 0, 1);
+    cmd.drawText(subText, x + w, y, 8.2, WH_INK_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
   }
   drawEngravedDivider(cmd, x, y + 6, x + w, y + 6, false);
 }
@@ -954,8 +1116,8 @@ function drawEngravedDivider(cmd, x1, y1, x2, y2, dark = false) {
     cmd.drawLine(x1, y1, x2, y2, 1, WH_CHARCOAL_DEEP);
     cmd.drawLine(x1, y1 + 1, x2, y2 + 1, 0.8, WH_DARK_BORDER);
   } else {
-    cmd.drawLine(x1, y1, x2, y2, 1, WH_ALUMINUM_SHADOW);
-    cmd.drawLine(x1, y1 + 1, x2, y2 + 1, 0.8, WH_BEVEL_LIGHT);
+    cmd.drawLine(x1, y1, x2, y2, 0.95, WH_ALUMINUM_SHADOW);
+    cmd.drawLine(x1, y1 + 1, x2, y2 + 1, 0.85, WH_BEVEL_LIGHT);
   }
 }
 function drawDivider(cmd, x1, y1, x2, y2, dark = false) {
@@ -1339,28 +1501,30 @@ function drawRotaryKnob(cmd, cx, cy, radius, normValue, label, valueText, isPrim
   const isHero = radius >= 30;
   const isLarge = radius >= 26;
   const isMedium = !isLarge && radius >= 18;
-  const arcR = radius + (isLarge ? 7.5 : isMedium ? 5.5 : 4.6);
-  const arcWidth = isLarge ? 3 : isMedium ? 2.4 : 2;
+  const arcR = radius + (isLarge ? 7.2 : isMedium ? 5.3 : 4.5);
+  const trackWidth = isLarge ? 1.6 : isMedium ? 1.35 : 1.2;
+  const arcWidth = isLarge ? 2.25 : isMedium ? 1.85 : 1.6;
   const hasNominal = nominalNorm >= 0 && nominalNorm <= 1;
   const anchorNorm = hasNominal ? nominalNorm : 0.5;
   const accent = isDisabled ? WH_BORDER_STRONG : isDragging ? isFineDrag ? WH_AMBER : WH_ORANGE_LIT : WH_ORANGE;
   const tickCount = isLarge ? 11 : isMedium ? 9 : 7;
-  const tickInner = arcR + 2.8;
-  const tickOuter = arcR + (isLarge ? 6.2 : isMedium ? 4.4 : 3.6);
+  const tickInner = arcR + (isLarge ? 2.6 : 2.2);
+  const minorOuter = tickInner + (isLarge ? 2.5 : isMedium ? 2 : 1.7);
+  const majorOuter = tickInner + (isLarge ? 5.2 : isMedium ? 4 : 3.3);
   for (let i = 0; i < tickCount; i++) {
     const t = i / (tickCount - 1);
     const a = startA + t * KNOB_SWEEP_ANGLE;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const isMajor = i === 0 || i === tickCount - 1 || i * 2 === tickCount - 1;
-    const outer = isMajor ? tickOuter + 1.8 : tickOuter;
+    const isEndOrMid = i === 0 || i === tickCount - 1 || i * 2 === tickCount - 1;
+    const outer = isEndOrMid ? majorOuter : minorOuter;
     cmd.drawLine(
       cx + ca * tickInner,
       cy + sa * tickInner,
       cx + ca * outer,
       cy + sa * outer,
-      isMajor ? 1.4 : 0.9,
-      isMajor ? WH_INK_BLACK : WH_WARM_GRAY
+      isEndOrMid ? 1.55 : 0.85,
+      isEndOrMid ? WH_INK_BLACK : WH_WARM_GRAY
     );
   }
   if (hasNominal) {
@@ -1369,122 +1533,143 @@ function drawRotaryKnob(cmd, cx, cy, radius, normValue, label, valueText, isPrim
     const sn = Math.sin(nomA);
     const atDetent = Math.abs(v - nominalNorm) < 0.01;
     cmd.drawLine(
-      cx + cn * (arcR - 1.5),
-      cy + sn * (arcR - 1.5),
-      cx + cn * (tickOuter + 3.2),
-      cy + sn * (tickOuter + 3.2),
-      atDetent ? 2.1 : 1.4,
+      cx + cn * (arcR - 1.2),
+      cy + sn * (arcR - 1.2),
+      cx + cn * (majorOuter + 1.4),
+      cy + sn * (majorOuter + 1.4),
+      atDetent ? 2 : 1.45,
       atDetent ? WH_ORANGE : WH_INK_BLACK
     );
   }
-  cmd.drawArc(cx, cy, arcR, startA, endFull, arcWidth, WH_BORDER_HAIRLINE);
+  cmd.drawArc(cx, cy, arcR, startA, endFull, trackWidth, WH_BORDER_HAIRLINE);
   if (!isDisabled) {
     if (bipolar) {
       const centerA = startA + anchorNorm * KNOB_SWEEP_ANGLE;
       if (v > anchorNorm + 4e-3) {
-        cmd.drawArc(cx, cy, arcR, centerA, endVal, arcWidth + 0.2, accent);
+        cmd.drawArc(cx, cy, arcR, centerA, endVal, arcWidth, accent);
       } else if (v < anchorNorm - 4e-3) {
-        cmd.drawArc(cx, cy, arcR, endVal, centerA, arcWidth + 0.2, accent);
+        cmd.drawArc(cx, cy, arcR, endVal, centerA, arcWidth, accent);
       }
     } else if (v > 4e-3) {
-      cmd.drawArc(cx, cy, arcR, startA, endVal, arcWidth + 0.2, accent);
+      cmd.drawArc(cx, cy, arcR, startA, endVal, arcWidth, accent);
     }
   }
-  cmd.fillCircle(cx + 1.9, cy + 3.8, radius + 1.3, WH_SHADOW_SOFT);
-  cmd.fillCircle(cx + 0.9, cy + 2, radius + 0.6, WH_SHADOW_MED);
+  cmd.fillCircle(cx + 2.2, cy + 4.1, radius + 1.7, WH_SHADOW_SOFT);
+  cmd.fillCircle(cx + 1.1, cy + 2.3, radius + 0.9, WH_SHADOW_MED);
+  const washerR = radius + (isLarge ? 1.8 : 1.3);
+  cmd.drawArc(cx, cy, washerR + 0.5, 0.05 * Math.PI, 0.75 * Math.PI, 0.9, WH_BEVEL_LIGHT);
+  cmd.drawArc(cx, cy, washerR + 0.5, 1.05 * Math.PI, 1.75 * Math.PI, 0.9, WH_ALUMINUM_SHADOW);
+  cmd.fillCircle(cx, cy, washerR, isDisabled ? WH_PANEL_SUB : WH_BAKELITE_WASHER);
   if (isDragging && !isDisabled) {
-    cmd.strokeCircle(cx, cy, radius + 2.8, 1.5, isFineDrag ? WH_AMBER : WH_ORANGE_LIT);
+    cmd.strokeCircle(cx, cy, washerR + 1.2, 1.25, isFineDrag ? WH_AMBER : WH_ORANGE_LIT);
   }
-  cmd.strokeCircle(cx, cy, radius + 1, 0.9, WH_ALUMINUM_SHADOW);
+  const skirtCx = cx + (isLarge ? 0.3 : 0.2);
+  const skirtCy = cy + (isLarge ? 0.75 : 0.5);
   const skirtFill = isDisabled ? WH_PANEL_SUB : WH_BAKELITE_SKIRT;
-  const capR = radius - (isLarge ? 4 : isMedium ? 2.9 : 2.3);
-  const capFill = isDisabled ? WH_PANEL_SUB : isDragging || isHovered ? WH_GRAPHITE_LIGHT : WH_BAKELITE;
+  cmd.fillCircle(skirtCx, skirtCy, radius, skirtFill);
+  const capR = radius - (isLarge ? 4.2 : isMedium ? 3 : 2.3);
+  const capFill = isDisabled ? WH_PANEL_SUB : isDragging || isHovered ? WH_BAKELITE_HOVER : WH_BAKELITE;
   const rimCol = isDragging ? isFineDrag ? WH_AMBER : WH_ORANGE_LIT : isHovered ? WH_ORANGE : WH_DARK_BORDER;
-  cmd.fillCircle(cx, cy, radius, skirtFill);
   if (!isDisabled) {
-    const fluteCount = isLarge ? 12 : isMedium ? 8 : 6;
-    const fluteIn = capR - 0.4;
-    const fluteOut = radius - 0.5;
+    const fluteCount = isLarge ? 14 : isMedium ? 10 : 6;
+    const fluteIn = capR - 0.3;
+    const fluteOut = radius - 0.55;
     for (let f = 0; f < fluteCount; f++) {
       const fa = endVal + f * Math.PI * 2 / fluteCount;
       const fca = Math.cos(fa);
       const fsa = Math.sin(fa);
-      const lit = -fca - fsa > 0.15;
+      const dot = (-fca - fsa) * 0.7071;
+      const ribCol = dot > 0.24 ? WH_BAKELITE_HI : dot > -0.24 ? WH_BAKELITE_FLUTE : WH_BAKELITE_SHADE;
       cmd.drawLine(
-        cx + fca * fluteIn,
-        cy + fsa * fluteIn,
-        cx + fca * fluteOut,
-        cy + fsa * fluteOut,
-        isLarge ? 1.9 : 1.35,
-        lit ? WH_BAKELITE_HI : WH_BAKELITE_FLUTE
+        skirtCx + fca * fluteIn,
+        skirtCy + fsa * fluteIn,
+        skirtCx + fca * fluteOut,
+        skirtCy + fsa * fluteOut,
+        isLarge ? 1.85 : 1.3,
+        ribCol
       );
     }
   }
-  cmd.strokeCircle(cx, cy, radius, isDragging ? 1.7 : isHovered ? 1.35 : 1, rimCol);
+  cmd.strokeCircle(skirtCx, skirtCy, radius, isDragging ? 1.45 : isHovered ? 1.2 : 0.95, rimCol);
   cmd.fillCircle(cx, cy, capR, capFill);
   if (!isDisabled) {
-    cmd.drawArc(cx, cy, capR - 0.9, 1.08 * Math.PI, 1.72 * Math.PI, isLarge ? 1.5 : 1, WH_BAKELITE_HI);
-    cmd.drawArc(cx, cy, capR - 0.9, 0.08 * Math.PI, 0.72 * Math.PI, isLarge ? 1.5 : 1, WH_CHARCOAL_DEEP);
-    cmd.strokeCircle(cx, cy, capR * 0.68, 0.9, WH_DARK_RING);
-  }
-  const insertR = isHero ? 10.5 : isLarge ? 9 : isMedium ? 5.6 : 3.2;
-  if (!isDisabled) {
-    cmd.fillCircle(cx, cy, insertR, isHero ? WH_STEEL : WH_BAKELITE_SKIRT);
-    cmd.strokeCircle(cx, cy, insertR, 0.9, isHero ? WH_CHARCOAL_DEEP : WH_STEEL_DARK);
-    if (isLarge) {
-      cmd.drawArc(
-        cx,
-        cy,
-        insertR - 1.3,
-        1.08 * Math.PI,
-        1.72 * Math.PI,
-        isHero ? 1.2 : 0.9,
-        isHero ? WH_STEEL_HI : WH_BAKELITE_HI
-      );
+    cmd.drawArc(cx, cy, capR - 0.75, 1.04 * Math.PI, 1.76 * Math.PI, isLarge ? 1.35 : 0.95, WH_BAKELITE_HI);
+    cmd.drawArc(cx, cy, capR - 0.75, 0.04 * Math.PI, 0.76 * Math.PI, isLarge ? 1.35 : 0.95, WH_CHARCOAL_DEEP);
+    if (isLarge || isMedium) {
+      cmd.strokeCircle(cx, cy, capR * 0.72, 0.75, WH_DARK_RING);
     }
   }
-  const pInner = isLarge ? insertR + 1.6 : radius * 0.26;
-  const pOuter = capR - 1.1;
+  const insertR = isHero ? 10.6 : isLarge ? 9 : isMedium ? 5.6 : 3.4;
+  if (!isDisabled) {
+    if (isHero) {
+      cmd.fillCircle(cx, cy, insertR + 0.9, WH_CHARCOAL_DEEP);
+      cmd.fillCircle(cx, cy, insertR, WH_STEEL);
+      cmd.strokeCircle(cx, cy, insertR * 0.62, 0.7, WH_STEEL_MID);
+      cmd.drawArc(cx, cy, insertR - 1.1, 1.05 * Math.PI, 1.74 * Math.PI, 1.25, WH_STEEL_HI);
+      cmd.drawArc(cx, cy, insertR - 1.1, 0.05 * Math.PI, 0.74 * Math.PI, 1.1, WH_STEEL_DARK);
+    } else {
+      cmd.fillCircle(cx, cy, insertR, WH_BAKELITE_DISH);
+      cmd.drawArc(cx, cy, insertR - 0.4, 1.05 * Math.PI, 1.75 * Math.PI, 0.85, WH_CHARCOAL_DEEP);
+      cmd.drawArc(cx, cy, insertR - 0.4, 0.05 * Math.PI, 0.75 * Math.PI, 0.8, WH_BAKELITE_HI);
+    }
+  }
+  const pInner = isLarge ? insertR + 1.4 : insertR + 0.9;
+  const pOuter = capR - 1;
   const cosA = Math.cos(endVal);
   const sinA = Math.sin(endVal);
-  cmd.drawLine(
-    cx + cosA * pInner + 0.6,
-    cy + sinA * pInner + 0.6,
-    cx + cosA * pOuter + 0.6,
-    cy + sinA * pOuter + 0.6,
-    isLarge ? 3.2 : 2.3,
-    WH_CHARCOAL_DEEP
-  );
   cmd.drawLine(
     cx + cosA * pInner,
     cy + sinA * pInner,
     cx + cosA * pOuter,
     cy + sinA * pOuter,
-    isLarge ? 2.6 : 2,
+    isLarge ? 3.5 : 2.5,
+    WH_CHARCOAL_DEEP
+  );
+  cmd.drawLine(
+    cx + cosA * (pInner + 0.3),
+    cy + sinA * (pInner + 0.3),
+    cx + cosA * (pOuter - 0.2),
+    cy + sinA * (pOuter - 0.2),
+    isLarge ? 2.2 : 1.75,
     isDisabled ? WH_WARM_GRAY : isDragging ? isFineDrag ? WH_AMBER : WH_ORANGE_LIT : WH_INK_LIGHT
   );
   if (isLarge && !isDisabled) {
-    cmd.fillCircle(cx + cosA * (capR - 2.6), cy + sinA * (capR - 2.6), 1.9, accent);
+    cmd.drawLine(
+      cx + cosA * (capR - 4.2),
+      cy + sinA * (capR - 4.2),
+      cx + cosA * (capR - 1.3),
+      cy + sinA * (capR - 1.3),
+      2.2,
+      accent
+    );
   }
-  const labelY = cy - radius - (isLarge ? 20 : isMedium ? 16 : 14);
-  const valueY = cy + radius + (isLarge ? 23 : isMedium ? 19 : 18);
+  const labelY = cy - radius - (isLarge ? 20.5 : isMedium ? 16 : 14);
+  const valueY = cy + radius + (isLarge ? 23 : isMedium ? 19 : 17.5);
   cmd.drawText(
     label,
     cx,
     labelY,
-    isPrimary ? 10.5 : 9,
+    isPrimary ? 10.2 : 8.8,
     isDragging ? WH_ORANGE_MUTED : WH_INK_BLACK,
     TEXT_ALIGN_CENTER,
     1,
     0
   );
   if (isDragging && !isDisabled) {
-    const pillW = isLarge ? 58 : 48;
+    const pillW = isLarge ? 60 : 50;
     const pillH = 16;
     const px = cx - pillW * 0.5;
     const py = valueY - 12;
     cmd.fillRoundedRect(px, py, pillW, pillH, WH_RADIUS_CONTROL, WH_CHARCOAL);
-    cmd.strokeRoundedRect(px, py, pillW, pillH, WH_RADIUS_CONTROL, 1, isFineDrag ? WH_AMBER : WH_ORANGE);
+    cmd.strokeRoundedRect(
+      px,
+      py,
+      pillW,
+      pillH,
+      WH_RADIUS_CONTROL,
+      1.05,
+      isFineDrag ? WH_AMBER : WH_ORANGE
+    );
     cmd.drawText(
       valueText,
       cx,
@@ -1500,78 +1685,84 @@ function drawRotaryKnob(cmd, cx, cy, radius, normValue, label, valueText, isPrim
       valueText,
       cx,
       valueY,
-      isPrimary ? 11 : 9.2,
-      isDisabled ? WH_WARM_GRAY : WH_INK_MUTED,
+      isPrimary ? 10.5 : 9,
+      isDisabled ? WH_WARM_GRAY : isHovered ? WH_INK_BLACK : WH_INK_MUTED,
       TEXT_ALIGN_CENTER,
       1,
       1
     );
   }
+  void WH_CAVITY_BEZEL;
 }
 
 // ui/warehouse/controls/SegmentedSelector.ts
 function drawSegmentedTrack(cmd, x, y, w, h, darkVariant = false) {
-  cmd.fillRoundedRect(
-    x,
-    y,
-    w,
-    h,
-    WH_RADIUS_CONTROL,
-    darkVariant ? WH_CHARCOAL : WH_PANEL_SUB
-  );
-  cmd.drawLine(
-    x + 1,
-    y + 1,
-    x + w - 1,
-    y + 1,
-    1,
-    darkVariant ? WH_CHARCOAL_DEEP : WH_ALUMINUM_SHADOW
-  );
   if (!darkVariant) {
-    cmd.drawLine(x + 1, y + h + 0.5, x + w - 1, y + h + 0.5, 0.8, WH_BEVEL_LIGHT);
+    cmd.drawLine(x - 0.5, y - 0.8, x + w + 0.5, y - 0.8, 0.9, WH_CAVITY_LIP_SHADE);
+    cmd.drawLine(x, y + h + 0.9, x + w + 0.8, y + h + 0.9, 0.95, WH_CAVITY_LIP_HI);
   }
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CAVITY_INNER);
   cmd.strokeRoundedRect(
     x,
     y,
     w,
     h,
     WH_RADIUS_CONTROL,
-    1,
-    darkVariant ? WH_DARK_BORDER : WH_BORDER_STRONG
+    0.95,
+    darkVariant ? WH_DARK_BORDER : WH_CAVITY_BEZEL
   );
 }
-function drawSegmentedOption(cmd, x, y, w, h, label, selected, hovered, fontSize = 9, darkVariant = false, ledColor = 0) {
-  const pad = 2;
-  const rx = x + pad;
-  const ry = y + pad;
-  const rw = w - pad * 2;
-  const rh = h - pad * 2;
+function drawSegmentedOption(cmd, x, y, w, h, label, selected, hovered, fontSize = 9, darkVariant = false, ledColor = 0, showInactiveLens = false) {
+  const padX = 1.6;
+  const rx = x + padX;
+  const rw = w - padX * 2;
+  const travelY = selected ? 0.8 : 0;
+  const sideH = selected ? 0.7 : 1.5;
+  const ry = y + 1.6 + travelY;
+  const faceH = h - 3.2 - 1.5;
+  const capR = 1.4;
   if (selected) {
-    cmd.fillRoundedRect(rx, ry, rw, rh, 1.5, darkVariant ? WH_ORANGE : WH_BAKELITE);
-    if (!darkVariant) {
-      cmd.fillRect(rx, ry, rw, 2.2, WH_ORANGE);
-    }
-  } else if (hovered) {
+    cmd.fillRoundedRect(rx, ry, rw, faceH + sideH, capR, WH_GRAPHITE_SIDEWALL);
     cmd.fillRoundedRect(
       rx,
       ry,
       rw,
-      rh,
-      1.5,
-      darkVariant ? WH_GRAPHITE_LIGHT : WH_PANEL_HOVER
+      faceH,
+      capR,
+      hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP
+    );
+    cmd.drawLine(rx + 1, ry + 0.7, rx + rw - 1, ry + 0.7, 0.8, WH_GRAPHITE_CAP_HI);
+    cmd.fillRect(rx + 4, ry + faceH - 2.1, rw - 8, 1.7, WH_ORANGE);
+  } else {
+    const sideCol = darkVariant ? WH_GRAPHITE_SIDEWALL : WH_CREAM_SIDEWALL;
+    const faceCol = darkVariant ? hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP : hovered ? WH_CREAM_CAP_HOVER : WH_CREAM_CAP;
+    const hiCol = darkVariant ? WH_GRAPHITE_CAP_HI : WH_CREAM_CAP_HI;
+    cmd.fillRoundedRect(rx, ry, rw, faceH + sideH, capR, sideCol);
+    cmd.fillRoundedRect(rx, ry, rw, faceH, capR, faceCol);
+    cmd.drawLine(rx + 1, ry + 0.7, rx + rw - 1, ry + 0.7, 0.85, hiCol);
+    if (hovered) {
+      cmd.strokeRoundedRect(rx, ry, rw, faceH, capR, 0.85, WH_ORANGE);
+    }
+  }
+  const faceCy = ry + faceH * 0.5 - (selected ? 0.3 : 0);
+  const isLit = ledColor !== 0;
+  const hasLens = isLit || showInactiveLens;
+  if (hasLens) {
+    const lx = rx + 8.5;
+    drawLEDIndicator(
+      cmd,
+      lx,
+      faceCy,
+      1.95,
+      isLit,
+      ledColor,
+      WH_AMBER_DIM,
+      selected || darkVariant
     );
   }
-  const hasLed = ledColor !== 0;
-  if (hasLed) {
-    const lx = rx + 8;
-    const ly = y + h * 0.5;
-    cmd.fillCircle(lx, ly, 3.2, WH_CHARCOAL_DEEP);
-    cmd.fillCircle(lx, ly, 2.3, ledColor);
-    cmd.fillCircle(lx - 0.6, ly - 0.6, 0.7, WH_INK_LIGHT);
-  }
   const txtCol = selected ? WH_INK_LIGHT : darkVariant ? hovered ? WH_INK_LIGHT : WH_INK_LIGHT_MUTED : hovered ? WH_INK_BLACK : WH_INK_MUTED;
-  const tx = hasLed ? x + w * 0.5 + 4 : x + w * 0.5;
-  cmd.drawText(label, tx, y + h * 0.5 + fontSize * 0.35, fontSize, txtCol, TEXT_ALIGN_CENTER, 1, 0);
+  const tx = hasLens ? x + w * 0.5 + 4.5 : x + w * 0.5;
+  cmd.drawText(label, tx, faceCy + fontSize * 0.35, fontSize, txtCol, TEXT_ALIGN_CENTER, 1, 0);
 }
 
 // ui/hydra/editor/HydraLayout.ts
@@ -1590,6 +1781,7 @@ var HIT_ENUM_OPTION = 9;
 var HIT_ANIM_TOGGLE = 10;
 var HEADER_X = 16;
 var HEADER_Y = 12;
+var HEADER_W = 1168;
 var HEADER_H = 66;
 var PRESET_BAR_X = 636;
 var PRESET_BAR_Y = 26;
@@ -1625,6 +1817,13 @@ var LEFT_REEL_CY = 198;
 var RIGHT_REEL_CX = 626;
 var RIGHT_REEL_CY = 198;
 var REEL_OUTER_R = 72;
+var SUPPLY_PACK_R = 56;
+var TAKEUP_PACK_R = 50;
+var LEFT_TENSION_ROLLER_R = 9.5;
+var RIGHT_TENSION_ROLLER_R = 9.5;
+var GUIDE_ROLLER_R = 5.5;
+var CAPSTAN_R = 5.5;
+var PINCH_ROLLER_R = 10.5;
 var PLAYHEAD_Y = 294;
 var PLAYHEAD_1_X = 356;
 var PLAYHEAD_2_X = 416;
@@ -1874,10 +2073,10 @@ function formatWarpModeLabel(mode) {
 }
 function formatWarpModeDetail(mode) {
   const m = Math.round(mode);
-  if (m === 0) return "2-TAP MUSICAL (HERMITE)";
-  if (m === 1) return "1-TAP CRU (HERMITE)";
-  if (m === 2) return "1-TAP CRU (RAW INT)";
-  return "2-TAP MUSICAL (RAW INT)";
+  if (m === 0) return "DUAL-TAP SMOOTH";
+  if (m === 1) return "SINGLE-TAP SMOOTH";
+  if (m === 2) return "SINGLE-TAP STEPPED";
+  return "DUAL-TAP STEPPED";
 }
 function formatHydraParamValue(paramId, value) {
   const desc = getHydraParamDescriptor(paramId);
@@ -1951,15 +2150,15 @@ function drawParamToggle(cmd, hits, state, paramId, x, y, w, h, label, accent = 
   const hovered = state.hoverKind === HIT_TOGGLE && state.hoverTargetId === paramId;
   const pressed = state.pressKind === HIT_TOGGLE && state.pressTargetId === paramId;
   hits.addRect(HIT_TOGGLE, paramId, 0, x, y, w, h);
-  drawToggleButton(cmd, x, y, w, h, label, active, hovered, pressed, accent, 9.5, false, true);
+  drawToggleButton(cmd, x, y, w, h, label, active, hovered, pressed, accent, 9.2, false, true);
 }
 function drawEchoTab(cmd, hits, state, x, y, w) {
-  cmd.drawText("ROUTING & INPUT CONDITIONING", x, y + 14, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText("PLAYBACK & INPUT", x, y + 14, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const halfW = (w - 10) * 0.5;
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_DELAY_ACTIVE, x, y + 26, halfW, 38, "ECHO RELAY", WH_ORANGE);
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_GUITAR_FOCUS, x + halfW + 10, y + 26, halfW, 38, "GUITAR FOCUS", WH_AMBER);
   drawDivider(cmd, x, y + 80, x + w, y + 80, false);
-  cmd.drawText("HEAD COLORATION & STEREO FIELD", x, y + 100, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText("HEAD ALIGNMENT", x, y + 100, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const knobY = y + 162;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_HEAD_BUMP, x + w * 0.2, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_AZIMUTH, x + w * 0.5, knobY, WH_KNOB_SECONDARY_R);
@@ -1967,12 +2166,13 @@ function drawEchoTab(cmd, hits, state, x, y, w) {
   const revOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
   const wrpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   const spgOn = state.getParam(HYDRA_PARAM_SPRING) >= 0.5;
-  drawValueReadout(cmd, x, y + 224, (w - 12) / 3, 28, "REV", revOn ? "ON" : "OFF", revOn);
-  drawValueReadout(cmd, x + (w - 12) / 3 + 6, y + 224, (w - 12) / 3, 28, "WARP", wrpOn ? "ON" : "OFF", wrpOn);
-  drawValueReadout(cmd, x + ((w - 12) / 3 + 6) * 2, y + 224, (w - 12) / 3, 28, "SPRING", spgOn ? "ON" : "OFF", spgOn);
+  const colW = (w - 12) / 3;
+  drawValueReadout(cmd, x, y + 224, colW, 28, "REVERSE", revOn ? "ON" : "OFF", revOn);
+  drawValueReadout(cmd, x + colW + 6, y + 224, colW, 28, "WARP", wrpOn ? "ON" : "OFF", wrpOn);
+  drawValueReadout(cmd, x + (colW + 6) * 2, y + 224, colW, 28, "SPRING", spgOn ? "ON" : "OFF", spgOn);
 }
 function drawTapeTab(cmd, hits, state, x, y, w) {
-  cmd.drawText("MECHANICAL MODULATION (WOW & FLUTTER)", x, y + 14, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText("WOW & FLUTTER", x, y + 14, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const row1Y = y + 66;
   const step4 = w * 0.25;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WOW_DEPTH, x + step4 * 0.5, row1Y, WH_KNOB_MINI_R);
@@ -1980,7 +2180,7 @@ function drawTapeTab(cmd, hits, state, x, y, w) {
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_FLUTTER_DEPTH, x + step4 * 2.5, row1Y, WH_KNOB_MINI_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_FLUTTER_RATE, x + step4 * 3.5, row1Y, WH_KNOB_MINI_R);
   drawDivider(cmd, x, y + 116, x + w, y + 116, false);
-  cmd.drawText("OXIDE DEGRADATION & HEAD GEOMETRY", x, y + 131, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText("OXIDE & HEAD ALIGNMENT", x, y + 131, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const row2Y = y + 186;
   const step3 = w / 3;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_DROPOUT, x + step3 * 0.5, row2Y, WH_KNOB_MINI_R + 2);
@@ -1993,21 +2193,21 @@ function drawTapeTab(cmd, hits, state, x, y, w) {
     y + 234,
     w,
     24,
-    "MECHANICAL CHARACTER",
-    modOn ? "ACTIVE IN TAPE PATH" : "CLEAN TRANSPORT",
+    "TAPE TRANSPORT",
+    modOn ? "MODULATION ACTIVE" : "CLEAN TRANSPORT",
     modOn
   );
 }
 function drawReverseTab(cmd, hits, state, x, y, w) {
   const halfW = (w - 10) * 0.5;
-  drawParamToggle(cmd, hits, state, HYDRA_PARAM_REVERSE, x, y + 8, halfW, 38, "REVERSE ENGAGE", WH_ORANGE);
+  drawParamToggle(cmd, hits, state, HYDRA_PARAM_REVERSE, x, y + 8, halfW, 38, "REVERSE", WH_ORANGE);
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_REVERSE_SMEAR, x + halfW + 10, y + 8, halfW, 38, "PITCH SMEAR", WH_AMBER);
-  cmd.drawText("TIMING MODE", x, y + 66, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText("TIMING MODE", x, y + 66, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const modeY = y + 74;
   const modeH = 30;
   drawSegmentedTrack(cmd, x, modeY, w, modeH, false);
   const currentMode = Math.round(state.getParam(HYDRA_PARAM_REVERSE_MODE));
-  const modeLabels = ["RHYTHMIC (BPM)", "FREE (DELAY MS)", "LEGACY (V1)"];
+  const modeLabels = ["RHYTHMIC", "FREE TIME", "LEGACY"];
   const modeW = w / 3;
   for (let m = 0; m < 3; m++) {
     const mx = x + m * modeW;
@@ -2015,7 +2215,7 @@ function drawReverseTab(cmd, hits, state, x, y, w) {
     hits.addRect(HIT_ENUM_OPTION, HYDRA_PARAM_REVERSE_MODE, m, mx, modeY, modeW, modeH);
     drawSegmentedOption(cmd, mx, modeY, modeW, modeH, modeLabels[m], currentMode === m, hover, 8.5, false, 0);
   }
-  cmd.drawText("RHYTHMIC DIVISION", x, y + 124, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText("DIVISION", x, y + 124, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const currentDiv = Math.round(state.getParam(HYDRA_PARAM_REVERSE_DIVISION));
   const divEnumOrder = [1, 2, 0, 3, 4, 5, 6, 7, 8];
   const cols = 3;
@@ -2040,7 +2240,7 @@ function drawReverseTab(cmd, hits, state, x, y, w) {
       formatReverseDivisionLabel(enumVal),
       currentDiv === enumVal,
       hover,
-      9,
+      8.8,
       false,
       0
     );
@@ -2054,7 +2254,7 @@ function drawReverseTab(cmd, hits, state, x, y, w) {
       y + 232,
       w,
       24,
-      "BUFFER CLAMPED",
+      "BUFFER LIMIT",
       String(Math.round(state.reverseEffectiveMs)) + " / " + String(Math.round(state.reverseRequestedMs)) + " ms",
       true
     );
@@ -2065,15 +2265,15 @@ function drawReverseTab(cmd, hits, state, x, y, w) {
       y + 232,
       w,
       24,
-      "REVERSE ENGINE",
-      warpOn ? "WARP OVERRIDE ACTIVE" : revOn ? "ACTIVE" : "STANDBY",
+      "REVERSE",
+      warpOn ? "WARP OVERRIDE" : revOn ? "ACTIVE" : "STANDBY",
       revOn || warpOn
     );
   }
 }
 function drawWarpTab(cmd, hits, state, x, y, w) {
-  drawParamToggle(cmd, hits, state, HYDRA_PARAM_WARP_ACTIVE, x, y + 8, w, 36, "ENGAGE ACCIDENTAL WARP", WH_ORANGE);
-  cmd.drawText("INTERPOLATION & TAP TOPOLOGY", x, y + 60, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  drawParamToggle(cmd, hits, state, HYDRA_PARAM_WARP_ACTIVE, x, y + 8, w, 36, "WARP", WH_ORANGE);
+  cmd.drawText("WARP MODE", x, y + 60, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const modeY = y + 68;
   const modeH = 30;
   drawSegmentedTrack(cmd, x, modeY, w, modeH, false);
@@ -2098,14 +2298,14 @@ function drawWarpTab(cmd, hits, state, x, y, w) {
     y + 224,
     w,
     26,
-    "MODE " + String(currentMode),
+    "VOICE",
     formatWarpModeDetail(currentMode),
     warpOn
   );
 }
 function drawSpringTab(cmd, hits, state, x, y, w) {
-  drawParamToggle(cmd, hits, state, HYDRA_PARAM_SPRING, x, y + 8, w, 38, "SPRING REVERB TANK", WH_ORANGE);
-  cmd.drawText("TANK CONVOLUTION PARAMETERS", x, y + 70, 9, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  drawParamToggle(cmd, hits, state, HYDRA_PARAM_SPRING, x, y + 8, w, 38, "SPRING REVERB", WH_ORANGE);
+  cmd.drawText("SPRING TANK", x, y + 70, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const knobY = y + 148;
   const step3 = w / 3;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_SPRING_DECAY, x + step3 * 0.5, knobY, WH_KNOB_SECONDARY_R + 3);
@@ -2118,8 +2318,8 @@ function drawSpringTab(cmd, hits, state, x, y, w) {
     y + 220,
     w,
     28,
-    "POST-TAPE SPRING TANK",
-    spgOn ? "ACTIVE IN SIGNAL PATH" : "BYPASSED",
+    "SPRING TANK",
+    spgOn ? "ACTIVE" : "BYPASSED",
     spgOn
   );
 }
@@ -2132,16 +2332,16 @@ function drawHydraCharacterPanel(cmd, hits, state) {
   const pad = 18;
   const innerX = x + pad;
   const innerW = w - pad * 2;
-  drawSectionHeader(cmd, innerX, y + 24, innerW, "MODE & CHARACTER", "COMBINABLE DSP BAYS", true);
+  drawSectionHeader(cmd, innerX, y + 24, innerW, "CHARACTER", "", true);
   const tabY = y + 40;
   const tabH = 32;
   drawSegmentedTrack(cmd, innerX, tabY, innerW, tabH, false);
   const tabNames = ["ECHO", "TAPE", "REVERSE", "WARP", "SPRING"];
   const tabLeds = [
-    state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5 ? WH_ORANGE : 0,
-    state.getParam(HYDRA_PARAM_WOW_DEPTH) > 0.5 || state.getParam(HYDRA_PARAM_FLUTTER_DEPTH) > 0.5 ? WH_OLIVE : 0,
-    state.getParam(HYDRA_PARAM_REVERSE) >= 0.5 ? WH_ORANGE : 0,
-    state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5 ? WH_ORANGE : 0,
+    state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5 ? WH_AMBER : 0,
+    state.getParam(HYDRA_PARAM_WOW_DEPTH) > 0.5 || state.getParam(HYDRA_PARAM_FLUTTER_DEPTH) > 0.5 ? WH_AMBER : 0,
+    state.getParam(HYDRA_PARAM_REVERSE) >= 0.5 ? WH_AMBER : 0,
+    state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5 ? WH_AMBER : 0,
     state.getParam(HYDRA_PARAM_SPRING) >= 0.5 ? WH_AMBER : 0
   ];
   const tabW = innerW / 5;
@@ -2158,9 +2358,10 @@ function drawHydraCharacterPanel(cmd, hits, state) {
       tabNames[t],
       state.activeTab === t,
       hover,
-      8.5,
+      8.2,
       false,
-      tabLeds[t]
+      tabLeds[t],
+      true
     );
   }
   const bodyY = tabY + tabH + 14;
@@ -2221,7 +2422,7 @@ function drawHydraHeadConsole(cmd, hits, state) {
       hovered,
       pressed,
       WH_ORANGE,
-      9.5,
+      9.2,
       false,
       true
     );
@@ -2238,21 +2439,24 @@ function drawHydraHeadConsole(cmd, hits, state) {
     syncY,
     innerW,
     syncH,
-    syncActive ? "MUSICAL GRID SYNC: ON (BPM)" : "MUSICAL GRID SYNC: OFF (FREE)",
+    "MUSICAL GRID SYNC",
     syncActive,
     syncHover,
     syncPress,
     WH_AMBER,
-    9,
+    8.8,
     false,
     true
   );
   drawDivider(cmd, innerX, y + 132, innerX + innerW, y + 132, false);
   const bpmVal = state.transportBpm > 0 ? state.transportBpm : state.getParam(HYDRA_PARAM_BPM);
   const tapFlashing = state.hostTimeMs < state.tapFlashUntilMs;
-  const tapLabel = state.tapStatus === 2 ? "TAP LOCKED" : state.tapStatus === 1 ? "ACQUIRING" : "TEMPO";
-  cmd.drawText("TEMPO & PERFORMANCE", innerX, y + 150, 9.5, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText(tapLabel, innerX + innerW, y + 150, 8.5, state.tapStatus === 2 ? WH_OLIVE : WH_INK_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+  cmd.drawText("TEMPO", innerX, y + 150, 9.2, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  if (state.tapStatus === 2) {
+    cmd.drawText("TAP LOCKED", innerX + innerW, y + 150, 8.2, WH_OLIVE, TEXT_ALIGN_RIGHT, 1, 1);
+  } else if (state.tapStatus === 1) {
+    cmd.drawText("ACQUIRING", innerX + innerW, y + 150, 8.2, WH_INK_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+  }
   const tempoRowY = y + 158;
   const tempoRowH = 44;
   const dispW = 216;
@@ -2271,7 +2475,7 @@ function drawHydraHeadConsole(cmd, hits, state) {
     20
   );
   const beatLit = tapFlashing || state.transportPlaying !== 0 && state.transportBeatPhase >= 0 && state.transportBeatPhase < 0.22;
-  drawLEDIndicator(cmd, innerX + 14, tempoRowY + 14, 2.3, beatLit, WH_AMBER, WH_AMBER_DIM);
+  drawLEDIndicator(cmd, innerX + 14, tempoRowY + 14, 2.3, beatLit, WH_AMBER, WH_AMBER_DIM, true);
   const tapHover = state.hoverKind === HIT_TAP_BUTTON;
   const tapPress = state.pressKind === HIT_TAP_BUTTON || tapFlashing;
   hits.addRect(HIT_TAP_BUTTON, 0, 0, tapBtnX, tempoRowY, tapBtnW, tempoRowH);
@@ -2285,7 +2489,7 @@ function drawHydraHeadConsole(cmd, hits, state) {
     tapHover,
     tapPress,
     true,
-    10
+    9.8
   );
   const perfSwitchY = tempoRowY + tempoRowH + 10;
   const perfSwitchH = 38;
@@ -2305,7 +2509,7 @@ function drawHydraHeadConsole(cmd, hits, state) {
     ppHover,
     ppPress,
     WH_ORANGE,
-    9.5,
+    9.2,
     false,
     true
   );
@@ -2325,7 +2529,7 @@ function drawHydraHeadConsole(cmd, hits, state) {
     frzHover,
     frzPress,
     WH_AMBER,
-    9.5,
+    9.2,
     false,
     true
   );
@@ -2373,7 +2577,7 @@ function drawHydraPerformancePanel(cmd, hits, state) {
     y + 24,
     innerW,
     "PERFORMANCE",
-    "ECHO CORE",
+    "",
     true
   );
   const primaryIds = [
@@ -2407,8 +2611,7 @@ function drawHydraPerformancePanel(cmd, hits, state) {
   const divY = y + 204;
   drawDivider(cmd, innerX, divY, innerX + innerW, divY, false);
   drawPanel(cmd, innerX, divY + 10, innerW, h - (divY - y) - 24, false);
-  cmd.drawText("TAPE MECHANICS & OUTPUT", innerX + 10, divY + 25, 8.8, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText("CALIBRATION", innerX + innerW - 10, divY + 25, 7.8, WH_WARM_GRAY, TEXT_ALIGN_RIGHT, 0, 1);
+  cmd.drawText("TAPE MECHANICS", innerX + 10, divY + 25, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const secondaryIds = [
     HYDRA_PARAM_DELAY_WET,
     HYDRA_PARAM_TAPE_SPEED,
@@ -2436,24 +2639,45 @@ function drawHydraPerformancePanel(cmd, hits, state) {
 }
 
 // ui/hydra/components/HydraTapeTransport.ts
-var SUPPLY_PACK_R = 56;
-var TAKEUP_PACK_R = 50;
 var TAPE_RUN_Y = 257.5;
 function drawTapeReel(cmd, cx, cy, outerR, tapePackR, angleRad) {
-  const hubR = 23.5;
-  cmd.fillCircle(cx + 2.5, cy + 4.5, outerR + 3.5, WH_CHARCOAL_DEEP);
-  cmd.fillCircle(cx, cy, outerR, WH_REEL_LOWER);
-  cmd.strokeCircle(cx, cy, outerR + 0.5, 1, WH_CHARCOAL_DEEP);
-  cmd.fillCircle(cx, cy, outerR - 1.5, WH_REEL_METAL);
-  cmd.strokeCircle(cx, cy, outerR - 4.5, 0.8, WH_STEEL_DARK);
-  cmd.strokeCircle(cx, cy, hubR + 4.5, 0.8, WH_STEEL_DARK);
+  const hubR = 24;
+  cmd.fillCircle(cx + 2.6, cy + 4.4, outerR + 3, WH_CHARCOAL_DEEP);
+  cmd.fillCircle(cx + 0.7, cy + 0.9, outerR + 0.4, WH_REEL_LOWER);
+  cmd.strokeCircle(cx, cy, outerR + 0.4, 0.9, WH_CHARCOAL_DEEP);
+  cmd.fillCircle(cx, cy, outerR - 0.5, WH_REEL_METAL);
+  cmd.strokeCircle(cx, cy, outerR - 0.6, 1.1, WH_SATIN_ALUM_MID);
+  cmd.strokeCircle(cx, cy, outerR - 2.4, 0.95, WH_SATIN_ALUM_STEP);
+  const midWebR = (outerR - 4 + hubR + 5) * 0.5;
+  cmd.strokeCircle(cx, cy, midWebR, 14, WH_SATIN_ALUM_MID);
+  cmd.fillCircle(cx, cy, hubR + 5.2, WH_SATIN_ALUM_INNER);
+  cmd.drawArc(cx, cy, midWebR, 1.02 * Math.PI, 1.78 * Math.PI, 28, WH_SATIN_ALUM_SHEEN);
+  cmd.drawArc(cx, cy, midWebR, 0.02 * Math.PI, 0.78 * Math.PI, 28, WH_SATIN_ALUM_SHADE);
+  cmd.strokeCircle(cx, cy, outerR - 6, 0.65, WH_SATIN_ALUM_RING_LO);
+  cmd.strokeCircle(cx, cy, midWebR + 3.5, 0.6, WH_SATIN_ALUM_RING_HI);
+  cmd.strokeCircle(cx, cy, midWebR - 4.5, 0.6, WH_SATIN_ALUM_RING_LO);
+  cmd.strokeCircle(cx, cy, hubR + 5.2, 0.75, WH_SATIN_ALUM_STEP);
+  for (let w = 0; w < 3; w++) {
+    const wa = angleRad + Math.PI / 3 + w * Math.PI * 2 / 3;
+    const wca = Math.cos(wa);
+    const wsa = Math.sin(wa);
+    const catchesLight = -wca - wsa > 0;
+    cmd.drawLine(
+      cx + wca * (hubR + 6.5),
+      cy + wsa * (hubR + 6.5),
+      cx + wca * (outerR - 6.5),
+      cy + wsa * (outerR - 6.5),
+      0.75,
+      catchesLight ? WH_SATIN_ALUM_RING_HI : WH_SATIN_ALUM_RING_LO
+    );
+  }
   const innerCutR = hubR + 6.5;
   const outerCutR = outerR - 8.5;
   const arcSegs = 5;
   for (let i = 0; i < 3; i++) {
     const aCenter = angleRad + i * Math.PI * 2 / 3;
-    const outerHalfSpan = 0.57;
-    const innerHalfSpan = 0.42;
+    const outerHalfSpan = 0.56;
+    const innerHalfSpan = 0.41;
     const bayStart = cmd.beginPoly();
     for (let s = 0; s <= arcSegs; s++) {
       const t = s / arcSegs;
@@ -2465,7 +2689,8 @@ function drawTapeReel(cmd, cx, cy, outerR, tapePackR, angleRad) {
       const a = aCenter - innerHalfSpan + t * innerHalfSpan * 2;
       cmd.pushPolyPoint(cx + Math.cos(a) * innerCutR, cy + Math.sin(a) * innerCutR);
     }
-    cmd.fillPolygonRange(bayStart, (arcSegs + 1) * 2, WH_CHARCOAL);
+    const polyPts = (arcSegs + 1) * 2;
+    cmd.fillPolygonRange(bayStart, polyPts, WH_CHARCOAL_DEEP);
     if (tapePackR > innerCutR + 2) {
       const packCutR = tapePackR < outerCutR ? tapePackR : outerCutR;
       const packStart = cmd.beginPoly();
@@ -2479,109 +2704,166 @@ function drawTapeReel(cmd, cx, cy, outerR, tapePackR, angleRad) {
         const a = aCenter - innerHalfSpan + t * innerHalfSpan * 2;
         cmd.pushPolyPoint(cx + Math.cos(a) * innerCutR, cy + Math.sin(a) * innerCutR);
       }
-      cmd.fillPolygonRange(packStart, (arcSegs + 1) * 2, WH_TAPE_OXIDE);
-      const g1 = innerCutR + (packCutR - innerCutR) * 0.36;
-      const g2 = innerCutR + (packCutR - innerCutR) * 0.68;
-      cmd.drawArc(cx, cy, g1, aCenter - 0.42, aCenter + 0.42, 0.9, WH_TAPE_PACK_GROOVE);
-      cmd.drawArc(cx, cy, g2, aCenter - 0.46, aCenter + 0.46, 0.9, WH_TAPE_PACK_GROOVE);
-      cmd.drawArc(cx, cy, packCutR - 0.6, aCenter - 0.52, aCenter + 0.52, 1.1, WH_TAPE_EDGE);
+      cmd.fillPolygonRange(packStart, polyPts, WH_TAPE_MID_OXIDE);
+      const sectorCos = Math.cos(aCenter);
+      const sectorSin = Math.sin(aCenter);
+      const lightDot = (-sectorCos - sectorSin) * 0.7071;
+      const spanMid = 0.44;
+      const bandWarmR = innerCutR + (packCutR - innerCutR) * 0.54;
+      cmd.drawArc(
+        cx,
+        cy,
+        bandWarmR,
+        aCenter - spanMid,
+        aCenter + spanMid,
+        (packCutR - innerCutR) * 0.34,
+        lightDot > -0.15 ? WH_TAPE_WARM_SURFACE : WH_TAPE_MID_OXIDE
+      );
+      const g1 = innerCutR + (packCutR - innerCutR) * 0.28;
+      const g2 = innerCutR + (packCutR - innerCutR) * 0.72;
+      cmd.drawArc(cx, cy, g1, aCenter - 0.4, aCenter + 0.4, 0.75, WH_TAPE_DEEP_OXIDE);
+      cmd.drawArc(
+        cx,
+        cy,
+        g2,
+        aCenter - 0.47,
+        aCenter + 0.47,
+        0.7,
+        lightDot > 0.2 ? WH_TAPE_CONTROLLED_HI : WH_TAPE_DEEP_OXIDE
+      );
+      cmd.drawArc(cx, cy, packCutR - 0.6, aCenter - 0.52, aCenter + 0.52, 1.15, WH_TAPE_DEEP_OXIDE);
+      cmd.drawArc(
+        cx + 0.9,
+        cy + 1.2,
+        innerCutR + 1.2,
+        aCenter - 0.4,
+        aCenter + 0.4,
+        1.8,
+        WH_TAPE_FLANGE_SHADOW
+      );
     }
-    cmd.strokePolylineRange(bayStart, (arcSegs + 1) * 2, 0.9, WH_REEL_SHADOW);
+    cmd.strokePolylineRange(bayStart, polyPts, 1.25, WH_REEL_LOWER);
+    const sectorLit = -Math.cos(aCenter) - Math.sin(aCenter) < 0;
+    cmd.drawArc(
+      cx,
+      cy,
+      outerCutR + 0.4,
+      aCenter - outerHalfSpan * 0.86,
+      aCenter + outerHalfSpan * 0.86,
+      0.85,
+      sectorLit ? WH_SATIN_ALUM_CUT_HI : WH_REEL_SHADOW
+    );
   }
   const idxA = angleRad + Math.PI / 3;
   const idxCos = Math.cos(idxA);
   const idxSin = Math.sin(idxA);
   cmd.drawLine(
-    cx + idxCos * (hubR + 5),
-    cy + idxSin * (hubR + 5),
-    cx + idxCos * (outerR - 6),
-    cy + idxSin * (outerR - 6),
-    3,
+    cx + idxCos * (outerR - 18),
+    cy + idxSin * (outerR - 18),
+    cx + idxCos * (outerR - 5.5),
+    cy + idxSin * (outerR - 5.5),
+    3.2,
+    WH_REEL_SHADOW
+  );
+  cmd.drawLine(
+    cx + idxCos * (outerR - 17.2),
+    cy + idxSin * (outerR - 17.2),
+    cx + idxCos * (outerR - 6.3),
+    cy + idxSin * (outerR - 6.3),
+    1.9,
     WH_ORANGE
   );
-  const oppA = angleRad + Math.PI;
-  cmd.fillCircle(
-    cx + Math.cos(oppA) * (outerR - 18),
-    cy + Math.sin(oppA) * (outerR - 18),
-    2.2,
-    WH_INK_LIGHT
-  );
-  cmd.drawArc(cx, cy, outerR - 1.5, 1.05 * Math.PI, 1.75 * Math.PI, 1.6, WH_REEL_RIM);
-  cmd.drawArc(cx, cy, outerR - 1.5, 0.05 * Math.PI, 0.75 * Math.PI, 1.6, WH_REEL_SHADOW);
+  cmd.drawArc(cx, cy, outerR - 0.9, 1.02 * Math.PI, 1.78 * Math.PI, 1.45, WH_SATIN_ALUM_POLISHED);
+  cmd.drawArc(cx, cy, outerR - 0.9, 0.02 * Math.PI, 0.78 * Math.PI, 1.45, WH_REEL_SHADOW);
   cmd.fillCircle(cx, cy, hubR, WH_BAKELITE);
-  cmd.strokeCircle(cx, cy, hubR, 1.2, WH_STEEL_DARK);
-  cmd.drawArc(cx, cy, hubR - 1, 1.08 * Math.PI, 1.72 * Math.PI, 1, WH_STEEL);
+  cmd.strokeCircle(cx, cy, hubR, 1.15, WH_REEL_SHADOW);
+  cmd.drawArc(cx, cy, hubR - 0.9, 1.06 * Math.PI, 1.74 * Math.PI, 0.95, WH_STEEL_MID);
+  const collarR = 18.8;
+  cmd.fillCircle(cx, cy, collarR, WH_GRAPHITE);
+  cmd.strokeCircle(cx, cy, collarR, 1.2, WH_STEEL_MID);
+  cmd.drawArc(cx, cy, collarR - 0.8, 1.08 * Math.PI, 1.72 * Math.PI, 0.95, WH_STEEL_HI);
   for (let b = 0; b < 3; b++) {
     const ba = angleRad + 0.52 + b * Math.PI * 2 / 3;
-    const bx = cx + Math.cos(ba) * 16;
-    const by = cy + Math.sin(ba) * 16;
-    cmd.fillCircle(bx, by, 2.5, WH_STEEL_DARK);
-    cmd.fillCircle(bx - 0.5, by - 0.5, 1.2, WH_STEEL_HI);
+    const bx = cx + Math.cos(ba) * 14.4;
+    const by = cy + Math.sin(ba) * 14.4;
+    cmd.fillCircle(bx, by, 2.3, WH_CHARCOAL_DEEP);
+    cmd.fillCircle(bx, by, 1.7, WH_STEEL_DARK);
+    cmd.fillCircle(bx - 0.45, by - 0.45, 0.75, WH_STEEL_HI);
     const ka = angleRad + b * Math.PI * 2 / 3;
+    const kca = Math.cos(ka);
+    const ksa = Math.sin(ka);
     cmd.drawLine(
-      cx + Math.cos(ka) * 8,
-      cy + Math.sin(ka) * 8,
-      cx + Math.cos(ka) * 12.2,
-      cy + Math.sin(ka) * 12.2,
-      2.2,
+      cx + kca * 9.8,
+      cy + ksa * 9.8,
+      cx + kca * 13.4,
+      cy + ksa * 13.4,
+      2.4,
       WH_CHARCOAL_DEEP
     );
   }
-  cmd.fillCircle(cx, cy, 9.2, WH_STEEL_DARK);
-  cmd.strokeCircle(cx, cy, 9.2, 1, WH_STEEL);
-  cmd.drawArc(cx, cy, 8, 1.1 * Math.PI, 1.7 * Math.PI, 1, WH_STEEL_HI);
-  cmd.fillCircle(cx, cy, 3.8, WH_CHARCOAL_DEEP);
-  cmd.fillCircle(cx - 1, cy - 1, 1, WH_STEEL);
+  cmd.fillCircle(cx, cy, 10, WH_STEEL_BORE);
+  cmd.strokeCircle(cx, cy, 10, 0.9, WH_STEEL_DARK);
+  cmd.fillCircle(cx, cy, 7.2, WH_STEEL_DARK);
+  cmd.strokeCircle(cx, cy, 7.2, 0.95, WH_STEEL);
+  cmd.drawArc(cx, cy, 6.3, 1.08 * Math.PI, 1.72 * Math.PI, 1, WH_STEEL_HI);
+  cmd.fillCircle(cx, cy, 3.1, WH_STEEL_BORE);
+  cmd.fillCircle(cx - 0.8, cy - 0.8, 0.95, WH_STEEL_HI);
 }
 function drawLinkageArm(cmd, pivotX, pivotY, rollerX, rollerY) {
-  cmd.drawLine(pivotX, pivotY, rollerX, rollerY, 5.2, WH_CHARCOAL_DEEP);
-  cmd.drawLine(pivotX, pivotY, rollerX, rollerY, 3.2, WH_STEEL_DARK);
-  cmd.fillCircle(pivotX, pivotY, 4.2, WH_GRAPHITE);
-  cmd.strokeCircle(pivotX, pivotY, 4.2, 0.9, WH_STEEL_DARK);
-  cmd.fillCircle(pivotX, pivotY, 1.6, WH_STEEL);
+  cmd.drawLine(pivotX, pivotY, rollerX, rollerY, 5, WH_CHARCOAL_DEEP);
+  cmd.drawLine(pivotX, pivotY, rollerX, rollerY, 3, WH_STEEL_DARK);
+  cmd.fillCircle(pivotX, pivotY, 4, WH_GRAPHITE);
+  cmd.strokeCircle(pivotX, pivotY, 4, 0.9, WH_STEEL_MID);
+  cmd.fillCircle(pivotX - 0.4, pivotY - 0.4, 1.3, WH_STEEL_HI);
 }
 function drawGuideRoller(cmd, cx, cy, r, angleRad, pinchRubber = false) {
-  cmd.fillCircle(cx + 1, cy + 2, r + 1.4, WH_CHARCOAL_DEEP);
+  cmd.fillCircle(cx + 1.1, cy + 2, r + 1.3, WH_CHARCOAL_DEEP);
   if (pinchRubber) {
     cmd.fillCircle(cx, cy, r, WH_RUBBER);
-    cmd.drawArc(cx, cy, r - 0.8, 1.05 * Math.PI, 1.72 * Math.PI, 1.1, WH_RUBBER_HI);
-    cmd.strokeCircle(cx, cy, r, 1, WH_DARK_BORDER);
+    cmd.fillCircle(cx, cy, r * 0.72, WH_RUBBER_CORE);
+    cmd.drawArc(cx, cy, r - 0.9, 1.05 * Math.PI, 1.74 * Math.PI, 1.15, WH_RUBBER_HI);
+    cmd.strokeCircle(cx, cy, r, 0.95, WH_CHARCOAL_DEEP);
+    const rca = Math.cos(angleRad);
+    const rsa = Math.sin(angleRad);
     cmd.drawLine(
-      cx + Math.cos(angleRad) * (r * 0.54),
-      cy + Math.sin(angleRad) * (r * 0.54),
-      cx + Math.cos(angleRad) * (r - 1.5),
-      cy + Math.sin(angleRad) * (r - 1.5),
-      1.1,
-      WH_STEEL_DARK
+      cx + rca * (r * 0.5),
+      cy + rsa * (r * 0.5),
+      cx + rca * (r - 1.5),
+      cy + rsa * (r - 1.5),
+      1.15,
+      WH_RUBBER_HI
     );
-    cmd.fillCircle(cx, cy, r * 0.48, WH_STEEL_DARK);
-    cmd.strokeCircle(cx, cy, r * 0.48, 0.8, WH_STEEL);
+    cmd.fillCircle(cx, cy, r * 0.44, WH_STEEL_DARK);
+    cmd.strokeCircle(cx, cy, r * 0.44, 0.85, WH_STEEL);
   } else {
     cmd.fillCircle(cx, cy, r, WH_STEEL);
-    cmd.drawArc(cx, cy, r - 0.8, 1.05 * Math.PI, 1.72 * Math.PI, 1.1, WH_STEEL_HI);
-    cmd.strokeCircle(cx, cy, r, 1, WH_STEEL_DARK);
+    cmd.strokeCircle(cx, cy, r * 0.72, 0.65, WH_STEEL_MID);
+    cmd.drawArc(cx, cy, r - 0.8, 1.05 * Math.PI, 1.74 * Math.PI, 1.15, WH_STEEL_HI);
+    cmd.strokeCircle(cx, cy, r, 0.95, WH_STEEL_DARK);
     cmd.fillCircle(
-      cx + Math.cos(angleRad) * (r * 0.62),
-      cy + Math.sin(angleRad) * (r * 0.62),
-      Math.max(1, r * 0.14),
+      cx + Math.cos(angleRad) * (r * 0.6),
+      cy + Math.sin(angleRad) * (r * 0.6),
+      Math.max(0.95, r * 0.14),
       WH_CHARCOAL_DEEP
     );
-    cmd.fillCircle(cx, cy, r * 0.36, WH_STEEL_DARK);
+    cmd.fillCircle(cx, cy, r * 0.34, WH_STEEL_DARK);
   }
-  cmd.fillCircle(cx, cy, Math.max(1.4, r * 0.18), WH_CHARCOAL_DEEP);
+  cmd.fillCircle(cx, cy, Math.max(1.3, r * 0.17), WH_STEEL_BORE);
+  cmd.fillCircle(cx - 0.35, cy - 0.35, 0.55, WH_STEEL_HI);
 }
 function drawRecordHead(cmd, cx, tapeY) {
   const bw = 26;
-  const topY = tapeY + 1.2;
-  cmd.fillRoundedRect(cx - bw * 0.5 - 2, topY + 6, bw + 4, 24, 2, WH_CHARCOAL_DEEP);
-  cmd.strokeRoundedRect(cx - bw * 0.5 - 2, topY + 6, bw + 4, 24, 2, 0.9, WH_DARK_BORDER);
-  cmd.fillRoundedRect(cx - bw * 0.5, topY + 2, bw, 16, 2, WH_STEEL_DARK);
-  cmd.drawLine(cx - bw * 0.5 + 1, topY + 2.5, cx + bw * 0.5 - 1, topY + 2.5, 0.9, WH_STEEL);
-  cmd.fillRect(cx - 8, topY, 16, 3.6, WH_STEEL_HI);
-  cmd.drawLine(cx, topY, cx, topY + 15, 1.2, WH_ORANGE);
-  cmd.fillCircle(cx - 8.5, topY + 12, 1.4, WH_STEEL);
-  cmd.fillCircle(cx + 8.5, topY + 12, 1.4, WH_STEEL);
-  cmd.drawText("REC", cx, topY + 42, 7.5, WH_INK_LIGHT_MUTED, TEXT_ALIGN_CENTER, 1, 1);
+  const topY = tapeY + 1.1;
+  cmd.fillRoundedRect(cx - bw * 0.5 - 3, topY + 5, bw + 6, 25, 1.8, WH_CHARCOAL_DEEP);
+  cmd.strokeRoundedRect(cx - bw * 0.5 - 3, topY + 5, bw + 6, 25, 1.8, 0.85, WH_DARK_BORDER);
+  cmd.fillRoundedRect(cx - bw * 0.5, topY + 2.2, bw, 15.5, 1.8, WH_STEEL_DARK);
+  cmd.drawLine(cx - bw * 0.5 + 1.2, topY + 2.8, cx + bw * 0.5 - 1.2, topY + 2.8, 0.85, WH_STEEL);
+  cmd.fillRect(cx - 8.5, topY, 17, 3, WH_STEEL_HI);
+  cmd.drawLine(cx, topY, cx, topY + 13, 1, WH_CHARCOAL_DEEP);
+  cmd.fillRect(cx - 1, topY + 14.5, 2, 2.5, WH_ORANGE);
+  drawMountingScrew(cmd, cx - 9, topY + 11.5, 1.5, 0.5, true);
+  drawMountingScrew(cmd, cx + 9, topY + 11.5, 1.5, 2.1, true);
+  cmd.drawText("REC", cx, topY + 41, 7.5, WH_INK_LIGHT_MUTED, TEXT_ALIGN_CENTER, 1, 1);
 }
 function drawPlaybackHead(cmd, hits, cx, cy, headNumber, headBit, active, hovered, ratioText) {
   const bx = cx - PLAYHEAD_HIT_W * 0.5;
@@ -2589,39 +2871,62 @@ function drawPlaybackHead(cmd, hits, cx, cy, headNumber, headBit, active, hovere
   const bw = PLAYHEAD_HIT_W;
   const bh = PLAYHEAD_HIT_H;
   hits.addRect(HIT_HEAD_BIT, HYDRA_PARAM_ACTIVE_HEADS, headBit, bx, by, bw, bh);
-  cmd.fillRoundedRect(bx, by + 2, bw, bh - 2, WH_RADIUS_CONTROL, WH_CHARCOAL_DEEP);
+  const noseTopY = TAPE_RUN_Y + 1.1;
+  const blockW = 42;
+  const blockX = cx - blockW * 0.5;
+  const blockY = noseTopY + 5;
+  const blockH = 47;
+  cmd.fillRoundedRect(blockX, blockY, blockW, blockH, 1.8, WH_CHARCOAL_DEEP);
+  cmd.drawLine(blockX + 1, blockY + 0.8, blockX + blockW - 1, blockY + 0.8, 0.8, WH_GRAPHITE_LIGHT);
   cmd.strokeRoundedRect(
-    bx,
-    by + 2,
-    bw,
-    bh - 2,
-    WH_RADIUS_CONTROL,
-    hovered ? 1.3 : 0.9,
-    hovered ? WH_ORANGE_LIT : WH_DARK_BORDER
+    blockX,
+    blockY,
+    blockW,
+    blockH,
+    1.8,
+    hovered ? 1.15 : 0.85,
+    hovered ? WH_ORANGE : active ? WH_GRAPHITE_LIGHT : WH_DARK_BORDER
   );
-  const noseTopY = TAPE_RUN_Y + 1.2;
-  const shieldW = 26;
-  const shieldH = 16;
+  const shieldW = 28;
+  const shieldH = 15.5;
+  const shieldX = cx - shieldW * 0.5;
+  const shieldY = noseTopY + 2.2;
   cmd.fillRoundedRect(
-    cx - shieldW * 0.5,
-    noseTopY + 2,
+    shieldX,
+    shieldY,
     shieldW,
     shieldH,
-    2,
+    1.8,
     active ? WH_STEEL : WH_STEEL_DARK
   );
-  cmd.fillRect(cx - 8, noseTopY, 16, 3.6, active ? WH_STEEL_HI : WH_STEEL);
-  cmd.drawLine(cx, noseTopY, cx, noseTopY + 15, 1.3, active ? WH_ORANGE : WH_CHARCOAL_DEEP);
-  cmd.fillCircle(cx - 9, noseTopY + 12, 1.3, WH_CHARCOAL_DEEP);
-  cmd.fillCircle(cx + 9, noseTopY + 12, 1.3, WH_CHARCOAL_DEEP);
+  cmd.drawLine(
+    shieldX + 1.2,
+    shieldY + 0.8,
+    shieldX + shieldW - 1.2,
+    shieldY + 0.8,
+    0.9,
+    active ? WH_STEEL_HI : WH_STEEL_MID
+  );
+  cmd.drawLine(
+    shieldX + 1.2,
+    shieldY + shieldH - 0.6,
+    shieldX + shieldW - 1.2,
+    shieldY + shieldH - 0.6,
+    0.85,
+    WH_CHARCOAL_DEEP
+  );
+  cmd.fillRect(cx - 9, noseTopY, 18, 2.9, active ? WH_STEEL_HI : WH_STEEL);
+  cmd.drawLine(cx, noseTopY, cx, shieldY + shieldH - 2, 1.1, WH_CHARCOAL_DEEP);
   if (active) {
-    cmd.fillRect(cx - 12, noseTopY + shieldH + 4.5, 24, 2, WH_ORANGE);
+    cmd.fillRect(cx - 4.5, shieldY + shieldH + 1.8, 9, 1.7, WH_ORANGE);
   }
-  drawLEDIndicator(cmd, cx + 18, by + 13, 2.4, active, WH_AMBER, WH_AMBER_DIM);
+  drawMountingScrew(cmd, cx - 9.5, shieldY + 9.2, 1.55, 0.7, !active);
+  drawMountingScrew(cmd, cx + 9.5, shieldY + 9.2, 1.55, 2.2, !active);
+  drawLEDIndicator(cmd, cx + 13.5, blockY + 23.5, 2.15, active, WH_AMBER, WH_AMBER_DIM, true);
   cmd.drawText(
     "H" + String(headNumber),
-    cx - 2,
-    by + 34,
+    cx - 3.5,
+    blockY + 27,
     9.5,
     active ? WH_INK_LIGHT : WH_INK_LIGHT_MUTED,
     TEXT_ALIGN_CENTER,
@@ -2631,8 +2936,8 @@ function drawPlaybackHead(cmd, hits, cx, cy, headNumber, headBit, active, hovere
   cmd.drawText(
     ratioText,
     cx,
-    by + 46,
-    7.5,
+    blockY + 40.5,
+    7.4,
     active ? WH_AMBER : WH_WARM_GRAY,
     TEXT_ALIGN_CENTER,
     0,
@@ -2645,14 +2950,14 @@ function drawHydraTapeTransport(cmd, hits, state) {
   const w = TRANSPORT_W;
   const h = TRANSPORT_H;
   drawRecessedBay(cmd, x, y, w, h, WH_DARK_BORDER);
-  cmd.strokeRect(x + 16, y + 36, w - 32, h - 56, 0.8, WH_GRAPHITE);
+  cmd.strokeRect(x + 16, y + 36, w - 32, h - 56, 0.85, WH_GRAPHITE);
   const scOff = 12;
-  drawMountingScrew(cmd, x + scOff, y + scOff, 3, 0.4, true);
-  drawMountingScrew(cmd, x + w - scOff, y + scOff, 3, 2.1, true);
-  drawMountingScrew(cmd, x + scOff, y + h - scOff, 3, 1.3, true);
-  drawMountingScrew(cmd, x + w - scOff, y + h - scOff, 3, -0.5, true);
+  drawMountingScrew(cmd, x + scOff, y + scOff, 3.1, 0.4, true);
+  drawMountingScrew(cmd, x + w - scOff, y + scOff, 3.1, 2.1, true);
+  drawMountingScrew(cmd, x + scOff, y + h - scOff, 3.1, 1.3, true);
+  drawMountingScrew(cmd, x + w - scOff, y + h - scOff, 3.1, -0.5, true);
   cmd.drawText("TAPE TRANSPORT", x + 26, y + 23, 9.5, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
-  cmd.drawText("HT-300", x + 144, y + 23, 8, WH_WARM_GRAY, TEXT_ALIGN_LEFT, 0, 1);
+  cmd.drawText("HT-300", x + 142, y + 23, 8, WH_WARM_GRAY, TEXT_ALIGN_LEFT, 0, 1);
   const animBtnW = 74;
   const animBtnH = 19;
   const animBtnX = x + w - animBtnW - 22;
@@ -2660,28 +2965,37 @@ function drawHydraTapeTransport(cmd, hits, state) {
   hits.addRect(HIT_ANIM_TOGGLE, 0, 0, animBtnX, animBtnY, animBtnW, animBtnH);
   const hoverAnim = state.hoverKind === HIT_ANIM_TOGGLE;
   const animPaused = state.animationPaused !== 0;
+  cmd.fillRoundedRect(animBtnX, animBtnY, animBtnW, animBtnH, 1.8, WH_CHARCOAL_DEEP);
   cmd.fillRoundedRect(
-    animBtnX,
-    animBtnY,
-    animBtnW,
-    animBtnH,
-    WH_RADIUS_CONTROL,
-    animPaused ? WH_CHARCOAL_DEEP : WH_BAKELITE
+    animBtnX + 1.4,
+    animBtnY + (animPaused ? 2 : 1.3),
+    animBtnW - 2.8,
+    animBtnH - 3.2,
+    1.4,
+    animPaused ? WH_CHARCOAL : WH_GRAPHITE_CAP
+  );
+  cmd.drawLine(
+    animBtnX + 2.2,
+    animBtnY + (animPaused ? 2.6 : 1.9),
+    animBtnX + animBtnW - 2.2,
+    animBtnY + (animPaused ? 2.6 : 1.9),
+    0.75,
+    WH_GRAPHITE_CAP_HI
   );
   cmd.strokeRoundedRect(
     animBtnX,
     animBtnY,
     animBtnW,
     animBtnH,
-    WH_RADIUS_CONTROL,
-    1,
+    1.8,
+    0.95,
     hoverAnim ? WH_ORANGE : WH_DARK_BORDER
   );
   cmd.drawText(
     animPaused ? "REELS: OFF" : "REELS: ON",
     animBtnX + animBtnW * 0.5,
-    animBtnY + 13,
-    7.5,
+    animBtnY + 12.8,
+    7.4,
     animPaused ? WH_WARM_GRAY : WH_AMBER,
     TEXT_ALIGN_CENTER,
     1,
@@ -2703,6 +3017,7 @@ function drawHydraTapeTransport(cmd, hits, state) {
   const statusW = 168;
   const statusH = 66;
   cmd.fillRoundedRect(statusX, statusY, statusW, statusH, WH_RADIUS_CONTROL, WH_CHARCOAL_DEEP);
+  cmd.drawLine(statusX + 2, statusY + 2.5, statusX + statusW - 2, statusY + 2.5, 0.75, WH_GRAPHITE);
   cmd.strokeRoundedRect(
     statusX,
     statusY,
@@ -2714,7 +3029,7 @@ function drawHydraTapeTransport(cmd, hits, state) {
   );
   let modeText = "FWD ECHO";
   let modeCol = isDelayOn ? WH_INK_LIGHT : WH_WARM_GRAY;
-  let subTelemetry = "TAPE SPEED " + String(speedVal) + "%";
+  let subTelemetry = "SPEED " + String(speedVal) + "%";
   if (isDisconnected) {
     modeText = "DSP DISCONNECTED";
     modeCol = WH_AMBER;
@@ -2727,9 +3042,9 @@ function drawHydraTapeTransport(cmd, hits, state) {
   } else if (isWarp) {
     modeText = "WARP: " + formatWarpModeLabel(warpMode);
     modeCol = WH_ORANGE_LIT;
-    subTelemetry = "WARP SPD " + formatFixedNumber(warpSpeed, 2) + "x";
+    subTelemetry = "WARP " + formatFixedNumber(warpSpeed, 2) + "x";
   } else if (isReverse) {
-    modeText = "REVERSE READ";
+    modeText = "REVERSE";
     modeCol = WH_ORANGE;
   } else if (!isDelayOn) {
     modeText = "TAPE ONLY";
@@ -2749,16 +3064,16 @@ function drawHydraTapeTransport(cmd, hits, state) {
   const arrowCx = statusX + statusW * 0.5;
   if (!isDisconnected && !isBypassed && !isFreeze) {
     const dir = isReverse && !isWarp ? -1 : 1;
-    cmd.drawLine(arrowCx - 30, arrowY, arrowCx + 30, arrowY, 1.4, isWarp ? WH_AMBER : WH_ORANGE);
-    const tipX = arrowCx + dir * 30;
+    cmd.drawLine(arrowCx - 28, arrowY, arrowCx + 28, arrowY, 1.35, isWarp ? WH_AMBER : WH_ORANGE);
+    const tipX = arrowCx + dir * 28;
     const pTri = cmd.beginPoly();
     cmd.pushPolyPoint(tipX, arrowY);
-    cmd.pushPolyPoint(tipX - dir * 8, arrowY - 4);
-    cmd.pushPolyPoint(tipX - dir * 8, arrowY + 4);
+    cmd.pushPolyPoint(tipX - dir * 7.5, arrowY - 3.6);
+    cmd.pushPolyPoint(tipX - dir * 7.5, arrowY + 3.6);
     cmd.fillPolygonRange(pTri, 3, isWarp ? WH_AMBER : WH_ORANGE);
   } else {
-    cmd.fillRect(arrowCx - 7, arrowY - 4, 4, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
-    cmd.fillRect(arrowCx + 3, arrowY - 4, 4, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
+    cmd.fillRect(arrowCx - 6.5, arrowY - 4, 3.8, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
+    cmd.fillRect(arrowCx + 2.7, arrowY - 4, 3.8, 8, isFreeze || isDisconnected ? WH_AMBER : WH_WARM_GRAY);
   }
   cmd.drawText(
     subTelemetry,
@@ -2772,48 +3087,48 @@ function drawHydraTapeTransport(cmd, hits, state) {
   );
   for (let tx = 296; tx <= 500; tx += 17) {
     const major = (tx - 296) % 68 === 0;
-    cmd.drawLine(tx, TAPE_RUN_Y - 11, tx, TAPE_RUN_Y - (major ? 6 : 8), 0.8, WH_DARK_BORDER);
+    cmd.drawLine(tx, TAPE_RUN_Y - 10.5, tx, TAPE_RUN_Y - (major ? 5.8 : 7.8), 0.8, WH_DARK_BORDER);
   }
   drawLinkageArm(cmd, 222, 266, 238, 248);
   drawLinkageArm(cmd, 570, 266, 554, 248);
-  drawLinkageArm(cmd, 538, 286, 516, 269.5);
-  cmd.fillRoundedRect(268, 262.5, 256, 7.5, 1.5, WH_GRAPHITE);
-  cmd.drawLine(269, 263, 523, 263, 0.8, WH_STEEL_DARK);
-  cmd.strokeRoundedRect(268, 262.5, 256, 7.5, 1.5, 0.9, WH_DARK_BORDER);
-  drawMountingScrew(cmd, 275, 266.2, 2, 0.6, true);
-  drawMountingScrew(cmd, 517, 266.2, 2, 2.2, true);
+  drawLinkageArm(cmd, 538, 286, 516, 268.8);
+  cmd.fillRoundedRect(268, 262, 256, 7.2, 1.5, WH_GRAPHITE);
+  cmd.drawLine(269, 262.6, 523, 262.6, 0.8, WH_STEEL_DARK);
+  cmd.strokeRoundedRect(268, 262, 256, 7.2, 1.5, 0.9, WH_DARK_BORDER);
+  drawMountingScrew(cmd, 275, 265.6, 2, 0.6, true);
+  drawMountingScrew(cmd, 517, 265.6, 2, 2.2, true);
   drawTapeReel(cmd, LEFT_REEL_CX, LEFT_REEL_CY, REEL_OUTER_R, SUPPLY_PACK_R, state.leftReelAngleRad);
   drawTapeReel(cmd, RIGHT_REEL_CX, RIGHT_REEL_CY, REEL_OUTER_R, TAKEUP_PACK_R, state.rightReelAngleRad);
   const pathStart = cmd.beginPoly();
-  cmd.pushPolyPoint(208, 256.1);
+  cmd.pushPolyPoint(209.6, 255.6);
   cmd.pushPolyPoint(238, TAPE_RUN_Y);
   cmd.pushPolyPoint(272, TAPE_RUN_Y);
   cmd.pushPolyPoint(516, TAPE_RUN_Y);
   cmd.pushPolyPoint(554, TAPE_RUN_Y);
-  cmd.pushPolyPoint(586, 253.5);
-  cmd.strokePolylineRange(pathStart, 6, 4.6, WH_TAPE_EDGE);
-  cmd.strokePolylineRange(pathStart, 6, 2.8, WH_TAPE_OXIDE);
+  cmd.pushPolyPoint(580.8, 254);
+  cmd.strokePolylineRange(pathStart, 6, 4.4, WH_TAPE_DEEP_OXIDE);
+  cmd.strokePolylineRange(pathStart, 6, 2.9, WH_TAPE_MID_OXIDE);
+  cmd.strokePolylineRange(pathStart, 6, 1.35, WH_TAPE_WARM_SURFACE);
   const hiStart = cmd.beginPoly();
-  cmd.pushPolyPoint(208, 254.9);
-  cmd.pushPolyPoint(238, TAPE_RUN_Y - 1.2);
-  cmd.pushPolyPoint(554, TAPE_RUN_Y - 1.2);
-  cmd.pushPolyPoint(586, 252.3);
-  cmd.strokePolylineRange(hiStart, 4, 0.9, WH_TAPE_HI);
+  cmd.pushPolyPoint(209.6, 254.5);
+  cmd.pushPolyPoint(238, TAPE_RUN_Y - 1.15);
+  cmd.pushPolyPoint(554, TAPE_RUN_Y - 1.15);
+  cmd.pushPolyPoint(580.8, 252.9);
+  cmd.strokePolylineRange(hiStart, 4, 0.85, WH_TAPE_CONTROLLED_HI);
   if (!isDisconnected && !isBypassed && !isFreeze) {
     const dashStep = 24;
     const spanStart = 280;
     const spanEnd = 508;
     const off = state.tapeDashOffset % dashStep;
     for (let dx = spanStart + off; dx < spanEnd - 6; dx += dashStep) {
-      cmd.drawLine(dx, TAPE_RUN_Y, dx + 6, TAPE_RUN_Y, 1.2, WH_ORANGE_TINT);
+      cmd.drawLine(dx, TAPE_RUN_Y - 0.2, dx + 5.5, TAPE_RUN_Y - 0.2, 1, WH_TAPE_CONTROLLED_HI);
     }
   }
-  const rollerAngle = state.leftReelAngleRad * 4.5;
-  drawGuideRoller(cmd, 238, 248, 9.5, rollerAngle, false);
-  drawGuideRoller(cmd, 272, 251.5, 5.5, rollerAngle * 1.5, false);
-  drawGuideRoller(cmd, 516, 251.5, 5.5, rollerAngle * 1.5, false);
-  drawGuideRoller(cmd, 516, 269.5, 10.5, -rollerAngle * 0.78, true);
-  drawGuideRoller(cmd, 554, 248, 9.5, rollerAngle, false);
+  drawGuideRoller(cmd, 238, 248, LEFT_TENSION_ROLLER_R, state.leftTensionRollerAngleRad, false);
+  drawGuideRoller(cmd, 272, 252, GUIDE_ROLLER_R, state.guideRollerAngleRad, false);
+  drawGuideRoller(cmd, 516, 252, CAPSTAN_R, state.capstanAngleRad, false);
+  drawGuideRoller(cmd, 516, 268.8, PINCH_ROLLER_R, state.pinchRollerAngleRad, true);
+  drawGuideRoller(cmd, 554, 248, RIGHT_TENSION_ROLLER_R, state.rightTensionRollerAngleRad, false);
   drawRecordHead(cmd, 306, TAPE_RUN_Y);
   const mask = state.getParam(HYDRA_PARAM_ACTIVE_HEADS);
   const musical = state.getParam(HYDRA_PARAM_HEADS_MUSICAL) >= 0.5;
@@ -2827,7 +3142,7 @@ function drawHydraTapeTransport(cmd, hits, state) {
   drawPlaybackHead(cmd, hits, PLAYHEAD_2_X, PLAYHEAD_Y, 2, HYDRA_HEAD_BIT_2, isHeadActive(mask, HYDRA_HEAD_BIT_2), h2Hover, r2);
   drawPlaybackHead(cmd, hits, PLAYHEAD_3_X, PLAYHEAD_Y, 3, HYDRA_HEAD_BIT_3, isHeadActive(mask, HYDRA_HEAD_BIT_3), h3Hover, r3);
   cmd.drawText(
-    musical ? "SPACING: MUSICAL GRID" : "SPACING: FREE RATIO",
+    musical ? "MUSICAL GRID" : "FREE RATIO",
     x + 26,
     y + h - 12,
     7.5,
@@ -2836,7 +3151,7 @@ function drawHydraTapeTransport(cmd, hits, state) {
     1,
     1
   );
-  const rightLegend = state.reverseClamped !== 0 ? "REV BUFFER LIMITED" : isDisconnected ? "HOST DRY PASSTHROUGH" : isStandby ? "WEB AUDIO STANDBY" : "STEREO MAGNETIC PATH";
+  const rightLegend = state.reverseClamped !== 0 ? "REV BUFFER LIMIT" : isDisconnected ? "DRY PASSTHROUGH" : isStandby ? "STANDBY" : "3-HEAD TAPE PATH";
   const rightLegendCol = state.reverseClamped !== 0 || isDisconnected ? WH_AMBER : WH_WARM_GRAY;
   cmd.drawText(
     rightLegend,
@@ -2848,6 +3163,7 @@ function drawHydraTapeTransport(cmd, hits, state) {
     1,
     1
   );
+  void WH_REEL_RIM;
 }
 
 // ui/hydra/model/HydraFactoryPresets.ts
@@ -3082,6 +3398,14 @@ var HYDRA_FACTORY_PRESETS = [
 ];
 
 // ui/hydra/model/HydraEditorState.ts
+var TWO_PI = Math.PI * 2;
+function wrapAngleTwoPi(rad) {
+  if (!Number.isFinite(rad)) return 0;
+  let w = rad % TWO_PI;
+  if (w < 0) w += TWO_PI;
+  if (w >= TWO_PI || w === 0) return 0;
+  return w;
+}
 var HydraEditorState = class {
   width = 1200;
   height = 760;
@@ -3126,11 +3450,19 @@ var HydraEditorState = class {
   reverseClamped = 0;
   reverseRequestedMs = 0;
   reverseEffectiveMs = 0;
-  // Tape transport visual animation state (artistic representation driven by tapeSpeed/freeze/reverse)
+  // Coherent electromechanical tape transport animation state.
+  // Every rotating component integrates its own angle from the shared virtual linear
+  // tape velocity divided by its displayed working radius and wraps independently in [0, 2π).
   animationPaused = 0;
   leftReelAngleRad = 0.2;
   rightReelAngleRad = 0.85;
+  leftTensionRollerAngleRad = 0.4;
+  rightTensionRollerAngleRad = 1.65;
+  guideRollerAngleRad = 0.95;
+  capstanAngleRad = 2.15;
+  pinchRollerAngleRad = 1.25;
   tapeDashOffset = 0;
+  lastLinearTapeVelPxPerSec = 0;
   lastAnimTimeMs = -1;
   // Invalidation tracking
   dirty = new DirtyRect();
@@ -3174,6 +3506,9 @@ var HydraEditorState = class {
     if (paramId === HYDRA_PARAM_BPM) {
       this.transportBpm = sanitized;
     }
+    if (paramId === HYDRA_PARAM_FREEZE) {
+      this.lastAnimTimeMs = -1;
+    }
     if (markModified) {
       this.recomputePresetModified();
     }
@@ -3214,13 +3549,52 @@ var HydraEditorState = class {
     this.dirty.markFull(this.width, this.height);
   }
   /**
-   * Advances tape reel visual rotation using host-supplied timestamp (ms).
-   * Artistic speed mapping derived from `tapeSpeed`, `freeze`, `reverse`, `delayActive`,
-   * `bypassed`, and `hostRoutingState`. Returns 1 if animation changed visual state.
+   * Sets deterministic static poses for visual screenshot comparison harnesses.
+   * Never invoked during live animation.
+   */
+  syncRollersToPose(leftReelRad, rightReelRad) {
+    this.leftReelAngleRad = wrapAngleTwoPi(leftReelRad);
+    this.rightReelAngleRad = wrapAngleTwoPi(rightReelRad);
+    this.leftTensionRollerAngleRad = wrapAngleTwoPi(leftReelRad * 2);
+    this.rightTensionRollerAngleRad = wrapAngleTwoPi(rightReelRad * 2);
+    this.guideRollerAngleRad = wrapAngleTwoPi(leftReelRad * 3);
+    this.capstanAngleRad = wrapAngleTwoPi(rightReelRad * 3);
+    this.pinchRollerAngleRad = wrapAngleTwoPi(-rightReelRad * 2);
+  }
+  resetAnimationClock() {
+    this.lastAnimTimeMs = -1;
+  }
+  /**
+   * Computes current virtual linear tape velocity in logical px/s along the lower head path.
+   * Positive = forward (left-to-right), Negative = reverse (right-to-left), 0 = parked.
+   * Cosmetic model only; never alters DSP timing or introduces fictional physical IPS.
+   */
+  computeLinearTapeVelocity() {
+    if (this.animationPaused !== 0) return 0;
+    if (this.bypassed !== 0) return 0;
+    if (this.hostRoutingState === 2) return 0;
+    if (this.params[HYDRA_PARAM_FREEZE] >= 0.5) return 0;
+    const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
+    const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
+    const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1 : 1;
+    const motorScale = isDelayOn ? 1 : 0.25;
+    return (30 + speedNorm * 116) * motorScale * dir;
+  }
+  /**
+   * Advances tape reel and roller rotation using host-supplied timestamp (ms).
+   * Each component integrates angularVelocity = (+/- linearTapeVel / workingRadius)
+   * and wraps its own angle independently in [0, 2π), eliminating all non-integer
+   * wrap discontinuities and catch-up jumps across pause/resume.
    */
   advanceAnimation(nowMs) {
     if (!Number.isFinite(nowMs)) return 0;
     this.hostTimeMs = nowMs;
+    const linearTapeVel = this.computeLinearTapeVelocity();
+    this.lastLinearTapeVelPxPerSec = linearTapeVel;
+    if (linearTapeVel === 0) {
+      this.lastAnimTimeMs = nowMs;
+      return 0;
+    }
     if (this.lastAnimTimeMs < 0) {
       this.lastAnimTimeMs = nowMs;
       return 0;
@@ -3228,24 +3602,33 @@ var HydraEditorState = class {
     const dtMs = nowMs - this.lastAnimTimeMs;
     this.lastAnimTimeMs = nowMs;
     if (dtMs <= 0 || dtMs > 500) return 0;
-    if (this.animationPaused !== 0) return 0;
-    const isFrozen = this.params[HYDRA_PARAM_FREEZE] >= 0.5;
-    const isBypassed = this.bypassed !== 0;
-    const isDisconnected = this.hostRoutingState === 2;
-    const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
-    if (isFrozen || isBypassed || isDisconnected) return 0;
     const dtSec = dtMs * 1e-3;
-    const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
-    const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1 : 1;
-    const motorScale = isDelayOn ? 1 : 0.25;
-    const twoPi = Math.PI * 2;
-    const supplyPackR = 56;
-    const takeupPackR = 50;
-    const linearTapeVel = (30 + speedNorm * 116) * motorScale * dir;
-    this.leftReelAngleRad = (this.leftReelAngleRad + linearTapeVel / supplyPackR * dtSec) % twoPi;
-    this.rightReelAngleRad = (this.rightReelAngleRad + linearTapeVel / takeupPackR * dtSec) % twoPi;
-    this.tapeDashOffset = (this.tapeDashOffset + linearTapeVel * 0.42 * dtSec) % 24;
-    if (this.tapeDashOffset < 0) this.tapeDashOffset += 24;
+    this.leftReelAngleRad = wrapAngleTwoPi(
+      this.leftReelAngleRad - linearTapeVel / SUPPLY_PACK_R * dtSec
+    );
+    this.rightReelAngleRad = wrapAngleTwoPi(
+      this.rightReelAngleRad - linearTapeVel / TAKEUP_PACK_R * dtSec
+    );
+    this.leftTensionRollerAngleRad = wrapAngleTwoPi(
+      this.leftTensionRollerAngleRad - linearTapeVel / LEFT_TENSION_ROLLER_R * dtSec
+    );
+    this.rightTensionRollerAngleRad = wrapAngleTwoPi(
+      this.rightTensionRollerAngleRad - linearTapeVel / RIGHT_TENSION_ROLLER_R * dtSec
+    );
+    this.guideRollerAngleRad = wrapAngleTwoPi(
+      this.guideRollerAngleRad - linearTapeVel / GUIDE_ROLLER_R * dtSec
+    );
+    this.capstanAngleRad = wrapAngleTwoPi(
+      this.capstanAngleRad - linearTapeVel / CAPSTAN_R * dtSec
+    );
+    this.pinchRollerAngleRad = wrapAngleTwoPi(
+      this.pinchRollerAngleRad + linearTapeVel / PINCH_ROLLER_R * dtSec
+    );
+    const dashPeriod = 24;
+    let nextDash = (this.tapeDashOffset + linearTapeVel * dtSec) % dashPeriod;
+    if (nextDash < 0) nextDash += dashPeriod;
+    if (nextDash >= dashPeriod || nextDash === 0) nextDash = 0;
+    this.tapeDashOffset = nextDash;
     this.dirty.markRect(14, 88, 766, 272);
     return 1;
   }
@@ -3310,6 +3693,7 @@ var HydraEditor = class {
     const next = bypassed ? 1 : 0;
     if (this.state.bypassed !== next) {
       this.state.bypassed = next;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -3318,6 +3702,7 @@ var HydraEditor = class {
     if (next < 0 || next > 2) return;
     if (this.state.hostRoutingState !== next) {
       this.state.hostRoutingState = next;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -3355,6 +3740,7 @@ var HydraEditor = class {
     const next = paused ? 1 : 0;
     if (this.state.animationPaused !== next) {
       this.state.animationPaused = next;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -3423,6 +3809,8 @@ var HydraEditor = class {
         this.state.setParamInternal(HYDRA_PARAM_ACTIVE_HEADS, nextMask, true);
         this.events.pushInstantParam(HYDRA_PARAM_ACTIVE_HEADS, nextMask);
         this.endParameterGesture(HYDRA_PARAM_ACTIVE_HEADS);
+      } else {
+        this.state.dirty.markFull(this.state.width, this.state.height);
       }
       return 1;
     }
@@ -3441,6 +3829,7 @@ var HydraEditor = class {
     }
     if (kind === HIT_BYPASS_TOGGLE) {
       this.state.bypassed = this.state.bypassed !== 0 ? 0 : 1;
+      this.state.resetAnimationClock();
       this.events.pushToggleBypass(this.state.bypassed);
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
@@ -3448,8 +3837,8 @@ var HydraEditor = class {
     if (kind === HIT_TAB_SELECT) {
       if (aux >= 0 && aux < HYDRA_TAB_COUNT && this.state.activeTab !== aux) {
         this.state.activeTab = aux;
-        this.state.dirty.markFull(this.state.width, this.state.height);
       }
+      this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
     if (kind === HIT_ENUM_OPTION) {
@@ -3459,11 +3848,14 @@ var HydraEditor = class {
         this.state.setParamInternal(targetId, aux, true);
         this.events.pushInstantParam(targetId, aux);
         this.endParameterGesture(targetId);
+      } else {
+        this.state.dirty.markFull(this.state.width, this.state.height);
       }
       return 1;
     }
     if (kind === HIT_ANIM_TOGGLE) {
       this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
@@ -3564,6 +3956,8 @@ var HydraEditor = class {
     drawHydraHeaderBranding(cmd, HEADER_X + 18, HEADER_Y + 4);
     const hoverPrev = st.hoverKind === HIT_PRESET_PREV;
     const hoverNext = st.hoverKind === HIT_PRESET_NEXT;
+    const pressPrev = st.pressKind === HIT_PRESET_PREV;
+    const pressNext = st.pressKind === HIT_PRESET_NEXT;
     hits.addRect(HIT_PRESET_PREV, 0, 0, PRESET_BAR_X, PRESET_BAR_Y, PRESET_STEP_W, PRESET_BAR_H);
     hits.addRect(
       HIT_PRESET_NEXT,
@@ -3585,7 +3979,9 @@ var HydraEditor = class {
       st.presetName,
       st.presetModified !== 0,
       hoverPrev,
-      hoverNext
+      hoverNext,
+      pressPrev,
+      pressNext
     );
     const echoOn = st.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
     const echoHover = st.hoverKind === HIT_TOGGLE && st.hoverTargetId === HYDRA_PARAM_DELAY_ACTIVE;
@@ -3602,7 +3998,7 @@ var HydraEditor = class {
       echoHover,
       echoPress,
       WH_ORANGE,
-      9.5,
+      9.2,
       false,
       true
     );
@@ -3621,7 +4017,7 @@ var HydraEditor = class {
       bypassHover,
       bypassPress,
       WH_AMBER,
-      9.5,
+      9.2,
       false,
       true
     );
@@ -3632,6 +4028,10 @@ var HydraEditor = class {
     drawHydraCharacterPanel(cmd, hits, st);
     st.dirty.clear();
     return cmd.count;
+  }
+  // Keep layout reference intact
+  getHeaderWidth() {
+    return HEADER_W;
   }
 };
 

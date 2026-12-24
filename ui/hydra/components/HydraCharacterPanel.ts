@@ -1,15 +1,15 @@
 /**
- * HYDRA — Mode & Character Context-Sensitive Bay
+ * HYDRA — Character & Sound-Design Section Bay (M1.2.1)
  *
- * Bottom-right deck (`490x376`) organizing advanced sound-design parameters
- * into five real DSP bays: ECHO, TAPE, REVERSE, WARP, SPRING.
+ * Bottom-right deck (`490x376`) organizing sound-design controls into five
+ * non-exclusive sections: ECHO, TAPE, REVERSE, WARP, SPRING.
  *
  * Important DSP contract:
- *  - Tabs switch ONLY which sound-design parameter page is displayed.
- *  - Tabs NEVER force mutually exclusive DSP modes: Reverse, Spring, Tape wear,
- *    and Echo parameters can be combined freely according to the real DSP.
- *  - Each tab displays an orange/amber pilot indicator whenever its underlying
- *    DSP engine module is currently engaged.
+ *  - Selecting a section switches ONLY which editor controls are displayed.
+ *  - Sections never force mutually exclusive DSP modes: Reverse, Spring,
+ *    Tape mechanics, and Echo combine freely according to the canonical DSP.
+ *  - Each selector cap integrates an independent amber indicator lens showing
+ *    whether its underlying DSP processing stage is currently active.
  */
 
 import { drawRotaryKnob } from '../../warehouse/controls/RotaryKnob';
@@ -30,9 +30,7 @@ import {
   WH_INK_MUTED,
   WH_KNOB_MINI_R,
   WH_KNOB_SECONDARY_R,
-  WH_OLIVE,
   WH_ORANGE,
-  WH_WARM_GRAY,
 } from '../../warehouse/theme/WarehouseTheme';
 import {
   CHAR_PANEL_H,
@@ -135,7 +133,7 @@ function drawParamToggle(
   const hovered = state.hoverKind === HIT_TOGGLE && state.hoverTargetId === paramId;
   const pressed = state.pressKind === HIT_TOGGLE && state.pressTargetId === paramId;
   hits.addRect(HIT_TOGGLE, paramId, 0, x, y, w, h);
-  drawToggleButton(cmd, x, y, w, h, label, active, hovered, pressed, accent, 9.5, false, true);
+  drawToggleButton(cmd, x, y, w, h, label, active, hovered, pressed, accent, 9.2, false, true);
 }
 
 function drawEchoTab(
@@ -146,27 +144,28 @@ function drawEchoTab(
   y: number,
   w: number
 ): void {
-  cmd.drawText('ROUTING & INPUT CONDITIONING', x, y + 14, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('PLAYBACK & INPUT', x, y + 14, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
   const halfW = (w - 10) * 0.5;
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_DELAY_ACTIVE, x, y + 26, halfW, 38, 'ECHO RELAY', WH_ORANGE);
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_GUITAR_FOCUS, x + halfW + 10, y + 26, halfW, 38, 'GUITAR FOCUS', WH_AMBER);
 
   drawDivider(cmd, x, y + 80, x + w, y + 80, false);
-  cmd.drawText('HEAD COLORATION & STEREO FIELD', x, y + 100, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('HEAD ALIGNMENT', x, y + 100, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
   const knobY = y + 162;
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_HEAD_BUMP, x + w * 0.2, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_AZIMUTH, x + w * 0.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_DROPOUT, x + w * 0.8, knobY, WH_KNOB_SECONDARY_R);
 
-  // Clear summary readouts of combined active FX modules
+  // Concise status summary of combinable processing sections
   const revOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
   const wrpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   const spgOn = state.getParam(HYDRA_PARAM_SPRING) >= 0.5;
-  drawValueReadout(cmd, x, y + 224, (w - 12) / 3, 28, 'REV', revOn ? 'ON' : 'OFF', revOn);
-  drawValueReadout(cmd, x + (w - 12) / 3 + 6, y + 224, (w - 12) / 3, 28, 'WARP', wrpOn ? 'ON' : 'OFF', wrpOn);
-  drawValueReadout(cmd, x + ((w - 12) / 3 + 6) * 2, y + 224, (w - 12) / 3, 28, 'SPRING', spgOn ? 'ON' : 'OFF', spgOn);
+  const colW = (w - 12) / 3;
+  drawValueReadout(cmd, x, y + 224, colW, 28, 'REVERSE', revOn ? 'ON' : 'OFF', revOn);
+  drawValueReadout(cmd, x + colW + 6, y + 224, colW, 28, 'WARP', wrpOn ? 'ON' : 'OFF', wrpOn);
+  drawValueReadout(cmd, x + (colW + 6) * 2, y + 224, colW, 28, 'SPRING', spgOn ? 'ON' : 'OFF', spgOn);
 }
 
 function drawTapeTab(
@@ -177,7 +176,7 @@ function drawTapeTab(
   y: number,
   w: number
 ): void {
-  cmd.drawText('MECHANICAL MODULATION (WOW & FLUTTER)', x, y + 14, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('WOW & FLUTTER', x, y + 14, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
   const row1Y = y + 66;
   const step4 = w * 0.25;
@@ -187,7 +186,7 @@ function drawTapeTab(
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_FLUTTER_RATE, x + step4 * 3.5, row1Y, WH_KNOB_MINI_R);
 
   drawDivider(cmd, x, y + 116, x + w, y + 116, false);
-  cmd.drawText('OXIDE DEGRADATION & HEAD GEOMETRY', x, y + 131, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('OXIDE & HEAD ALIGNMENT', x, y + 131, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
   const row2Y = y + 186;
   const step3 = w / 3;
@@ -205,8 +204,8 @@ function drawTapeTab(
     y + 234,
     w,
     24,
-    'MECHANICAL CHARACTER',
-    modOn ? 'ACTIVE IN TAPE PATH' : 'CLEAN TRANSPORT',
+    'TAPE TRANSPORT',
+    modOn ? 'MODULATION ACTIVE' : 'CLEAN TRANSPORT',
     modOn
   );
 }
@@ -220,16 +219,16 @@ function drawReverseTab(
   w: number
 ): void {
   const halfW = (w - 10) * 0.5;
-  drawParamToggle(cmd, hits, state, HYDRA_PARAM_REVERSE, x, y + 8, halfW, 38, 'REVERSE ENGAGE', WH_ORANGE);
+  drawParamToggle(cmd, hits, state, HYDRA_PARAM_REVERSE, x, y + 8, halfW, 38, 'REVERSE', WH_ORANGE);
   drawParamToggle(cmd, hits, state, HYDRA_PARAM_REVERSE_SMEAR, x + halfW + 10, y + 8, halfW, 38, 'PITCH SMEAR', WH_AMBER);
 
   // Reverse Timing Mode selector (0=Rhythmic, 1=Free, 2=Legacy)
-  cmd.drawText('TIMING MODE', x, y + 66, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('TIMING MODE', x, y + 66, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const modeY = y + 74;
   const modeH = 30;
   drawSegmentedTrack(cmd, x, modeY, w, modeH, false);
   const currentMode = Math.round(state.getParam(HYDRA_PARAM_REVERSE_MODE));
-  const modeLabels = ['RHYTHMIC (BPM)', 'FREE (DELAY MS)', 'LEGACY (V1)'];
+  const modeLabels = ['RHYTHMIC', 'FREE TIME', 'LEGACY'];
   const modeW = w / 3;
   for (let m = 0; m < 3; m++) {
     const mx = x + m * modeW;
@@ -242,9 +241,8 @@ function drawReverseTab(
   }
 
   // Reverse Rhythmic Division selector (9 valid DSP enum values 0..8)
-  cmd.drawText('RHYTHMIC DIVISION', x, y + 124, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('DIVISION', x, y + 124, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const currentDiv = Math.round(state.getParam(HYDRA_PARAM_REVERSE_DIVISION));
-  // Ordered musically for fast studio selection while preserving exact DSP enum values
   const divEnumOrder = [1, 2, 0, 3, 4, 5, 6, 7, 8];
   const cols = 3;
   const cellGap = 6;
@@ -271,13 +269,12 @@ function drawReverseTab(
       formatReverseDivisionLabel(enumVal),
       currentDiv === enumVal,
       hover,
-      9.0,
+      8.8,
       false,
       0
     );
   }
 
-  // Compact hardware status readout (replaces verbose instructional sentence)
   const revOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
   const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   if (state.reverseClamped !== 0) {
@@ -287,7 +284,7 @@ function drawReverseTab(
       y + 232,
       w,
       24,
-      'BUFFER CLAMPED',
+      'BUFFER LIMIT',
       String(Math.round(state.reverseEffectiveMs)) + ' / ' + String(Math.round(state.reverseRequestedMs)) + ' ms',
       true
     );
@@ -298,8 +295,8 @@ function drawReverseTab(
       y + 232,
       w,
       24,
-      'REVERSE ENGINE',
-      warpOn ? 'WARP OVERRIDE ACTIVE' : revOn ? 'ACTIVE' : 'STANDBY',
+      'REVERSE',
+      warpOn ? 'WARP OVERRIDE' : revOn ? 'ACTIVE' : 'STANDBY',
       revOn || warpOn
     );
   }
@@ -313,10 +310,10 @@ function drawWarpTab(
   y: number,
   w: number
 ): void {
-  drawParamToggle(cmd, hits, state, HYDRA_PARAM_WARP_ACTIVE, x, y + 8, w, 36, 'ENGAGE ACCIDENTAL WARP', WH_ORANGE);
+  drawParamToggle(cmd, hits, state, HYDRA_PARAM_WARP_ACTIVE, x, y + 8, w, 36, 'WARP', WH_ORANGE);
 
   // Warp Mode selector (0..3)
-  cmd.drawText('INTERPOLATION & TAP TOPOLOGY', x, y + 60, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('WARP MODE', x, y + 60, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
   const modeY = y + 68;
   const modeH = 30;
   drawSegmentedTrack(cmd, x, modeY, w, modeH, false);
@@ -340,7 +337,6 @@ function drawWarpTab(
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_STEREO, x + step4 * 2.5, knobY, WH_KNOB_SECONDARY_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_WARP_FEEDBACK, x + step4 * 3.5, knobY, WH_KNOB_SECONDARY_R);
 
-  // Explicit DSP topology & interpolation readout
   const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   drawValueReadout(
     cmd,
@@ -348,7 +344,7 @@ function drawWarpTab(
     y + 224,
     w,
     26,
-    'MODE ' + String(currentMode),
+    'VOICE',
     formatWarpModeDetail(currentMode),
     warpOn
   );
@@ -362,9 +358,9 @@ function drawSpringTab(
   y: number,
   w: number
 ): void {
-  drawParamToggle(cmd, hits, state, HYDRA_PARAM_SPRING, x, y + 8, w, 38, 'SPRING REVERB TANK', WH_ORANGE);
+  drawParamToggle(cmd, hits, state, HYDRA_PARAM_SPRING, x, y + 8, w, 38, 'SPRING REVERB', WH_ORANGE);
 
-  cmd.drawText('TANK CONVOLUTION PARAMETERS', x, y + 70, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('SPRING TANK', x, y + 70, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
   const knobY = y + 148;
   const step3 = w / 3;
@@ -379,8 +375,8 @@ function drawSpringTab(
     y + 220,
     w,
     28,
-    'POST-TAPE SPRING TANK',
-    spgOn ? 'ACTIVE IN SIGNAL PATH' : 'BYPASSED',
+    'SPRING TANK',
+    spgOn ? 'ACTIVE' : 'BYPASSED',
     spgOn
   );
 }
@@ -401,19 +397,19 @@ export function drawHydraCharacterPanel(
   const innerX = x + pad;
   const innerW = w - pad * 2;
 
-  drawSectionHeader(cmd, innerX, y + 24, innerW, 'MODE & CHARACTER', 'COMBINABLE DSP BAYS', true);
+  drawSectionHeader(cmd, innerX, y + 24, innerW, 'CHARACTER', '', true);
 
-  // 5-tab Segmented Selector with live per-module active indicator LEDs
+  // 5-section Segmented Selector with independent per-section DSP active lenses
   const tabY = y + 40;
   const tabH = 32;
   drawSegmentedTrack(cmd, innerX, tabY, innerW, tabH, false);
 
   const tabNames = ['ECHO', 'TAPE', 'REVERSE', 'WARP', 'SPRING'];
   const tabLeds = [
-    state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5 ? WH_ORANGE : 0,
-    state.getParam(HYDRA_PARAM_WOW_DEPTH) > 0.5 || state.getParam(HYDRA_PARAM_FLUTTER_DEPTH) > 0.5 ? WH_OLIVE : 0,
-    state.getParam(HYDRA_PARAM_REVERSE) >= 0.5 ? WH_ORANGE : 0,
-    state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5 ? WH_ORANGE : 0,
+    state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5 ? WH_AMBER : 0,
+    state.getParam(HYDRA_PARAM_WOW_DEPTH) > 0.5 || state.getParam(HYDRA_PARAM_FLUTTER_DEPTH) > 0.5 ? WH_AMBER : 0,
+    state.getParam(HYDRA_PARAM_REVERSE) >= 0.5 ? WH_AMBER : 0,
+    state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5 ? WH_AMBER : 0,
     state.getParam(HYDRA_PARAM_SPRING) >= 0.5 ? WH_AMBER : 0,
   ];
   const tabW = innerW / 5;
@@ -430,9 +426,10 @@ export function drawHydraCharacterPanel(
       tabNames[t],
       state.activeTab === t,
       hover,
-      8.5,
+      8.2,
       false,
-      tabLeds[t]
+      tabLeds[t],
+      true
     );
   }
 

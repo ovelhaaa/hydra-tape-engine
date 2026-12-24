@@ -152,6 +152,7 @@ export class HydraEditor {
     const next = bypassed ? 1 : 0;
     if (this.state.bypassed !== next) {
       this.state.bypassed = next;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -161,6 +162,7 @@ export class HydraEditor {
     if (next < 0 || next > 2) return;
     if (this.state.hostRoutingState !== next) {
       this.state.hostRoutingState = next;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -208,6 +210,7 @@ export class HydraEditor {
     const next = paused ? 1 : 0;
     if (this.state.animationPaused !== next) {
       this.state.animationPaused = next;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
@@ -292,6 +295,8 @@ export class HydraEditor {
         this.state.setParamInternal(HYDRA_PARAM_ACTIVE_HEADS, nextMask, true);
         this.events.pushInstantParam(HYDRA_PARAM_ACTIVE_HEADS, nextMask);
         this.endParameterGesture(HYDRA_PARAM_ACTIVE_HEADS);
+      } else {
+        this.state.dirty.markFull(this.state.width, this.state.height);
       }
       return 1;
     }
@@ -313,6 +318,7 @@ export class HydraEditor {
 
     if (kind === HIT_BYPASS_TOGGLE) {
       this.state.bypassed = this.state.bypassed !== 0 ? 0 : 1;
+      this.state.resetAnimationClock();
       this.events.pushToggleBypass(this.state.bypassed);
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
@@ -321,8 +327,8 @@ export class HydraEditor {
     if (kind === HIT_TAB_SELECT) {
       if (aux >= 0 && aux < HYDRA_TAB_COUNT && this.state.activeTab !== aux) {
         this.state.activeTab = aux;
-        this.state.dirty.markFull(this.state.width, this.state.height);
       }
+      this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
 
@@ -333,12 +339,15 @@ export class HydraEditor {
         this.state.setParamInternal(targetId, aux, true);
         this.events.pushInstantParam(targetId, aux);
         this.endParameterGesture(targetId);
+      } else {
+        this.state.dirty.markFull(this.state.width, this.state.height);
       }
       return 1;
     }
 
     if (kind === HIT_ANIM_TOGGLE) {
       this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
+      this.state.resetAnimationClock();
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
@@ -456,13 +465,15 @@ export class HydraEditor {
     // 1. Bolted Warm Industrial Aluminum Chassis Frame (with outer dark steel lip)
     drawChassisFrame(cmd, st.width, st.height, WH_CHASSIS_BG);
 
-    // 2. Integrated Full-Width Header Fascia (replaces floating card aesthetic)
+    // 2. Integrated Full-Width Header Fascia
     drawHeaderFascia(cmd, 6, 6, st.width - 12, HEADER_Y + HEADER_H - 4);
     drawHydraHeaderBranding(cmd, HEADER_X + 18, HEADER_Y + 4);
 
-    // Preset Header with Prev/Next Steppers
+    // Preset Header with tactile Prev/Next Steppers
     const hoverPrev = st.hoverKind === HIT_PRESET_PREV;
     const hoverNext = st.hoverKind === HIT_PRESET_NEXT;
+    const pressPrev = st.pressKind === HIT_PRESET_PREV;
+    const pressNext = st.pressKind === HIT_PRESET_NEXT;
     hits.addRect(HIT_PRESET_PREV, 0, 0, PRESET_BAR_X, PRESET_BAR_Y, PRESET_STEP_W, PRESET_BAR_H);
     hits.addRect(
       HIT_PRESET_NEXT,
@@ -484,10 +495,12 @@ export class HydraEditor {
       st.presetName,
       st.presetModified !== 0,
       hoverPrev,
-      hoverNext
+      hoverNext,
+      pressPrev,
+      pressNext
     );
 
-    // Master Echo Relay (delayActive) & Clickless Bypass switches
+    // Master Echo Relay (delayActive) & Global Clickless Bypass switches
     const echoOn = st.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
     const echoHover = st.hoverKind === HIT_TOGGLE && st.hoverTargetId === HYDRA_PARAM_DELAY_ACTIVE;
     const echoPress = st.pressKind === HIT_TOGGLE && st.pressTargetId === HYDRA_PARAM_DELAY_ACTIVE;
@@ -503,7 +516,7 @@ export class HydraEditor {
       echoHover,
       echoPress,
       WH_ORANGE,
-      9.5,
+      9.2,
       false,
       true
     );
@@ -523,7 +536,7 @@ export class HydraEditor {
       bypassHover,
       bypassPress,
       WH_AMBER,
-      9.5,
+      9.2,
       false,
       true
     );
@@ -540,10 +553,15 @@ export class HydraEditor {
     // 5. Lower-Left Primary Performance Controls
     drawHydraPerformancePanel(cmd, hits, st);
 
-    // 6. Lower-Right Mode & Character Bay
+    // 6. Lower-Right Character Bay
     drawHydraCharacterPanel(cmd, hits, st);
 
     st.dirty.clear();
     return cmd.count;
+  }
+
+  // Keep layout reference intact
+  public getHeaderWidth(): number {
+    return HEADER_W;
   }
 }

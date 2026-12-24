@@ -813,4 +813,139 @@ test('Root dependency management is standardized on npm package-lock.json with p
   );
 });
 
+// ============================================================================
+// 17. M1.2 Graphical Regression Tests (Opcodes, Reels, Tape Path, Indicators, Colors)
+// ============================================================================
+test('M1.2: Only supported portable opcodes (1..13) are emitted with finite geometry and zero overflows', () => {
+  const editor = new M.HydraEditor();
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    editor.state.activeTab = tab;
+    const count = editor.renderFrame();
+    assert.ok(count < 1500, `Tab ${tab} command count ${count} exceeds 1500 M1.2 target`);
+    assert.equal(editor.commands.overflowCount, 0);
+    assert.equal(editor.commands.textOverflowCount, 0);
+    assert.equal(editor.commands.polyOverflowCount, 0);
+    for (let i = 0; i < count; i++) {
+      const op = editor.commands.opcodes[i];
+      assert.ok(op >= 1 && op <= 13, `Unsupported opcode ${op} at index ${i} on tab ${tab}`);
+      assert.ok(Number.isFinite(editor.commands.x[i]));
+      assert.ok(Number.isFinite(editor.commands.y[i]));
+      assert.ok(Number.isFinite(editor.commands.w[i]));
+      assert.ok(Number.isFinite(editor.commands.h[i]));
+    }
+  }
+});
+
+test('M1.2: Deterministic reel animation produces bit-identical command streams and proportional reel velocities', () => {
+  const a = new M.HydraEditor();
+  const b = new M.HydraEditor();
+  for (const t of [1000, 1016, 1032, 1064, 1120]) {
+    a.tick(t);
+    b.tick(t);
+  }
+  assert.equal(a.state.leftReelAngleRad, b.state.leftReelAngleRad);
+  assert.equal(a.state.rightReelAngleRad, b.state.rightReelAngleRad);
+  assert.equal(a.state.tapeDashOffset, b.state.tapeDashOffset);
+
+  // Smaller take-up pack (r=50) must rotate slightly faster than larger supply pack (r=56)
+  const deltaLeft = Math.abs(a.state.leftReelAngleRad - 0.2);
+  const deltaRight = Math.abs(a.state.rightReelAngleRad - 0.85);
+  assert.ok(deltaRight > deltaLeft, `Expected take-up angular delta (${deltaRight}) > supply (${deltaLeft})`);
+
+  a.renderFrame();
+  b.renderFrame();
+  assert.equal(a.commands.count, b.commands.count);
+  for (let i = 0; i < a.commands.count; i++) {
+    assert.equal(a.commands.opcodes[i], b.commands.opcodes[i]);
+    assert.equal(a.commands.x[i], b.commands.x[i]);
+    assert.equal(a.commands.y[i], b.commands.y[i]);
+    assert.equal(a.commands.color[i], b.commands.color[i]);
+  }
+});
+
+test('M1.2: Tape path polyline is continuous across transport bay and reel cutouts stay within transport bounds', () => {
+  const editor = new M.HydraEditor();
+  editor.renderFrame();
+  const cmd = editor.commands;
+  let foundTapePolyline = false;
+  let reelPolyCount = 0;
+
+  for (let i = 0; i < cmd.count; i++) {
+    const op = cmd.opcodes[i];
+    if (op === M.CMD_STROKE_POLYLINE) {
+      const start = cmd.x[i] | 0;
+      const pts = cmd.y[i] | 0;
+      if (pts === 6) {
+        // Verify monotonic horizontal continuity from supply reel rim through rollers to take-up reel rim
+        let prevX = -Infinity;
+        for (let k = 0; k < pts; k++) {
+          const px = cmd.polyX[start + k];
+          const py = cmd.polyY[start + k];
+          assert.ok(px > prevX, `Tape path x must advance monotonically (${px} <= ${prevX})`);
+          assert.ok(py >= M.TRANSPORT_Y && py <= M.TRANSPORT_Y + M.TRANSPORT_H);
+          prevX = px;
+        }
+        foundTapePolyline = true;
+      }
+    } else if (op === M.CMD_FILL_POLYGON) {
+      const start = cmd.x[i] | 0;
+      const pts = cmd.y[i] | 0;
+      if (pts >= 10) {
+        let insideTransport = true;
+        for (let k = 0; k < pts; k++) {
+          const px = cmd.polyX[start + k];
+          const py = cmd.polyY[start + k];
+          if (
+            px < M.TRANSPORT_X ||
+            px > M.TRANSPORT_X + M.TRANSPORT_W ||
+            py < M.TRANSPORT_Y ||
+            py > M.TRANSPORT_Y + M.TRANSPORT_H
+          ) {
+            insideTransport = false;
+            break;
+          }
+        }
+        if (insideTransport) reelPolyCount += 1;
+      }
+    }
+  }
+  assert.equal(foundTapePolyline, true, 'Continuous 6-point magnetic tape path polyline must be rendered');
+  assert.ok(reelPolyCount >= 6, `Expected >= 6 curved reel cutout/tape-pack polygons, found ${reelPolyCount}`);
+});
+
+test('M1.2: Playback head hit regions, active/inactive indicator deltas, and forbidden-hue color guard', () => {
+  const editor = new M.HydraEditor();
+  editor.renderFrame();
+
+  // Verify authoritative hit centers for H1, H2, H3
+  const out = new M.HitTestResult();
+  const headXs = [M.PLAYHEAD_1_X, M.PLAYHEAD_2_X, M.PLAYHEAD_3_X];
+  const headBits = [M.HYDRA_HEAD_BIT_1, M.HYDRA_HEAD_BIT_2, M.HYDRA_HEAD_BIT_3];
+  const hitY = M.PLAYHEAD_Y - 26 + M.PLAYHEAD_HIT_H * 0.5;
+  for (let i = 0; i < 3; i++) {
+    assert.equal(editor.hits.hitTest(headXs[i], hitY, out), 1, `Head ${i + 1} hit region missed`);
+    assert.equal(out.kind, M.HIT_HEAD_BIT);
+    assert.equal(out.aux, headBits[i]);
+  }
+
+  // Active vs inactive indicator state produces measurable render command delta
+  const countDefault = editor.commands.count;
+  editor.syncHostParameter(M.HYDRA_PARAM_ACTIVE_HEADS, 7); // All 3 heads active
+  editor.renderFrame();
+  assert.ok(editor.commands.count > countDefault, 'Engaging all 3 heads must emit additional active indicator commands');
+
+  // Cross-platform color consistency: no forbidden neon cyan or purple hues emitted
+  for (let i = 0; i < editor.commands.count; i++) {
+    const rgba = editor.commands.color[i] >>> 0;
+    const r = (rgba >>> 24) & 0xff;
+    const g = (rgba >>> 16) & 0xff;
+    const b = (rgba >>> 8) & 0xff;
+    const isNeonCyan = b > 180 && g > 180 && r < 80;
+    const isNeonPurple = b > 170 && r > 140 && g < 80;
+    assert.equal(isNeonCyan, false, `Forbidden cyan hue detected: 0x${rgba.toString(16)}`);
+    assert.equal(isNeonPurple, false, `Forbidden purple hue detected: 0x${rgba.toString(16)}`);
+  }
+});
+
+
 

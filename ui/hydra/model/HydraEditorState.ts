@@ -208,12 +208,16 @@ export class HydraEditorState {
     const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1.0 : 1.0;
     // Subtle idle drift if delay relay off, full motor transport when engaged
     const motorScale = isDelayOn ? 1.0 : 0.25;
-    const radPerSec = (0.55 + speedNorm * 2.15) * motorScale * dir;
 
     const twoPi = Math.PI * 2.0;
-    this.leftReelAngleRad = (this.leftReelAngleRad + radPerSec * dtSec) % twoPi;
-    this.rightReelAngleRad = (this.rightReelAngleRad + radPerSec * 1.12 * dtSec) % twoPi;
-    this.tapeDashOffset = (this.tapeDashOffset + radPerSec * 18.0 * dtSec) % 24.0;
+    // Shared virtual linear tape velocity (px/s) divided by displayed pack radii
+    // (fixed continuous virtual transport radii; no invented physical IPS).
+    const supplyPackR = 56.0;
+    const takeupPackR = 50.0;
+    const linearTapeVel = (30.0 + speedNorm * 116.0) * motorScale * dir;
+    this.leftReelAngleRad = (this.leftReelAngleRad + (linearTapeVel / supplyPackR) * dtSec) % twoPi;
+    this.rightReelAngleRad = (this.rightReelAngleRad + (linearTapeVel / takeupPackR) * dtSec) % twoPi;
+    this.tapeDashOffset = (this.tapeDashOffset + linearTapeVel * 0.42 * dtSec) % 24.0;
     if (this.tapeDashOffset < 0) this.tapeDashOffset += 24.0;
 
     // Dirty only the transport well (with small margin) for efficient repaint

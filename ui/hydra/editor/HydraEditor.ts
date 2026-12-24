@@ -21,14 +21,16 @@ import {
   POINTER_MOD_DOUBLE_CLICK,
   POINTER_MOD_SHIFT,
 } from '../../warehouse/interaction/PointerState';
-import { drawPanel } from '../../warehouse/primitives/Panel';
+import {
+  drawChassisFrame,
+  drawEngravedDivider,
+  drawHeaderFascia,
+} from '../../warehouse/primitives/Panel';
 import { RenderCommandBuffer } from '../../warehouse/rendering/RenderCommandBuffer';
 import {
   WH_AMBER,
-  WH_BORDER_STRONG,
   WH_CHASSIS_BG,
   WH_ORANGE,
-  WH_RADIUS_CHASSIS,
 } from '../../warehouse/theme/WarehouseTheme';
 import { drawHydraHeaderBranding } from '../components/HydraBrandMark';
 import { drawHydraCharacterPanel } from '../components/HydraCharacterPanel';
@@ -451,12 +453,11 @@ export class HydraEditor {
     cmd.reset();
     hits.reset();
 
-    // 1. Warm Anodized Aluminum Chassis Field
-    cmd.clear(WH_CHASSIS_BG, st.width, st.height);
-    cmd.strokeRoundedRect(1, 1, st.width - 2, st.height - 2, WH_RADIUS_CHASSIS, 1.5, WH_BORDER_STRONG);
+    // 1. Bolted Warm Industrial Aluminum Chassis Frame (with outer dark steel lip)
+    drawChassisFrame(cmd, st.width, st.height, WH_CHASSIS_BG);
 
-    // 2. Top Header Bar
-    drawPanel(cmd, HEADER_X, HEADER_Y, HEADER_W, HEADER_H, true);
+    // 2. Integrated Full-Width Header Fascia (replaces floating card aesthetic)
+    drawHeaderFascia(cmd, 6, 6, st.width - 12, HEADER_Y + HEADER_H - 4);
     drawHydraHeaderBranding(cmd, HEADER_X + 18, HEADER_Y + 4);
 
     // Preset Header with Prev/Next Steppers
@@ -532,6 +533,9 @@ export class HydraEditor {
 
     // 4. Right Head Matrix & Tempo Console
     drawHydraHeadConsole(cmd, hits, st);
+
+    // Full-width machined chassis groove separating upper transport deck from lower controls
+    drawEngravedDivider(cmd, 16, 362, st.width - 16, 362, false);
 
     // 5. Lower-Left Primary Performance Controls
     drawHydraPerformancePanel(cmd, hits, st);

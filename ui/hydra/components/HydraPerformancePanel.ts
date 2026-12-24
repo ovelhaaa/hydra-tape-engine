@@ -20,6 +20,7 @@ import {
 } from '../../warehouse/rendering/RenderCommandBuffer';
 import {
   WH_INK_MUTED,
+  WH_KNOB_HERO_R,
   WH_KNOB_PRIMARY_R,
   WH_KNOB_SECONDARY_R,
   WH_WARM_GRAY,
@@ -110,11 +111,11 @@ export function drawHydraPerformancePanel(
     y + 24,
     innerW,
     'PERFORMANCE',
-    'SHIFT = FINE | DBL-CLICK = DEFAULT',
+    'ECHO CORE',
     true
   );
 
-  // Row 1: 5 Large Primary Rotary Controls
+  // Row 1: 5 Primary Bakelite Rotary Controls (TIME, FEEDBACK, MIX elevated as hero controls)
   const primaryIds = [
     HYDRA_PARAM_DELAY_MS,
     HYDRA_PARAM_FEEDBACK,
@@ -130,6 +131,10 @@ export function drawHydraPerformancePanel(
     const pid = primaryIds[i];
     const cx = innerX + colStep * (i + 0.5);
     const isTone = pid === HYDRA_PARAM_TONE;
+    const isHero =
+      pid === HYDRA_PARAM_DELAY_MS ||
+      pid === HYDRA_PARAM_FEEDBACK ||
+      pid === HYDRA_PARAM_DRY_WET;
     drawBoundKnob(
       cmd,
       hits,
@@ -137,18 +142,21 @@ export function drawHydraPerformancePanel(
       pid,
       cx,
       row1Cy,
-      WH_KNOB_PRIMARY_R,
+      isHero ? WH_KNOB_HERO_R : WH_KNOB_PRIMARY_R,
       true,
       isTone,
       isTone ? 0.5 : -1.0
     );
   }
 
-  // Structural hairline dividing primary performance row from tape/output row
-  const divY = y + 206;
+  // Engraved hairline dividing primary performance row from tape/output calibration sub-plate
+  const divY = y + 204;
   drawDivider(cmd, innerX, divY, innerX + innerW, divY, false);
-  cmd.drawText('TAPE MECHANICS & ECHO OUTPUT', innerX, divY + 18, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText('DRY/TAPE MIX vs ECHO REPEAT LVL', innerX + innerW, divY + 18, 8.0, WH_WARM_GRAY, TEXT_ALIGN_RIGHT, 0, 1);
+
+  // Subtle recessed aluminum sub-plate framing secondary calibration dials
+  drawPanel(cmd, innerX, divY + 10, innerW, h - (divY - y) - 24, false);
+  cmd.drawText('TAPE MECHANICS & OUTPUT', innerX + 10, divY + 25, 8.8, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText('CALIBRATION', innerX + innerW - 10, divY + 25, 7.8, WH_WARM_GRAY, TEXT_ALIGN_RIGHT, 0, 1);
 
   // Row 2: 5 Secondary Machined Knobs
   const secondaryIds = [

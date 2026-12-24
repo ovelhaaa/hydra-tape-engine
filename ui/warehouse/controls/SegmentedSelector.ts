@@ -1,9 +1,9 @@
 /**
- * Warehouse UI Kit — Segmented Selector Control
+ * Warehouse UI Kit — Equipment Selector Strip (M1.2)
  *
- * Adapted from MORSE GeaPanel (`ovelhaaa/morse`, experiments/geastack-ui/src/geapanel/SegmentedControl.ts).
- * Recessed track housing mutually exclusive hardware selector segments, with
- * optional per-segment status LED (for non-exclusive DSP section tabs).
+ * Recessed metal selector track housing tactile segmented tabs or enum options,
+ * with crisp upper-left bevels and optional physical LED pilot indicators for
+ * non-exclusive combinable DSP bays.
  */
 
 import {
@@ -11,10 +11,13 @@ import {
   TEXT_ALIGN_CENTER,
 } from '../rendering/RenderCommandBuffer';
 import {
+  WH_ALUMINUM_SHADOW,
+  WH_BAKELITE,
+  WH_BEVEL_LIGHT,
   WH_BORDER_STRONG,
   WH_CHARCOAL,
+  WH_CHARCOAL_DEEP,
   WH_DARK_BORDER,
-  WH_GRAPHITE,
   WH_GRAPHITE_LIGHT,
   WH_INK_BLACK,
   WH_INK_LIGHT,
@@ -42,6 +45,19 @@ export function drawSegmentedTrack(
     WH_RADIUS_CONTROL,
     darkVariant ? WH_CHARCOAL : WH_PANEL_SUB
   );
+  // Subtle recessed inner top groove
+  cmd.drawLine(
+    x + 1,
+    y + 1,
+    x + w - 1,
+    y + 1,
+    1.0,
+    darkVariant ? WH_CHARCOAL_DEEP : WH_ALUMINUM_SHADOW
+  );
+  // Subtle outer bottom chamfer
+  if (!darkVariant) {
+    cmd.drawLine(x + 1, y + h + 0.5, x + w - 1, y + h + 0.5, 0.8, WH_BEVEL_LIGHT);
+  }
   cmd.strokeRoundedRect(
     x,
     y,
@@ -73,9 +89,9 @@ export function drawSegmentedOption(
   const rh = h - pad * 2;
 
   if (selected) {
-    cmd.fillRoundedRect(rx, ry, rw, rh, 1.5, darkVariant ? WH_ORANGE : WH_GRAPHITE);
+    cmd.fillRoundedRect(rx, ry, rw, rh, 1.5, darkVariant ? WH_ORANGE : WH_BAKELITE);
     if (!darkVariant) {
-      cmd.fillRect(rx, ry, rw, 2.0, WH_ORANGE);
+      cmd.fillRect(rx, ry, rw, 2.2, WH_ORANGE);
     }
   } else if (hovered) {
     cmd.fillRoundedRect(
@@ -90,7 +106,11 @@ export function drawSegmentedOption(
 
   const hasLed = ledColor !== 0;
   if (hasLed) {
-    cmd.fillCircle(rx + 8, y + h * 0.5, 2.5, ledColor);
+    const lx = rx + 8;
+    const ly = y + h * 0.5;
+    cmd.fillCircle(lx, ly, 3.2, WH_CHARCOAL_DEEP);
+    cmd.fillCircle(lx, ly, 2.3, ledColor);
+    cmd.fillCircle(lx - 0.6, ly - 0.6, 0.7, WH_INK_LIGHT);
   }
 
   const txtCol = selected

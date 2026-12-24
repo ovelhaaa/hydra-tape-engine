@@ -1,48 +1,52 @@
-# Warehouse Plugins — Industrial Design System (M1 Foundation)
+# Warehouse Plugins — Industrial Design System (M1.2)
 
 ## 1. Visual Identity & Material Philosophy
 
-HYDRA is designed as an independent studio hardware unit manufactured by **Warehouse Plugins** — bridging brutalist industrial ergonomics (precision anodized aluminum, machined charcoal mechanical bays, silkscreened ink typography, calibrated industrial-orange indicators) with tactile magnetic-tape warmth.
+**Warehouse Plugins** instruments combine 1978 independent studio engineering, brutalist architectural discipline, precision mechanical instrumentation, and restrained physical realism across reusable cross-platform vector components (HYDRA, MORSE, DUNA, APOLLO).
 
-- **No generic dark SaaS gradients, glassmorphism, neon cyberpunk glows, or soft pill buttons.**
-- **Strict corner radius discipline:** `2px` architectural chamfers (`WH_RADIUS_CHASSIS`, `WH_RADIUS_PANEL`, `WH_RADIUS_CONTROL`, `WH_RADIUS_BAY`).
-- **Zero technical implementation labels on the faceplate:** No WASM, C++, TypeScript, GeaStack, or AudioWorklet wording appears inside the 1200×760 instrument panel.
+- **No generic SaaS cards, glassmorphism, neon cyan/purple glows, wood side panels, or fake textures.**
+- **Consistent studio lighting:** Soft upper-left light producing crisp upper-left edge highlights (`#F5F1E7`, `#464640`, `#D8D7CC`) and grounded lower-right contact shadows (`#B9B5AA`, `#10110F`).
+- **Stationary lighting on rotating mechanics:** Specular rim highlights, flute light bias, and spindle glints stay fixed while knobs, reels, and rollers rotate.
+- **Strict architectural corner discipline:** `2 px` chamfers (`WH_RADIUS_CHASSIS`, `WH_RADIUS_PANEL`, `WH_RADIUS_CONTROL`, `WH_RADIUS_BAY`).
+- **Zero remote font dependencies or developer prose on the faceplate.**
 
-## 2. Color Palette (`ui/warehouse/theme/WarehouseTheme.ts`)
+## 2. Official Material & Color Tokens (`ui/warehouse/theme/WarehouseTheme.ts`)
 
-| Token | Hex | Role |
+| Token | Hex | Material / Role |
 | --- | --- | --- |
-| `WH_CHASSIS_BG` | `#E8E4DA` | Primary warm anodized aluminum chassis |
-| `WH_PANEL_LIGHT` | `#F3F0E8` | Elevated faceplate surface & header plate |
-| `WH_PANEL_SUB` | `#DDD8CC` | Recessed aluminum sub-plate |
-| `WH_BORDER_HAIRLINE` | `#C9C3B6` | Silkscreen divider line |
-| `WH_BORDER_STRONG` | `#A8A397` | Structural panel outline |
-| `WH_GRAPHITE` | `#252523` | Machined rotary knob body & dark controls |
-| `WH_CHARCOAL` | `#171816` | Deep recessed tape transport mechanical bay |
-| `WH_INK_BLACK` | `#20211F` | Screen-printed primary faceplate typography |
-| `WH_INK_MUTED` | `#5D5B54` | Secondary labels & section headings |
-| `WH_WARM_GRAY` | `#858278` | Calibration ticks & scale graduations |
-| `WH_ORANGE` | `#E9531C` | Primary functional accent (active arcs, engaged switches, LEDs) |
-| `WH_LOGO_RED` | `#E61C14` | Official Warehouse Plugins doorway-O mark |
-| `WH_AMBER` | `#E8A441` | Secondary warning/reverse/bypass indicator lamp |
-| `WH_OLIVE` | `#73745C` | Subtle military-industrial hardware trim |
-| `WH_TAPE_OXIDE` | `#38281E` | Ferric oxide magnetic tape ribbon |
+| `WH_CHASSIS_RIM` | `#222320` | Outer dark-anodized enclosure lip |
+| `WH_CHASSIS_BG` | `#E7E3D8` | Warm industrial aluminum faceplate |
+| `WH_PANEL_HEADER` | `#DFD9CC` | Flush machined top fascia strip |
+| `WH_PANEL_LIGHT` | `#EBE7DC` | Flush-milled aluminum control plate |
+| `WH_PANEL_SUB` | `#D6D1C4` | Recessed aluminum calibration sub-plate |
+| `WH_BEVEL_LIGHT` | `#F5F1E7` | Upper-left aluminum highlight |
+| `WH_ALUMINUM_SHADOW` | `#B9B5AA` | Lower-right aluminum shadow |
+| `WH_GRAPHITE` | `#2A2A27` | Machined graphite housing |
+| `WH_BAKELITE` | `#242421` | Black Bakelite control body |
+| `WH_BAKELITE_HI` | `#464640` | Bakelite upper-left highlight |
+| `WH_CHARCOAL` | `#191A18` | Recessed mechanical bay / instrument display |
+| `WH_CHARCOAL_DEEP` | `#10110F` | Deep recessed shadow |
+| `WH_STEEL` | `#A09F96` | Brushed steel rollers, caps, head shields |
+| `WH_STEEL_HI` | `#D8D7CC` | Polished metal pole faces / highlights |
+| `WH_RUBBER` | `#222220` | Rubber pinch roller tire |
+| `WH_TAPE_OXIDE` | `#583B2C` | Magnetic ferric-oxide tape surface |
+| `WH_TAPE_EDGE` | `#30221B` | Dark lower tape edge |
+| `WH_TAPE_HI` | `#7A5642` | Fine upper tape specular |
+| `WH_ORANGE` | `#EA541B` | Warehouse industrial orange accent |
+| `WH_LOGO_RED` | `#E61C14` | Official Warehouse open doorway-`O` red |
+| `WH_AMBER` | `#FFB044` | Warm amber LED lens & instrument readout |
+| `WH_INK_BLACK` | `#242421` | Primary screen-printed graphite ink |
+| `WH_INK_LIGHT` | `#EDE8D9` | Warm cream lettering on dark bays |
 
-## 3. Typography
+## 3. Reusable Warehouse UI Kit (`ui/warehouse/`)
 
-- **Faceplate & Product Titles:** Geometric condensed/humanist sans (`Barlow` / `Space Grotesk` / system geometric sans fallback) — uppercase, bold, high-contrast silkscreen legibility.
-- **Numeric Readouts, Calibration Scales, Status:** Tabular monospace (`IBM Plex Mono` / `JetBrains Mono` / `Consolas` fallback) selected via `RenderCommandBuffer.drawText(..., mono = 1)`.
+- **Structural Hardware (`primitives/Panel.ts`):** `drawChassisFrame`, `drawHeaderFascia`, `drawPanel`, `drawRecessedBay`, `drawMetalBezel`, `drawMountingScrew`, `drawEngravedDivider`, `drawSectionHeader`.
+- **Indicators & Windows (`primitives/Indicators.ts`):** `drawLEDIndicator` (domed translucent lens + restrained halo), `drawNumericDisplay` (recessed instrument window), `drawValueReadout`, `drawMeter`.
+- **Bakelite Rotary Knob Family (`controls/RotaryKnob.ts`):** Four coherent sizes (`WH_KNOB_HERO_R = 31` with brushed-metal cap insert, `WH_KNOB_PRIMARY_R = 28`, `WH_KNOB_SECONDARY_R = 20`, `WH_KNOB_MINI_R = 16`), light-aware fluted grip ribs, stationary specular arcs, calibrated scale ticks, optional bipolar detent, and local dark value micro-window during active drag.
+- **Switches & Selectors (`controls/ToggleButton.ts`, `controls/SegmentedSelector.ts`, `controls/PresetHeader.ts`):** Recessed button wells, raised/depressed bevels, integrated domed LEDs, equipment selector strip, and recessed dark preset instrument window.
 
-## 4. Branding & Hierarchy
+## 4. Manufacturer & Product Branding (`ui/hydra/components/HydraBrandMark.ts`)
 
-1. **Manufacturer Mark (`WAREHOUSE PLUGINS`):** Portable vector reproduction of the official Warehouse logo (`host/web/assets/warehouse-logo.jpg`: condensed black lettering with red-orange open doorway `O`) in the top-left header, plus the official JPEG emblem inside the collapsible external host drawer.
-2. **Reserved HYDRA Emblem Bay:** Dedicated `38×38` framed bay beside the product title currently showing a minimalist three-headed tape ribbon placeholder for the future final HYDRA emblem.
-3. **Dominant Product Title:** `HYDRA` (`25px` bold) with `MAGNETIC TAPE ECHO` subtitle in industrial orange and `MULTI-HEAD DELAY & TIME MANIPULATION` / `MODEL HT-300` secondary spec print.
-
-## 5. Layout Proportions (1200×760 Logical Canvas)
-
-- **Top Header (`1168×64`):** Brand block + Reserved Emblem Bay + HYDRA Title | Preset Stepper (`<` / `>`) | `ECHO ON/OFF` relay + `ACTIVE/BYPASSED` switch.
-- **Upper Left (`762×268`):** Recessed charcoal **Tape Transport Bay** with dual rotating NAB 3-slot reels, continuous ferric oxide tape ribbon, stainless rollers, 3 interactive playback heads (`H1`, `H2`, `H3`) with orange status LEDs, direction indicator (`FWD` / `REV` / `FROZEN` / `WARP`), and visual motion pause button.
-- **Upper Right (`390×268`):** **Playback Heads & Tempo Console** (`H1`/`H2`/`H3` switches, `GRID SYNC` toggle, `BPM` rotary dial, `TAP` tempo trigger, and live sync/clamping readout).
-- **Lower Left (`578×376`):** **Primary Performance Panel** (6 oversized rotary dials: `TIME`, `FEEDBACK`, `MIX`, `ECHO LVL`, `TONE`, `DRIVE`).
-- **Lower Right (`574×376`):** **Character & Modes Panel** with 5 combinable tabs (`ECHO`, `TAPE`, `REVERSE`, `WARP`, `SPRING`) showing live dot indicators whenever a mode is engaged.
+1. **Official WAREHOUSE Wordmark:** Faithful portable vector polygon reconstruction (`drawOfficialWarehouseLogoVectors`) of `host/web/assets/warehouse-logo.jpg` — monolithic sharp-notched condensed block letters with the signature red open perspective doorway `O`, with genuine open counters integrated directly onto the aluminum fascia.
+2. **Reserved HYDRA Emblem Bay (`38×38`):** Dark recessed machined badge depicting a continuous magnetic-tape ribbon rising into three stylized playback-head crests.
+3. **Custom Geometric HYDRA Wordmark + HT-300 Spec Plate:** Portable vector geometric wordmark paired with `MAGNETIC TAPE ECHO` and a dark recessed `MODEL HT-300 / 3-HEAD TAPE UNIT` technical plaque.

@@ -19,15 +19,16 @@
 - Extended GeaStack native C++20 verification to 17 deterministic representative states with 5-category field-level `RenderCommandBuffer` parity (`STATE`, `COMMAND_STRUCTURE`, `COMMAND_GEOMETRY`, `COMMAND_COLOR`, `TEXT`).
 - GitHub Actions verification pending repository push.
 
-## Milestone M1.2 — Visual Refinement & Live Studio Polish
-- **Entry Gate:** Push M1.1.1 and verify green GitHub Actions runs on `Core Equivalence CI`, `Web Demo`, and `Warehouse UI Verification CI` (all 4 jobs).
-- Inspect captured Playwright Chromium screenshots (`01_warehouse_default.png` through `08_warehouse_scaled_150.png`) and refine visual polish, live mic/recording/offline-WAV browser workflows, and ergonomics before advancing to M2.
-- Close any browser-only visual or interaction polish findings before advancing to M2.
+## Milestone M1.2 (Completed Locally — Industrial Design & Electromechanical Tape Transport)
+- Elevated HYDRA HT-300 into a cohesive 1978 boutique studio instrument by Warehouse Plugins while preserving canonical DSP (`38/38`), parameter schema, `RenderCommandBuffer` ABI (`opcodes 1..13`), and web host functionality.
+- Implemented faithful portable vector polygon reconstruction of the official `WAREHOUSE` logo (monolithic letters + red open doorway `O`), custom geometric `HYDRA` wordmark, recessed continuous-tape emblem bay, and bolted aluminum chassis (`drawChassisFrame`, `drawHeaderFascia`, `drawMountingScrew`, `drawEngravedDivider`).
+- Redesigned the electromechanical tape transport with metallic aluminum dual reels, rounded curved cutouts revealing wound ferric-oxide tape packs, mathematically tangent 3-layer magnetic tape path emerging between reel flanges, pivoted tension/pinch linkage arms, opposing capstan/rubber pinch roller, brushed-metal heads with domed amber LEDs, and live Warp/Reverse instrument readouts.
+- Upgraded the reusable Warehouse UI Kit with light-aware fluted black Bakelite knobs (with brushed aluminum hero caps and local drag micro-windows), recessed switch wells, domed LEDs, and beat-telemetry BPM display.
+- Added 4 M1.2 graphical regression tests (`26/26` Warehouse UI tests PASS), captured and visually verified all **14 required M1.2 screenshots** (`scripts/capture_m1_2_screenshots.mjs`), and verified GeaStack C++20 5-category command parity (`dynamicFallback: false`).
 
-## Milestone M2 — Visual Polish, Custom Emblem & Opt-In Telemetry
-- Replace the reserved `38×38` header emblem bay with the final custom three-headed HYDRA magnetic-tape emblem (portable vector polygon paths).
-- Add opt-in read-only peak/RMS & tape-head activity telemetry from `hydra-processor.js` (zero audio-path overhead) to drive authentic VU/LED intensity without modifying DSP sound.
-- Add keyboard accessibility & fine-control tooltips (arrow-key adjustment, double-click numeric entry overlay in web host).
+## Milestone M2 — Native Renderer Backend (VSTGUI) & Custom Emblem Finalization
+- Implement `ui/native/hydra_ui_bridge.cpp` and a deterministic native renderer consuming the proven `RenderCommandBuffer` (`1..13`) stream, plus cross-platform pixel verification.
+- Finalize the three-headed continuous magnetic-tape HYDRA emblem artwork and add opt-in read-only peak/RMS telemetry from `hydra-processor.js` without altering DSP audio.
 
 ## Milestone M3 — Native C++ Bridge & Headless Offscreen Rasterizer
 - Implement `ui/native/hydra_ui_bridge.cpp` wrapping the GeaStack-generated `HydraUiNativeApi` C++20 symbols (building directly on M1.1's verified `hydra_geastack_native_proof.cpp`).

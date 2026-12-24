@@ -12,7 +12,7 @@
 import { drawPushButton, drawToggleButton } from '../../warehouse/controls/ToggleButton';
 import { formatFixedNumber } from '../../warehouse/core/ParameterModel';
 import { HitRegionRegistry } from '../../warehouse/interaction/HitTest';
-import { drawNumericDisplay } from '../../warehouse/primitives/Indicators';
+import { drawLEDIndicator, drawNumericDisplay } from '../../warehouse/primitives/Indicators';
 import { drawDivider, drawPanel, drawSectionHeader } from '../../warehouse/primitives/Panel';
 import {
   RenderCommandBuffer,
@@ -21,7 +21,7 @@ import {
 } from '../../warehouse/rendering/RenderCommandBuffer';
 import {
   WH_AMBER,
-  WH_INK_LIGHT,
+  WH_AMBER_DIM,
   WH_INK_MUTED,
   WH_OLIVE,
   WH_ORANGE,
@@ -160,11 +160,16 @@ export function drawHydraHeadConsole(
     dispW,
     tempoRowH,
     formatFixedNumber(bpmVal, 1),
-    'BPM | TAP OR KNOB',
-    tapFlashing ? WH_ORANGE_LIT : WH_INK_LIGHT,
+    state.tapStatus === 2 ? 'BPM  |  TAP LOCK' : state.tapStatus === 1 ? 'BPM  |  ACQUIRING' : 'BPM  |  INTERNAL',
+    tapFlashing ? WH_ORANGE_LIT : WH_AMBER,
     tapFlashing || state.tapStatus === 2,
-    18
+    20
   );
+  // Subtle beat indicator strictly synced to real host transport telemetry (unlit when stopped)
+  const beatLit =
+    tapFlashing ||
+    (state.transportPlaying !== 0 && state.transportBeatPhase >= 0 && state.transportBeatPhase < 0.22);
+  drawLEDIndicator(cmd, innerX + 14, tempoRowY + 14, 2.3, beatLit, WH_AMBER, WH_AMBER_DIM);
 
   const tapHover = state.hoverKind === HIT_TAP_BUTTON;
   const tapPress = state.pressKind === HIT_TAP_BUTTON || tapFlashing;

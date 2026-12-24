@@ -186,14 +186,29 @@ function drawTapeTab(
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_FLUTTER_DEPTH, x + step4 * 2.5, row1Y, WH_KNOB_MINI_R);
   drawMiniKnob(cmd, hits, state, HYDRA_PARAM_FLUTTER_RATE, x + step4 * 3.5, row1Y, WH_KNOB_MINI_R);
 
-  drawDivider(cmd, x, y + 126, x + w, y + 126, false);
-  cmd.drawText('OXIDE DEGRADATION & HEAD GEOMETRY', x, y + 146, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  drawDivider(cmd, x, y + 116, x + w, y + 116, false);
+  cmd.drawText('OXIDE DEGRADATION & HEAD GEOMETRY', x, y + 131, 9.0, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
-  const row2Y = y + 202;
+  const row2Y = y + 186;
   const step3 = w / 3;
-  drawMiniKnob(cmd, hits, state, HYDRA_PARAM_DROPOUT, x + step3 * 0.5, row2Y, WH_KNOB_SECONDARY_R);
-  drawMiniKnob(cmd, hits, state, HYDRA_PARAM_HEAD_BUMP, x + step3 * 1.5, row2Y, WH_KNOB_SECONDARY_R);
-  drawMiniKnob(cmd, hits, state, HYDRA_PARAM_AZIMUTH, x + step3 * 2.5, row2Y, WH_KNOB_SECONDARY_R);
+  drawMiniKnob(cmd, hits, state, HYDRA_PARAM_DROPOUT, x + step3 * 0.5, row2Y, WH_KNOB_MINI_R + 2);
+  drawMiniKnob(cmd, hits, state, HYDRA_PARAM_HEAD_BUMP, x + step3 * 1.5, row2Y, WH_KNOB_MINI_R + 2);
+  drawMiniKnob(cmd, hits, state, HYDRA_PARAM_AZIMUTH, x + step3 * 2.5, row2Y, WH_KNOB_MINI_R + 2);
+
+  const modOn =
+    state.getParam(HYDRA_PARAM_WOW_DEPTH) > 0.5 ||
+    state.getParam(HYDRA_PARAM_FLUTTER_DEPTH) > 0.5 ||
+    state.getParam(HYDRA_PARAM_DROPOUT) > 0.5;
+  drawValueReadout(
+    cmd,
+    x,
+    y + 234,
+    w,
+    24,
+    'MECHANICAL CHARACTER',
+    modOn ? 'ACTIVE IN TAPE PATH' : 'CLEAN TRANSPORT',
+    modOn
+  );
 }
 
 function drawReverseTab(
@@ -262,7 +277,9 @@ function drawReverseTab(
     );
   }
 
-  // Real reverse clamping status banner (when DSP telemetry reports buffer limit)
+  // Compact hardware status readout (replaces verbose instructional sentence)
+  const revOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
+  const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
   if (state.reverseClamped !== 0) {
     drawValueReadout(
       cmd,
@@ -275,15 +292,15 @@ function drawReverseTab(
       true
     );
   } else {
-    cmd.drawText(
-      'NOTE: WARP TAKES PRIORITY WHEN BOTH WARP AND REVERSE ARE ACTIVE.',
+    drawValueReadout(
+      cmd,
       x,
-      y + 248,
-      7.5,
-      WH_WARM_GRAY,
-      TEXT_ALIGN_LEFT,
-      0,
-      1
+      y + 232,
+      w,
+      24,
+      'REVERSE ENGINE',
+      warpOn ? 'WARP OVERRIDE ACTIVE' : revOn ? 'ACTIVE' : 'STANDBY',
+      revOn || warpOn
     );
   }
 }

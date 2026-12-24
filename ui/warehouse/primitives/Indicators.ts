@@ -1,8 +1,8 @@
 /**
- * Warehouse UI Kit — Indicators & Readouts (LEDIndicator, NumericDisplay, ValueReadout, Meter)
+ * Warehouse UI Kit — Indicators & Instrument Readouts (M1.2)
  *
- * Industrial pilot lamps, dark recessed tabular OLED readouts, and segmented
- * bar meters built strictly from portable vector primitives.
+ * Physical translucent domed LED lenses, recessed dark instrument windows with
+ * mechanical bezels, engraved status tags, and segmented hardware bar meters.
  */
 
 import {
@@ -12,8 +12,11 @@ import {
   TEXT_ALIGN_RIGHT,
 } from '../rendering/RenderCommandBuffer';
 import {
+  WH_ALUMINUM_SHADOW,
   WH_AMBER,
   WH_AMBER_DIM,
+  WH_AMBER_TINT,
+  WH_BEVEL_LIGHT,
   WH_BORDER_HAIRLINE,
   WH_CHARCOAL,
   WH_CHARCOAL_DEEP,
@@ -28,10 +31,15 @@ import {
   WH_ORANGE,
   WH_ORANGE_LIT,
   WH_ORANGE_TINT,
-  WH_PANEL_LIGHT,
+  WH_PANEL_SUB,
   WH_RADIUS_CONTROL,
+  WH_STEEL_DARK,
 } from '../theme/WarehouseTheme';
 
+/**
+ * Physical translucent domed LED lens with dark machined bezel, subtle
+ * halo when illuminated, bright core, and upper-left glass specular pinpoint.
+ */
 export function drawLEDIndicator(
   cmd: RenderCommandBuffer,
   cx: number,
@@ -41,18 +49,31 @@ export function drawLEDIndicator(
   litColor: number = WH_ORANGE,
   dimColor: number = WH_AMBER_DIM
 ): void {
-  // Machined bezel ring
-  cmd.fillCircle(cx, cy, radius + 1.5, WH_GRAPHITE);
+  // Machined recessed bezel collar
+  cmd.fillCircle(cx, cy, radius + 1.6, WH_CHARCOAL_DEEP);
+  cmd.strokeCircle(cx, cy, radius + 1.3, 0.8, WH_STEEL_DARK);
+
   if (active) {
-    cmd.fillCircle(cx, cy, radius + 3.0, WH_ORANGE_TINT);
+    // Restrained surrounding lens glow (no excessive bloom)
+    const halo = litColor === WH_AMBER ? WH_AMBER_TINT : WH_ORANGE_TINT;
+    cmd.fillCircle(cx, cy, radius + 3.0, halo);
+    // Saturated translucent dome
     cmd.fillCircle(cx, cy, radius, litColor);
-    // Crisp specular pinpoint on upper-left lens
-    cmd.fillCircle(cx - radius * 0.28, cy - radius * 0.28, radius * 0.28, WH_INK_LIGHT);
+    // Bright internal core filament
+    cmd.fillCircle(cx, cy, radius * 0.56, WH_AMBER);
+    // Upper-left glass lens specular pinpoint
+    cmd.fillCircle(cx - radius * 0.3, cy - radius * 0.3, Math.max(0.8, radius * 0.3), WH_INK_LIGHT);
   } else {
     cmd.fillCircle(cx, cy, radius, dimColor);
+    // Subtle unlit dome glass glint
+    cmd.fillCircle(cx - radius * 0.28, cy - radius * 0.28, Math.max(0.6, radius * 0.24), WH_GRAPHITE);
   }
 }
 
+/**
+ * Recessed dark instrument readout window with mechanical bezel,
+ * inner top/left shadow lips, and warm amber/cream tabular readout.
+ */
 export function drawNumericDisplay(
   cmd: RenderCommandBuffer,
   x: number,
@@ -65,22 +86,29 @@ export function drawNumericDisplay(
   highlighted: boolean = false,
   fontSize: number = 20
 ): void {
+  // Outer bevel lip
+  cmd.drawLine(x, y + h + 1, x + w, y + h + 1, 1.0, WH_BEVEL_LIGHT);
+  cmd.drawLine(x, y - 1, x + w, y - 1, 0.8, WH_ALUMINUM_SHADOW);
+
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CHARCOAL);
-  cmd.fillRect(x + 1, y + 1, w - 2, 2, WH_CHARCOAL_DEEP);
+  // Inner recessed shadow
+  cmd.fillRect(x + 1, y + 1, w - 2, 3, WH_CHARCOAL_DEEP);
+  cmd.fillRect(x + 1, y + 1, 2, h - 2, WH_CHARCOAL_DEEP);
   cmd.strokeRoundedRect(
     x,
     y,
     w,
     h,
     WH_RADIUS_CONTROL,
-    highlighted ? 1.4 : 1.0,
+    highlighted ? 1.4 : 1.1,
     highlighted ? WH_ORANGE : WH_DARK_BORDER
   );
+
   const hasSub = unitOrSub.length > 0;
   const valY = hasSub ? y + h * 0.54 + fontSize * 0.14 : y + h * 0.5 + fontSize * 0.34;
   cmd.drawText(valueText, x + w * 0.5, valY, fontSize, valueColor, TEXT_ALIGN_CENTER, 1, 1);
   if (hasSub) {
-    cmd.drawText(unitOrSub, x + w * 0.5, y + h - 5, 8.0, WH_INK_LIGHT_MUTED, TEXT_ALIGN_CENTER, 1, 1);
+    cmd.drawText(unitOrSub, x + w * 0.5, y + h - 5, 7.5, WH_INK_LIGHT_MUTED, TEXT_ALIGN_CENTER, 1, 1);
   }
 }
 
@@ -94,15 +122,18 @@ export function drawValueReadout(
   valueText: string,
   darkVariant: boolean = false
 ): void {
-  const bg = darkVariant ? WH_CHARCOAL : WH_PANEL_LIGHT;
+  const bg = darkVariant ? WH_CHARCOAL : WH_PANEL_SUB;
   const border = darkVariant ? WH_DARK_BORDER : WH_BORDER_HAIRLINE;
   const labelCol = darkVariant ? WH_INK_LIGHT_MUTED : WH_INK_MUTED;
-  const valCol = darkVariant ? WH_INK_LIGHT : WH_INK_BLACK;
+  const valCol = darkVariant ? WH_AMBER : WH_INK_BLACK;
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, bg);
+  if (darkVariant) {
+    cmd.fillRect(x + 1, y + 1, w - 2, 2, WH_CHARCOAL_DEEP);
+  }
   cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 1.0, border);
-  const textY = y + h * 0.5 + 3.5;
-  cmd.drawText(label, x + 7, textY, 8.5, labelCol, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText(valueText, x + w - 7, textY, 9.5, valCol, TEXT_ALIGN_RIGHT, 1, 1);
+  const textY = y + h * 0.5 + 3.2;
+  cmd.drawText(label, x + 7, textY, 8.2, labelCol, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText(valueText, x + w - 7, textY, 9.0, valCol, TEXT_ALIGN_RIGHT, 1, 1);
 }
 
 export function drawMeter(

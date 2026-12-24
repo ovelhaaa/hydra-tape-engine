@@ -1,15 +1,13 @@
 /* HYDRA Warehouse Web Host Shell — Scoped exclusively to `?view=warehouse` mode.
    Never affects the default legacy interface styling. */
 
-@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
-
 body.hydra-warehouse-mode {
   margin: 0;
   padding: 0;
   overflow: hidden;
   background: #141513;
-  color: #e8e4da;
-  font-family: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  color: #e7e3d8;
+  font-family: "Helvetica Neue", Arial, system-ui, -apple-system, sans-serif;
 }
 
 body.hydra-warehouse-mode > header,

@@ -28,3 +28,6 @@ __pycache__/
 *.bak
 *.log
 /tools/phase6-listening-lab/node_modules/
+/node_modules/
+/build-geastack-check/
+

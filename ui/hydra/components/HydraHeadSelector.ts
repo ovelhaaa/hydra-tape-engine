@@ -1,0 +1,230 @@
+/**
+ * HYDRA — Head Matrix Selector & Tempo / Performance Switches Console
+ *
+ * Right upper bay (`394x266`) housing:
+ *  - Three tactile playback head toggles (H1, H2, H3) directly mirroring the
+ *    `activeHeads` bitmask (1..7) and clickable transport heads.
+ *  - Grid Sync (`headsMusical`) switch.
+ *  - Recessed dark BPM numeric readout + momentary TAP TEMPO trigger.
+ *  - Illuminated PING-PONG (`pingPong`) and FREEZE (`freeze`) performance switches.
+ */
+
+import { drawPushButton, drawToggleButton } from '../../warehouse/controls/ToggleButton';
+import { formatFixedNumber } from '../../warehouse/core/ParameterModel';
+import { HitRegionRegistry } from '../../warehouse/interaction/HitTest';
+import { drawNumericDisplay } from '../../warehouse/primitives/Indicators';
+import { drawDivider, drawPanel, drawSectionHeader } from '../../warehouse/primitives/Panel';
+import {
+  RenderCommandBuffer,
+  TEXT_ALIGN_LEFT,
+  TEXT_ALIGN_RIGHT,
+} from '../../warehouse/rendering/RenderCommandBuffer';
+import {
+  WH_AMBER,
+  WH_INK_LIGHT,
+  WH_INK_MUTED,
+  WH_OLIVE,
+  WH_ORANGE,
+  WH_ORANGE_LIT,
+} from '../../warehouse/theme/WarehouseTheme';
+import {
+  HEAD_CONSOLE_H,
+  HEAD_CONSOLE_W,
+  HEAD_CONSOLE_X,
+  HEAD_CONSOLE_Y,
+  HIT_HEAD_BIT,
+  HIT_TAP_BUTTON,
+  HIT_TOGGLE,
+} from '../editor/HydraLayout';
+import { HydraEditorState } from '../model/HydraEditorState';
+import { formatHeadMaskLabel, isHeadActive } from '../model/HydraParamCatalog';
+import {
+  HYDRA_HEAD_BIT_1,
+  HYDRA_HEAD_BIT_2,
+  HYDRA_HEAD_BIT_3,
+  HYDRA_PARAM_ACTIVE_HEADS,
+  HYDRA_PARAM_BPM,
+  HYDRA_PARAM_FREEZE,
+  HYDRA_PARAM_HEADS_MUSICAL,
+  HYDRA_PARAM_PING_PONG,
+} from '../model/HydraParamIds';
+
+export function drawHydraHeadConsole(
+  cmd: RenderCommandBuffer,
+  hits: HitRegionRegistry,
+  state: HydraEditorState
+): void {
+  const x = HEAD_CONSOLE_X;
+  const y = HEAD_CONSOLE_Y;
+  const w = HEAD_CONSOLE_W;
+  const h = HEAD_CONSOLE_H;
+
+  drawPanel(cmd, x, y, w, h, true);
+
+  const pad = 16;
+  const innerX = x + pad;
+  const innerW = w - pad * 2;
+  const mask = state.getParam(HYDRA_PARAM_ACTIVE_HEADS);
+
+  // Section 1: HEAD MATRIX
+  drawSectionHeader(
+    cmd,
+    innerX,
+    y + 24,
+    innerW,
+    'PLAYBACK HEADS',
+    formatHeadMaskLabel(mask),
+    true
+  );
+
+  // 3 Head Bitmask Toggle Switches
+  const headY = y + 40;
+  const headH = 38;
+  const gap = 8;
+  const headW = (innerW - gap * 2) / 3;
+
+  const headBits = [HYDRA_HEAD_BIT_1, HYDRA_HEAD_BIT_2, HYDRA_HEAD_BIT_3];
+  const headNames = ['HEAD 1', 'HEAD 2', 'HEAD 3'];
+  for (let i = 0; i < 3; i++) {
+    const bx = innerX + i * (headW + gap);
+    const bit = headBits[i];
+    const active = isHeadActive(mask, bit);
+    const hovered = state.hoverKind === HIT_HEAD_BIT && state.hoverAux === bit;
+    const pressed = state.pressKind === HIT_HEAD_BIT && state.pressAux === bit;
+    hits.addRect(HIT_HEAD_BIT, HYDRA_PARAM_ACTIVE_HEADS, bit, bx, headY, headW, headH);
+    drawToggleButton(
+      cmd,
+      bx,
+      headY,
+      headW,
+      headH,
+      headNames[i],
+      active,
+      hovered,
+      pressed,
+      WH_ORANGE,
+      9.5,
+      false,
+      true
+    );
+  }
+
+  // Grid Sync toggle row
+  const syncY = headY + headH + 8;
+  const syncH = 30;
+  const syncActive = state.getParam(HYDRA_PARAM_HEADS_MUSICAL) >= 0.5;
+  const syncHover = state.hoverKind === HIT_TOGGLE && state.hoverTargetId === HYDRA_PARAM_HEADS_MUSICAL;
+  const syncPress = state.pressKind === HIT_TOGGLE && state.pressTargetId === HYDRA_PARAM_HEADS_MUSICAL;
+  hits.addRect(HIT_TOGGLE, HYDRA_PARAM_HEADS_MUSICAL, 0, innerX, syncY, innerW, syncH);
+  drawToggleButton(
+    cmd,
+    innerX,
+    syncY,
+    innerW,
+    syncH,
+    syncActive ? 'MUSICAL GRID SYNC: ON (BPM)' : 'MUSICAL GRID SYNC: OFF (FREE)',
+    syncActive,
+    syncHover,
+    syncPress,
+    WH_AMBER,
+    9.0,
+    false,
+    true
+  );
+
+  drawDivider(cmd, innerX, y + 132, innerX + innerW, y + 132, false);
+
+  // Section 2: TEMPO & LIVE PERFORMANCE SWITCHES
+  const bpmVal = state.transportBpm > 0 ? state.transportBpm : state.getParam(HYDRA_PARAM_BPM);
+  const tapFlashing = state.hostTimeMs < state.tapFlashUntilMs;
+  const tapLabel =
+    state.tapStatus === 2
+      ? 'TAP LOCKED'
+      : state.tapStatus === 1
+      ? 'ACQUIRING'
+      : 'TEMPO';
+
+  cmd.drawText('TEMPO & PERFORMANCE', innerX, y + 150, 9.5, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  cmd.drawText(tapLabel, innerX + innerW, y + 150, 8.5, state.tapStatus === 2 ? WH_OLIVE : WH_INK_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+
+  const tempoRowY = y + 158;
+  const tempoRowH = 44;
+  const dispW = 216;
+  const tapBtnX = innerX + dispW + 10;
+  const tapBtnW = innerW - dispW - 10;
+
+  drawNumericDisplay(
+    cmd,
+    innerX,
+    tempoRowY,
+    dispW,
+    tempoRowH,
+    formatFixedNumber(bpmVal, 1),
+    'BPM · TAP OR KNOB',
+    tapFlashing ? WH_ORANGE_LIT : WH_INK_LIGHT,
+    tapFlashing || state.tapStatus === 2,
+    18
+  );
+
+  const tapHover = state.hoverKind === HIT_TAP_BUTTON;
+  const tapPress = state.pressKind === HIT_TAP_BUTTON || tapFlashing;
+  hits.addRect(HIT_TAP_BUTTON, 0, 0, tapBtnX, tempoRowY, tapBtnW, tempoRowH);
+  drawPushButton(
+    cmd,
+    tapBtnX,
+    tempoRowY,
+    tapBtnW,
+    tempoRowH,
+    'TAP TEMPO',
+    tapHover,
+    tapPress,
+    true,
+    10.0
+  );
+
+  // Bottom Row: PING-PONG & FREEZE large tactile switches
+  const perfSwitchY = tempoRowY + tempoRowH + 10;
+  const perfSwitchH = 38;
+  const halfW = (innerW - 10) * 0.5;
+
+  const ppActive = state.getParam(HYDRA_PARAM_PING_PONG) >= 0.5;
+  const ppHover = state.hoverKind === HIT_TOGGLE && state.hoverTargetId === HYDRA_PARAM_PING_PONG;
+  const ppPress = state.pressKind === HIT_TOGGLE && state.pressTargetId === HYDRA_PARAM_PING_PONG;
+  hits.addRect(HIT_TOGGLE, HYDRA_PARAM_PING_PONG, 0, innerX, perfSwitchY, halfW, perfSwitchH);
+  drawToggleButton(
+    cmd,
+    innerX,
+    perfSwitchY,
+    halfW,
+    perfSwitchH,
+    'PING-PONG',
+    ppActive,
+    ppHover,
+    ppPress,
+    WH_ORANGE,
+    9.5,
+    false,
+    true
+  );
+
+  const frzX = innerX + halfW + 10;
+  const frzActive = state.getParam(HYDRA_PARAM_FREEZE) >= 0.5;
+  const frzHover = state.hoverKind === HIT_TOGGLE && state.hoverTargetId === HYDRA_PARAM_FREEZE;
+  const frzPress = state.pressKind === HIT_TOGGLE && state.pressTargetId === HYDRA_PARAM_FREEZE;
+  hits.addRect(HIT_TOGGLE, HYDRA_PARAM_FREEZE, 0, frzX, perfSwitchY, halfW, perfSwitchH);
+  drawToggleButton(
+    cmd,
+    frzX,
+    perfSwitchY,
+    halfW,
+    perfSwitchH,
+    'FREEZE',
+    frzActive,
+    frzHover,
+    frzPress,
+    WH_AMBER,
+    9.5,
+    false,
+    true
+  );
+}

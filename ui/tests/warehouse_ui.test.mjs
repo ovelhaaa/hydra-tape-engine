@@ -1,0 +1,521 @@
+/**
+ * HYDRA Warehouse UI — Comprehensive Automated Test Suite (Milestone M1)
+ *
+ * Covers:
+ * - Parameter ranges, defaults, normalization/denormalization, formatting
+ * - Active playback heads bitmask (1..7) invariant
+ * - Host <-> UI state synchronization with zero feedback loops
+ * - Preset compatibility & round-trip with `host/web/presetSerialization.js` (v1 & v2)
+ * - Pointer interaction (drag, Shift fine drag, wheel, double-click reset, pointer leave during drag)
+ * - Hit testing & scaled coordinate transformation
+ * - RenderCommandBuffer bounds & overflow counters
+ * - Invalid numerical inputs (NaN, Infinity, -Infinity)
+ * - Tape transport animation timing (speed, reverse, freeze, bypass, pause, invalid dt)
+ * - Legacy web app preservation, `?view=warehouse` bootstrap & single audio engine check
+ * - GitHub Pages relative path compatibility
+ * - Strict DOM-free isolation in `ui/warehouse/` and `ui/hydra/`
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
+
+import {
+  DEFAULT_CONTROL_STATE,
+  deserializePresetFromText,
+  serializePreset,
+} from '../../host/web/presetSerialization.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '../..');
+
+// Bundle the portable TypeScript modules into an in-memory ESM module for Node testing
+async function loadPortableModules() {
+  const entryCode = `
+    export * from './ui/warehouse/core/Color.ts';
+    export * from './ui/warehouse/core/Geometry.ts';
+    export * from './ui/warehouse/core/UiEvents.ts';
+    export * from './ui/warehouse/core/ParameterModel.ts';
+    export * from './ui/warehouse/rendering/RenderCommandBuffer.ts';
+    export * from './ui/warehouse/interaction/PointerState.ts';
+    export * from './ui/warehouse/interaction/HitTest.ts';
+    export * from './ui/hydra/model/HydraParamIds.ts';
+    export * from './ui/hydra/model/HydraParamCatalog.ts';
+    export * from './ui/hydra/model/HydraFactoryPresets.ts';
+    export * from './ui/hydra/model/HydraEditorState.ts';
+    export * from './ui/hydra/editor/HydraLayout.ts';
+    export * from './ui/hydra/editor/HydraEditor.ts';
+    export * from './host/web/warehouse/HydraWebBridge.ts';
+  `;
+  const built = await esbuild.build({
+    stdin: {
+      contents: entryCode,
+      resolveDir: ROOT,
+      loader: 'ts',
+    },
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    write: false,
+  });
+  const code = built.outputFiles[0].text;
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(code, 'utf8').toString('base64')}`;
+  return import(dataUrl);
+}
+
+const M = await loadPortableModules();
+
+// ============================================================================
+// 1. Parameter Catalog, Defaults, Ranges, Normalization & Formatting
+// ============================================================================
+test('Parameter catalog matches all 38 canonical DSP IDs and DEFAULT_CONTROL_STATE', () => {
+  assert.equal(M.HYDRA_PARAM_CATALOG.length, M.HYDRA_PARAM_COUNT);
+  assert.equal(M.HYDRA_PARAM_COUNT, 38);
+
+  for (let id = 0; id < M.HYDRA_PARAM_COUNT; id++) {
+    const desc = M.getHydraParamDescriptor(id);
+    assert.ok(desc, `Missing descriptor for ID ${id}`);
+    assert.equal(desc.id, id);
+    if (id === M.HYDRA_PARAM_RESET) continue;
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(DEFAULT_CONTROL_STATE, desc.key),
+      `Missing DEFAULT_CONTROL_STATE entry for ${desc.key}`
+    );
+    assert.equal(
+      desc.defaultValue,
+      DEFAULT_CONTROL_STATE[desc.key],
+      `Default mismatch for ${desc.key} (id=${id})`
+    );
+  }
+});
+
+test('Parameter normalization/denormalization round-trip and clamping', () => {
+  const timeDesc = M.getHydraParamDescriptor(M.HYDRA_PARAM_DELAY_MS);
+  assert.equal(timeDesc.sanitize(-50), 10);
+  assert.equal(timeDesc.sanitize(9999), 2000);
+  assert.equal(timeDesc.sanitize(Number.NaN), 500);
+  assert.equal(timeDesc.sanitize(Number.POSITIVE_INFINITY), 500);
+
+  const normMid = timeDesc.normalize(1005);
+  assert.ok(Math.abs(normMid - 0.5) < 0.01);
+  assert.equal(timeDesc.denormalize(0), 10);
+  assert.equal(timeDesc.denormalize(1), 2000);
+
+  // Distinct dryWet vs delayWet ranges and formatting
+  assert.equal(M.formatHydraParamValue(M.HYDRA_PARAM_DRY_WET, 65), '65%');
+  assert.equal(M.formatHydraParamValue(M.HYDRA_PARAM_DELAY_WET, 80), '80%');
+  assert.equal(M.formatHydraParamValue(M.HYDRA_PARAM_DELAY_MS, 420), '420 ms');
+  assert.equal(M.formatHydraParamValue(M.HYDRA_PARAM_WARP_SPEED, 1.25), '1.25x');
+  assert.equal(M.formatHydraParamValue(M.HYDRA_PARAM_WARP_STEREO, 0.5), '50%');
+  assert.equal(M.formatHydraParamValue(M.HYDRA_PARAM_REVERSE_DIVISION, 5), '1/4.');
+});
+
+// ============================================================================
+// 2. Active Heads Bitmask (1..7) Contract
+// ============================================================================
+test('activeHeads bitmask toggles cleanly and never becomes 0', () => {
+  assert.equal(M.sanitizeHeadBitmask(0), 1);
+  assert.equal(M.sanitizeHeadBitmask(Number.NaN), 4);
+  assert.equal(M.sanitizeHeadBitmask(7), 7);
+
+  // Start at H3 (4) -> add H1 (1) -> 5 (H1+H3)
+  let mask = M.toggleHeadBitInMask(4, M.HYDRA_HEAD_BIT_1);
+  assert.equal(mask, 5);
+  assert.equal(M.formatHeadMaskLabel(mask), 'H1+H3');
+
+  // Remove H3 (4) -> 1 (H1)
+  mask = M.toggleHeadBitInMask(mask, M.HYDRA_HEAD_BIT_3);
+  assert.equal(mask, 1);
+  assert.equal(M.formatHeadMaskLabel(mask), 'H1');
+
+  // Attempting to turn off the last active head keeps mask at 1
+  mask = M.toggleHeadBitInMask(mask, M.HYDRA_HEAD_BIT_1);
+  assert.equal(mask, 1);
+});
+
+// ============================================================================
+// 3. UI <-> Host State Synchronization & Zero Feedback Loop
+// ============================================================================
+test('syncHostParameter updates editor state without emitting UI events', () => {
+  const editor = new M.HydraEditor();
+  editor.events.clear();
+
+  const changed = editor.syncHostParameter(M.HYDRA_PARAM_FEEDBACK, 77.5);
+  assert.equal(changed, 1);
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_FEEDBACK), 77.5);
+  assert.equal(editor.events.count, 0, 'Host sync must never push outgoing UI events');
+});
+
+test('HydraWebBridge forwards user gestures and breaks feedback loops', () => {
+  const editor = new M.HydraEditor();
+  const sentParams = [];
+  let tapCount = 0;
+  let bypassValue = false;
+  const listeners = new Set();
+
+  const mockRuntime = {
+    getSnapshot: () => ({
+      audioStarted: false,
+      connected: false,
+      bypassed: false,
+      playing: false,
+      repeatEnabled: false,
+      micActive: false,
+      recording: false,
+      lowPowerMode: false,
+      loadedFileName: '',
+      statusMessage: '',
+      statusState: 'info',
+      actionFeedback: '',
+      latencyReport: '',
+      tempoSource: 0,
+      midiInputs: [],
+      selectedMidiInputId: '',
+      controlState: { ...DEFAULT_CONTROL_STATE },
+    }),
+    setParamByKey: (key, value) => {
+      sentParams.push({ key, value });
+      // Simulate host echoing back parameter notification (must not loop)
+      listeners.forEach((l) => l.onParamChange?.(key, value));
+    },
+    applyControlState: () => {},
+    triggerTapTempo: () => {
+      tapCount += 1;
+    },
+    setBypass: (enabled) => {
+      bypassValue = enabled;
+      listeners.forEach((l) => l.onBypassChange?.(enabled));
+    },
+    subscribe: (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+
+  const bridge = new M.HydraWebBridge(editor, mockRuntime);
+  assert.equal(editor.events.count, 0);
+
+  editor.beginParameterGesture(M.HYDRA_PARAM_DRIVE);
+  editor.setParameterValue(M.HYDRA_PARAM_DRIVE, 68);
+  editor.endParameterGesture(M.HYDRA_PARAM_DRIVE);
+  const flushed = bridge.flushEditorEvents();
+  assert.ok(flushed >= 3);
+  assert.equal(editor.events.count, 0);
+  assert.deepEqual(sentParams, [{ key: 'drive', value: 68 }]);
+
+  // Host external parameter change updates editor with 0 outgoing events
+  listeners.forEach((l) => l.onParamChange?.('tone', 82));
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_TONE), 82);
+  assert.equal(editor.events.count, 0);
+
+  // Tap tempo + bypass events
+  editor.events.pushTapTempo();
+  editor.events.pushToggleBypass(1);
+  bridge.flushEditorEvents();
+  assert.equal(tapCount, 1);
+  assert.equal(bypassValue, true);
+
+  bridge.dispose();
+});
+
+// ============================================================================
+// 4. Preset Round-Trip Compatibility with legacy v1 & v2 JSON schemas
+// ============================================================================
+test('Factory presets serialize and deserialize cleanly with legacy presetSerialization.js (v2 & v1 migration)', () => {
+  const editor = new M.HydraEditor();
+
+  for (let i = 0; i < M.HYDRA_FACTORY_PRESETS.length; i++) {
+    editor.state.applyPresetIndex(i);
+    const exportedObj = {};
+    for (let id = 0; id < M.HYDRA_PARAM_COUNT; id++) {
+      if (id === M.HYDRA_PARAM_RESET) continue;
+      const desc = M.getHydraParamDescriptor(id);
+      exportedObj[desc.key] = editor.getParameterValue(id);
+    }
+
+    const json = serializePreset(exportedObj, { name: editor.state.presetName });
+    const parsed = deserializePresetFromText(json);
+    assert.equal(parsed.migratedFromVersion, null);
+    for (const [key, val] of Object.entries(exportedObj)) {
+      assert.ok(
+        Math.abs(parsed.controlState[key] - val) < 1e-4,
+        `Preset ${i} (${editor.state.presetName}) key ${key} mismatch: ${parsed.controlState[key]} vs ${val}`
+      );
+    }
+  }
+
+  // Verify v1 legacy JSON migration works into HydraEditor via HydraWebBridge
+  const v1Json = JSON.stringify({
+    version: 1,
+    name: 'Legacy V1 Echo',
+    engineParams: {
+      drive: 50,
+      flutterDepth: 20,
+      wowDepth: 12,
+    },
+    fxChain: [
+      {
+        type: 'tapeDelay',
+        enabled: true,
+        params: {
+          delayTimeMs: 360,
+          feedback: 62,
+          dryWet: 55,
+        },
+      },
+    ],
+  });
+  const migrated = deserializePresetFromText(v1Json);
+  assert.equal(migrated.migratedFromVersion, 1);
+  const arr = new Float64Array(M.HYDRA_PARAM_COUNT);
+  for (let id = 0; id < M.HYDRA_PARAM_COUNT; id++) {
+    const desc = M.getHydraParamDescriptor(id);
+    arr[id] = migrated.controlState[desc.key] ?? desc.defaultValue;
+  }
+  editor.applyParameterSnapshot(arr, 'Legacy V1 Echo');
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 360);
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_FEEDBACK), 62);
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_DRIVE), 50);
+});
+
+// ============================================================================
+// 5. Pointer Interaction: Drag, Shift Fine Drag, Wheel, Double-Click, Leave
+// ============================================================================
+test('Knob vertical drag, Shift fine drag, pointer leave during drag, wheel, and double-click reset', () => {
+  const editor = new M.HydraEditor();
+  editor.renderFrame();
+
+  // Locate TIME knob hit region dynamically from hits table
+  let timeRegionIdx = -1;
+  for (let i = 0; i < editor.hits.count; i++) {
+    if (
+      editor.hits.kind[i] === M.HIT_KNOB &&
+      editor.hits.targetId[i] === M.HYDRA_PARAM_DELAY_MS
+    ) {
+      timeRegionIdx = i;
+      break;
+    }
+  }
+  assert.ok(timeRegionIdx >= 0, 'TIME knob hit region must be registered');
+  const isCircle = editor.hits.shape[timeRegionIdx] === M.HIT_SHAPE_CIRCLE;
+  const kx = isCircle
+    ? editor.hits.x[timeRegionIdx]
+    : editor.hits.x[timeRegionIdx] + editor.hits.w[timeRegionIdx] * 0.5;
+  const ky = isCircle
+    ? editor.hits.y[timeRegionIdx]
+    : editor.hits.y[timeRegionIdx] + editor.hits.h[timeRegionIdx] * 0.5;
+
+  const startVal = editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  assert.equal(startVal, 500);
+
+  // Normal upward drag increases delayTimeMs and emits BEGIN -> CHANGE -> END
+  editor.events.clear();
+  editor.onPointerDown(kx, ky, M.POINTER_MOD_NONE, 100);
+  editor.onPointerMove(kx, ky - 40, M.POINTER_MOD_NONE);
+  const afterNormalDrag = editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  assert.ok(afterNormalDrag > startVal + 200, `Expected significant increase, got ${afterNormalDrag}`);
+
+  // Pointer leave during active drag must NOT cancel drag
+  editor.onPointerLeave();
+  assert.equal(editor.state.dragKind, M.HIT_KNOB);
+
+  // Shift fine drag moves 4x slower than normal drag
+  editor.onPointerMove(kx, ky - 80, M.POINTER_MOD_SHIFT);
+  const afterFineDrag = editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  const normalStep = afterNormalDrag - startVal;
+  const fineStep = afterFineDrag - afterNormalDrag;
+  assert.ok(fineStep > 0 && fineStep < normalStep * 0.4, `Fine step ${fineStep} should be ~0.25x of ${normalStep}`);
+
+  editor.onPointerUp();
+  assert.equal(editor.state.dragKind, M.HIT_NONE);
+  assert.equal(editor.events.types[0], M.UI_EVENT_BEGIN_PARAM_EDIT);
+  assert.equal(editor.events.types[editor.events.count - 1], M.UI_EVENT_END_PARAM_EDIT);
+
+  // Mouse wheel adjusts value
+  editor.events.clear();
+  editor.onWheel(kx, ky, -120, M.POINTER_MOD_NONE);
+  assert.ok(editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS) > afterFineDrag);
+
+  // Double-click resets knob to default (500 ms)
+  editor.events.clear();
+  editor.onPointerDown(kx, ky, M.POINTER_MOD_DOUBLE_CLICK, 500);
+  editor.onPointerUp();
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 500);
+});
+
+// ============================================================================
+// 6. Hit Testing & Coordinate Scaling
+// ============================================================================
+test('HitTestRegistry respects top-most z-order and clientToLogicalCoord maps accurately', () => {
+  const reg = new M.HitRegionRegistry();
+  reg.addRect(1, 10, 0, 0, 0, 100, 100);
+  reg.addRect(2, 20, 3, 20, 20, 40, 40);
+
+  const out = new M.HitTestResult();
+  assert.equal(reg.hitTest(30, 30, out), 1);
+  assert.equal(out.kind, 2);
+  assert.equal(out.targetId, 20);
+  assert.equal(out.aux, 3);
+
+  assert.equal(reg.hitTest(5, 5, out), 1);
+  assert.equal(out.kind, 1);
+  assert.equal(out.targetId, 10);
+
+  assert.equal(reg.hitTest(500, 500, out), 0);
+
+  // Coordinate scaling across 50% and 150% viewports
+  assert.equal(M.clientToLogicalCoord(350, 50, 600, 1200), 600);
+  assert.equal(M.clientToLogicalCoord(100, 100, 0, 1200), -10000);
+  assert.equal(M.clientToLogicalCoord(Number.NaN, 0, 1200, 1200), -10000);
+});
+
+// ============================================================================
+// 7. RenderCommandBuffer Bounds & Overflow Counters
+// ============================================================================
+test('Full HYDRA renderFrame fits well inside RenderCommandBuffer with 0 overflows across all 5 tabs', () => {
+  const editor = new M.HydraEditor();
+
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    editor.state.activeTab = tab;
+    const count = editor.renderFrame();
+    assert.ok(count > 100 && count < M.MAX_RENDER_COMMANDS, `Tab ${tab} cmd count=${count}`);
+    assert.equal(editor.commands.overflowCount, 0, `Command overflow on tab ${tab}`);
+    assert.equal(editor.commands.textOverflowCount, 0, `Text overflow on tab ${tab}`);
+    assert.equal(editor.commands.polyOverflowCount, 0, `Poly overflow on tab ${tab}`);
+  }
+});
+
+test('RenderCommandBuffer safely tracks overflow counts without crashing when saturated', () => {
+  const buf = new M.RenderCommandBuffer();
+  for (let i = 0; i < M.MAX_RENDER_COMMANDS + 15; i++) {
+    buf.fillRect(0, 0, 1, 1, 0xffffffff);
+  }
+  assert.equal(buf.count, M.MAX_RENDER_COMMANDS);
+  assert.equal(buf.overflowCount, 15);
+
+  buf.reset();
+  assert.equal(buf.count, 0);
+  assert.equal(buf.overflowCount, 0);
+});
+
+// ============================================================================
+// 8. Invalid Numerical Inputs (NaN, Infinity, Out-of-Range)
+// ============================================================================
+test('Editor safely rejects NaN/Infinity pointer coords and parameter values', () => {
+  const editor = new M.HydraEditor();
+  editor.renderFrame();
+
+  assert.equal(editor.onPointerDown(Number.NaN, 100, 0, 10), 0);
+  assert.equal(editor.onPointerDown(Number.POSITIVE_INFINITY, 100, 0, 10), 0);
+  assert.equal(editor.onPointerMove(100, Number.NEGATIVE_INFINITY, 0), 0);
+  assert.equal(editor.onWheel(Number.NaN, Number.NaN, 120, 0), 0);
+
+  editor.syncHostParameter(M.HYDRA_PARAM_FEEDBACK, Number.NaN);
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_FEEDBACK), 40);
+  editor.syncHostParameter(M.HYDRA_PARAM_DELAY_MS, Number.POSITIVE_INFINITY);
+  assert.equal(editor.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 500);
+});
+
+// ============================================================================
+// 9. Animation Timing (Speed, Reverse, Freeze, Bypass, Pause, Invalid dt)
+// ============================================================================
+test('Tape transport animation advances with speed/reverse and halts on freeze, bypass, pause, or bad dt', () => {
+  const editor = new M.HydraEditor();
+
+  // First tick initializes timestamp
+  assert.equal(editor.tick(1000), 0);
+  const angle0 = editor.state.leftReelAngleRad;
+
+  // Normal forward tick (+50ms) advances angle positively
+  assert.equal(editor.tick(1050), 1);
+  const angle1 = editor.state.leftReelAngleRad;
+  assert.ok(angle1 > angle0);
+
+  // Reverse flips reel direction
+  editor.syncHostParameter(M.HYDRA_PARAM_REVERSE, 1);
+  assert.equal(editor.tick(1100), 1);
+  assert.ok(editor.state.leftReelAngleRad < angle1);
+
+  // Freeze stops reels
+  editor.syncHostParameter(M.HYDRA_PARAM_FREEZE, 1);
+  assert.equal(editor.tick(1150), 0);
+  editor.syncHostParameter(M.HYDRA_PARAM_FREEZE, 0);
+
+  // Bypass stops reels
+  editor.syncHostBypass(true);
+  assert.equal(editor.tick(1200), 0);
+  editor.syncHostBypass(false);
+
+  // Animation pause toggle stops reels
+  editor.setAnimationPaused(true);
+  assert.equal(editor.tick(1250), 0);
+  editor.setAnimationPaused(false);
+
+  // Huge dt (> 500ms after tab sleep) or NaN safely ignored
+  assert.equal(editor.tick(Number.NaN), 0);
+  assert.equal(editor.tick(5000), 0);
+});
+
+// ============================================================================
+// 10. Legacy Preservation, Single Audio Engine, Relative Paths & DOM Isolation
+// ============================================================================
+test('Web host preserves legacy default, single AudioContext, and GitHub Pages relative paths', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'host/web/index.html'), 'utf8');
+  const mainJs = fs.readFileSync(path.join(ROOT, 'host/web/main.js'), 'utf8');
+  const bridgeTs = fs.readFileSync(path.join(ROOT, 'host/web/warehouse/HydraWebBridge.ts'), 'utf8');
+  const previewTs = fs.readFileSync(path.join(ROOT, 'host/web/warehouse/WarehousePreview.ts'), 'utf8');
+
+  // Relative paths only (GitHub Pages subpath safe)
+  assert.ok(indexHtml.includes('href="./warehouse/warehouse.css"'));
+  assert.ok(indexHtml.includes('href="?view=warehouse"'));
+  assert.ok(mainJs.includes("import('./warehouse/hydra-warehouse.bundle.js')"));
+  assert.ok(!indexHtml.includes('href="/warehouse/'));
+  assert.ok(!mainJs.includes("import('/warehouse/"));
+
+  // Single audio engine: neither WarehousePreview nor HydraWebBridge creates an AudioContext or AudioWorkletNode
+  assert.ok(!bridgeTs.includes('new AudioContext'));
+  assert.ok(!bridgeTs.includes('new AudioWorkletNode'));
+  assert.ok(!previewTs.includes('new AudioContext'));
+  assert.ok(!previewTs.includes('new AudioWorkletNode'));
+
+  // Official logo asset copied cleanly
+  assert.ok(fs.existsSync(path.join(ROOT, 'host/web/assets/warehouse-logo.jpg')));
+});
+
+test('Portable shared UI directories (`ui/warehouse/`, `ui/hydra/`) contain ZERO DOM/Web Audio APIs', () => {
+  const forbiddenPatterns = [
+    /\bwindow\b/,
+    /\bdocument\b/,
+    /\blocalStorage\b/,
+    /\bAudioContext\b/,
+    /\bAudioWorkletNode\b/,
+    /\bHTMLCanvasElement\b/,
+    /\brequestAnimationFrame\b/,
+  ];
+
+  const scanDir = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+      } else if (entry.name.endsWith('.ts')) {
+        const src = fs.readFileSync(full, 'utf8');
+        // Strip comments before checking
+        const stripped = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+        for (const pat of forbiddenPatterns) {
+          assert.ok(
+            !pat.test(stripped),
+            `Forbidden browser API ${pat} found in portable file ${path.relative(ROOT, full)}`
+          );
+        }
+      }
+    }
+  };
+
+  scanDir(path.join(ROOT, 'ui/warehouse'));
+  scanDir(path.join(ROOT, 'ui/hydra'));
+});

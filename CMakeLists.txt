@@ -236,6 +236,8 @@ if(BUILD_WEB)
   add_custom_command(
     TARGET hydra_dsp_web POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${HYDRA_WEB_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${HYDRA_WEB_DIR}/warehouse"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${HYDRA_WEB_DIR}/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       "${CMAKE_CURRENT_SOURCE_DIR}/host/web/index.html"
       "${CMAKE_CURRENT_SOURCE_DIR}/host/web/main.js"
@@ -247,6 +249,13 @@ if(BUILD_WEB)
       "${CMAKE_CURRENT_SOURCE_DIR}/host/web/resetController.js"
       "${CMAKE_CURRENT_SOURCE_DIR}/host/web/webMidiTime.js"
       "${HYDRA_WEB_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${CMAKE_CURRENT_SOURCE_DIR}/host/web/warehouse/hydra-warehouse.bundle.js"
+      "${CMAKE_CURRENT_SOURCE_DIR}/host/web/warehouse/warehouse.css"
+      "${HYDRA_WEB_DIR}/warehouse"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${CMAKE_CURRENT_SOURCE_DIR}/host/web/assets/warehouse-logo.jpg"
+      "${HYDRA_WEB_DIR}/assets"
     VERBATIM
   )
 

@@ -1024,3 +1024,413 @@ offlineBtn.addEventListener('click', async () => {
     reportRuntimeError('Offline rendering pipeline failure', error);
   }
 });
+
+// ============================================================================
+// Warehouse Plugins Shared Web Runtime Bridge (`?view=warehouse`)
+// Shares the single AudioContext + AudioWorkletNode without duplication.
+// ============================================================================
+const warehouseListeners = new Set();
+let warehouseLoadedFileName = '';
+let warehouseTempoSource = 0;
+let micStream = null;
+let micSourceNode = null;
+let liveRecDest = null;
+let liveRecorder = null;
+let liveRecChunks = [];
+
+function notifyWarehouseState() {
+  if (warehouseListeners.size === 0) return;
+  const snap = buildWarehouseSnapshot();
+  warehouseListeners.forEach((l) => l.onStateChange?.(snap));
+}
+
+function buildWarehouseSnapshot() {
+  const midiInputs = midiAccess
+    ? Array.from(midiAccess.inputs.values()).map((inp) => ({
+        id: inp.id,
+        name: inp.name || `MIDI Port (${inp.id})`
+      }))
+    : [];
+  return {
+    audioStarted: Boolean(context && context.state === 'running'),
+    connected,
+    bypassed: bypass,
+    playing: Boolean(player && !player.paused),
+    repeatEnabled: Boolean(transportState.getState().isRepeatEnabled),
+    micActive: Boolean(micStream),
+    recording: Boolean(liveRecorder && liveRecorder.state === 'recording'),
+    lowPowerMode,
+    loadedFileName: warehouseLoadedFileName,
+    statusMessage: statusEl ? statusEl.textContent || '' : '',
+    statusState: statusEl?.dataset?.state || 'info',
+    actionFeedback: actionFeedback ? actionFeedback.textContent || '' : '',
+    latencyReport: latencyReport ? latencyReport.textContent || '' : '',
+    tempoSource: warehouseTempoSource,
+    midiInputs,
+    selectedMidiInputId: midiInputSelect ? midiInputSelect.value : '',
+    controlState: getControlStateFromUI()
+  };
+}
+
+function emitWarehouseTelemetry(data) {
+  if (data?.midiClock && typeof data.midiClock.tempoSource === 'number') {
+    warehouseTempoSource = data.midiClock.tempoSource;
+  }
+  warehouseListeners.forEach((l) => l.onTelemetry?.(data));
+}
+
+function setParamFromWarehouse(key, value) {
+  if (!(key in PARAM) || key === 'reset') return;
+  const el = document.getElementById(key);
+  if (el) {
+    if (el.type === 'checkbox') {
+      el.checked = value >= 0.5;
+    } else {
+      el.value = String(value);
+    }
+  }
+  uiState[key] = value;
+  if (CONTINUOUS_PARAM_IDS.has(key)) {
+    setContinuousParam(PARAM[key], value);
+  } else {
+    post({ type: 'command', command: key, value });
+  }
+  if (key === 'bpm') {
+    post({ type: 'transportSetBpm', bpm: value });
+    if (transportBpmInput) transportBpmInput.value = String(Math.round(value));
+  }
+  requestUIFlush();
+}
+
+// Mirror legacy UI user interactions back to any mounted Warehouse editor
+ALL_PARAM_IDS.forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    const value = el.type === 'checkbox' ? (el.checked ? 1 : 0) : Number(el.value);
+    warehouseListeners.forEach((l) => l.onParamChange?.(id, value));
+  });
+});
+
+// Hook into worklet telemetry and MIDI list changes cleanly
+const origUpdateTransportUI = updateTransportUI;
+function wrappedTelemetryDispatch(data) {
+  origUpdateTransportUI(data);
+  emitWarehouseTelemetry(data);
+}
+
+// Patch ensureAudioGraph port handler after creation via runtime helper
+function attachWarehouseWorkletHook() {
+  if (!fxNode || fxNode.__warehouseHooked) return;
+  const prevHandler = fxNode.port.onmessage;
+  fxNode.port.onmessage = (event) => {
+    if (typeof prevHandler === 'function') prevHandler(event);
+    if (event.data?.type === 'transportTelemetry') {
+      emitWarehouseTelemetry(event.data);
+    } else if (event.data?.type === 'ready' || event.data?.type === 'error') {
+      notifyWarehouseState();
+    }
+  };
+  fxNode.__warehouseHooked = true;
+}
+
+const hydraWebRuntime = {
+  getSnapshot: buildWarehouseSnapshot,
+  async startAudio() {
+    try {
+      await ensurePlaybackReady();
+      attachWarehouseWorkletHook();
+      if (!connected) {
+        connected = true;
+        connectBtn.textContent = 'Disconnect DSP Chain';
+        connectBtn.dataset.pressed = 'true';
+        connectGraph();
+        updatePreviewBadge();
+      }
+      setStatus('Audio engine ready (DSP chain connected).', 'success');
+    } catch (error) {
+      reportRuntimeError('Engine start exception', error);
+    }
+    notifyWarehouseState();
+  },
+  async toggleConnect() {
+    if (!context) {
+      try {
+        await ensurePlaybackReady();
+        attachWarehouseWorkletHook();
+      } catch (error) {
+        reportRuntimeError('Engine start exception', error);
+        notifyWarehouseState();
+        return connected;
+      }
+    }
+    connected = !connected;
+    connectBtn.textContent = connected ? 'Disconnect DSP Chain' : 'Connect DSP Chain';
+    connectBtn.dataset.pressed = String(connected);
+    connectGraph();
+    updatePreviewBadge();
+    setActionFeedback(connected ? 'Wet FX routing active' : 'Dry routing active', connected ? 'success' : 'info');
+    notifyWarehouseState();
+    return connected;
+  },
+  setBypass(enabled) {
+    bypass = Boolean(enabled);
+    bypassBtn.textContent = `Bypass: ${bypass ? 'ACTIVE' : 'OFF'}`;
+    bypassBtn.dataset.pressed = String(bypass);
+    post({ type: 'bypass', enabled: bypass });
+    setActionFeedback(bypass ? 'Plugin bypassed' : 'Plugin active', bypass ? 'warning' : 'success');
+    warehouseListeners.forEach((l) => l.onBypassChange?.(bypass));
+    notifyWarehouseState();
+  },
+  async resetDsp() {
+    try {
+      await resetWithAudioSuspended();
+      setStatus('DSP Core cleared with the audio context suspended.', 'info');
+      setActionFeedback('DSP buffers cleared', 'success');
+    } catch (error) {
+      setStatus(`DSP reset failed: ${error.message}`, 'error');
+      setActionFeedback('Reset failed; audio remains suspended', 'error');
+    }
+    notifyWarehouseState();
+  },
+  async loadAudioFile(file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    player.src = url;
+    currentFileArrayBuffer = await file.arrayBuffer();
+    warehouseLoadedFileName = file.name;
+    setStatus(`Loaded: ${file.name}`, 'success');
+    setActionFeedback('Audio source loaded into memory', 'success');
+    notifyWarehouseState();
+  },
+  async playAudio() {
+    try {
+      await ensurePlaybackReady();
+      attachWarehouseWorkletHook();
+      if (!connected) {
+        connected = true;
+        connectBtn.textContent = 'Disconnect DSP Chain';
+        connectBtn.dataset.pressed = 'true';
+        connectGraph();
+      }
+      await player.play();
+      setStatus('Playback active.', 'success');
+      updatePreviewBadge();
+    } catch (error) {
+      reportRuntimeError('Playback exception', error);
+    }
+    notifyWarehouseState();
+  },
+  stopAudio() {
+    player.pause();
+    player.currentTime = 0;
+    setStatus('Playback stopped and rewound.', 'info');
+    updatePreviewBadge();
+    notifyWarehouseState();
+  },
+  toggleRepeat() {
+    transportState.toggleRepeat();
+    const { isRepeatEnabled } = transportState.getState();
+    setStatus(isRepeatEnabled ? 'Playback loop enabled.' : 'Playback loop disabled.', 'info');
+    notifyWarehouseState();
+    return isRepeatEnabled;
+  },
+  async toggleMicInput() {
+    if (micStream) {
+      try {
+        micSourceNode?.disconnect();
+      } catch {
+        // ignore
+      }
+      micStream.getTracks().forEach((t) => t.stop());
+      micStream = null;
+      micSourceNode = null;
+      setStatus('Microphone input disconnected.', 'info');
+      notifyWarehouseState();
+      return false;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus('Microphone input is not supported in this browser.', 'error');
+      notifyWarehouseState();
+      return false;
+    }
+    try {
+      await ensurePlaybackReady();
+      attachWarehouseWorkletHook();
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      micSourceNode = context.createMediaStreamSource(micStream);
+      connected = true;
+      connectBtn.textContent = 'Disconnect DSP Chain';
+      connectBtn.dataset.pressed = 'true';
+      connectGraph();
+      micSourceNode.connect(fxNode);
+      setStatus('Live microphone input routed into HYDRA DSP.', 'success');
+    } catch (error) {
+      reportRuntimeError('Microphone input error', error);
+      micStream = null;
+      micSourceNode = null;
+    }
+    notifyWarehouseState();
+    return Boolean(micStream);
+  },
+  async toggleLiveRecording() {
+    if (liveRecorder && liveRecorder.state === 'recording') {
+      return new Promise((resolve) => {
+        liveRecorder.onstop = () => {
+          const blob = new Blob(liveRecChunks, { type: liveRecorder.mimeType || 'audio/webm' });
+          const downloadUrl = URL.createObjectURL(blob);
+          const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
+          const fileName = `hydra-live-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
+          liveRecChunks = [];
+          liveRecorder = null;
+          setStatus('Live output recording ready for download.', 'success');
+          notifyWarehouseState();
+          resolve({ active: false, downloadUrl, fileName });
+        };
+        liveRecorder.stop();
+      });
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      setStatus('Live MediaRecorder is not available in this browser.', 'error');
+      notifyWarehouseState();
+      return { active: false };
+    }
+    try {
+      await ensurePlaybackReady();
+      attachWarehouseWorkletHook();
+      if (!liveRecDest) {
+        liveRecDest = context.createMediaStreamDestination();
+      }
+      fxNode.connect(liveRecDest);
+      liveRecChunks = [];
+      liveRecorder = new MediaRecorder(liveRecDest.stream);
+      liveRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) liveRecChunks.push(ev.data);
+      };
+      liveRecorder.start();
+      setStatus('Recording live HYDRA output...', 'success');
+      notifyWarehouseState();
+      return { active: true };
+    } catch (error) {
+      reportRuntimeError('Live recording error', error);
+      liveRecorder = null;
+      notifyWarehouseState();
+      return { active: false };
+    }
+  },
+  async runOfflineRender() {
+    offlineBtn.click();
+    // Wait briefly until downloadLink updates or status settles
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    notifyWarehouseState();
+    return {
+      downloadUrl: downloadLink?.href || undefined,
+      fileName: 'hydra-offline-render.wav'
+    };
+  },
+  async runStressTest() {
+    await runLatencyStabilityCheck();
+    notifyWarehouseState();
+  },
+  setParamByKey: setParamFromWarehouse,
+  applyControlState(controlState, label) {
+    applyControlStateToUI(controlState);
+    if (typeof controlState.bpm === 'number') {
+      post({ type: 'transportSetBpm', bpm: controlState.bpm });
+    }
+    warehouseListeners.forEach((l) => l.onControlStateApplied?.(controlState, label));
+    notifyWarehouseState();
+  },
+  exportPresetJson() {
+    exportPresetBtn.click();
+    notifyWarehouseState();
+  },
+  async importPresetFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const { controlState, migratedFromVersion } = deserializePresetFromText(text);
+      applyControlStateToUI(controlState);
+      const label = file.name.replace(/\.json$/i, '');
+      warehouseListeners.forEach((l) => l.onControlStateApplied?.(controlState, label));
+      if (migratedFromVersion) {
+        setStatus(`Preset imported and migrated from v${migratedFromVersion} schema.`, 'success');
+      } else {
+        setStatus(`Preset imported: ${file.name}`, 'success');
+      }
+    } catch (error) {
+      setStatus(`Import failed: ${error.message}`, 'error');
+    }
+    notifyWarehouseState();
+  },
+  triggerTapTempo() {
+    triggerTapTempo();
+  },
+  resetTapTempo() {
+    post({ type: 'tapTempoReset' });
+    setStatus('Tap Tempo: Reset estimator', 'info');
+    notifyWarehouseState();
+  },
+  setTempoSource(sourceId) {
+    warehouseTempoSource = sourceId | 0;
+    post({ type: 'setTempoSource', source: warehouseTempoSource });
+    setStatus(
+      warehouseTempoSource === 2
+        ? 'Tempo Source: MIDI External'
+        : warehouseTempoSource === 1
+        ? 'Tempo Source: Tap'
+        : 'Tempo Source: Internal',
+      'info'
+    );
+    notifyWarehouseState();
+  },
+  transportCommand(cmd) {
+    post({ type: cmd });
+    notifyWarehouseState();
+  },
+  selectMidiInput(id) {
+    if (!midiInputSelect) return;
+    midiInputSelect.value = id;
+    midiInputSelect.dispatchEvent(new Event('change'));
+    notifyWarehouseState();
+  },
+  resetMidiClock() {
+    post({ type: 'midiClockReset' });
+    setStatus('MIDI Clock: Reset estimator', 'info');
+    notifyWarehouseState();
+  },
+  subscribe(listener) {
+    warehouseListeners.add(listener);
+    return () => warehouseListeners.delete(listener);
+  }
+};
+
+window.__HYDRA_WEB_RUNTIME__ = hydraWebRuntime;
+
+// Keep telemetry dispatch referenced cleanly
+void wrappedTelemetryDispatch;
+
+player.addEventListener('play', notifyWarehouseState);
+player.addEventListener('pause', notifyWarehouseState);
+player.addEventListener('ended', notifyWarehouseState);
+
+// Conditionally mount the Warehouse Plugins graphical editor when `?view=warehouse`
+(async function bootWarehouseEditorIfRequested() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view') !== 'warehouse') return;
+  const hostRoot = document.getElementById('warehouseHostRoot');
+  if (!hostRoot) return;
+  try {
+    const mod = await import('./warehouse/hydra-warehouse.bundle.js');
+    const mountFn = mod.mountWarehouseEditor || window.__HYDRA_WAREHOUSE_MOUNT__;
+    if (typeof mountFn === 'function') {
+      mountFn(hydraWebRuntime, hostRoot);
+    }
+  } catch (error) {
+    console.error('Failed to mount Warehouse HYDRA editor:', error);
+    setStatus(`Warehouse editor load error: ${error.message}`, 'error');
+  }
+})();
+

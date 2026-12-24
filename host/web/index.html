@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hydra DSP Web Control Center</title>
+    <link rel="stylesheet" href="./warehouse/warehouse.css" />
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -393,7 +394,8 @@
         <h1>HYDRA DSP</h1>
         <div style="font-size: 0.75rem; color: var(--text-mid); font-family: var(--font-mono);">VASM v2.0 Web Assembly Wrapper</div>
       </div>
-      <div style="display: flex; gap: 0.5rem;">
+      <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <a href="?view=warehouse" class="btn btn-primary" style="padding: 0.25rem 0.7rem; font-size: 0.72rem; text-decoration: none;">Warehouse Editor</a>
         <span id="previewBadge" class="badge" data-state="info">Preview Inactive</span>
         <span id="perfBadge" class="badge" data-state="info">Performance Norm</span>
       </div>
@@ -903,6 +905,8 @@
       </div>
       
     </div>
+
+    <div id="warehouseHostRoot" hidden></div>
 
     <script type="module" src="./main.js"></script>
   </body>

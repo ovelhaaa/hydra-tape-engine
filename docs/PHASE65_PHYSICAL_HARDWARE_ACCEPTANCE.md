@@ -179,7 +179,7 @@ The highest P99 is 2215us (76.31% of the 2902.49us budget, 23.69% P99 margin). T
 
 The four comparable historical P99 changes are Delay +0.42%, quarter -0.62%, high-feedback quarter -1.56%, Multi-Head +1.00%. No timing regression in those cases justifies a DSP change. Eighth/sixteenth are not same-division comparisons; stress resets to four heads/120BPM while the historical sequence inherited seven heads/90BPM. Their apparent deltas (+3.45%/-0.43%/+1.32%) are explicitly not isolated regressions.
 
-The corrected benchmark wall durations are 29019.5–29025.4ms, giving 44099.3–44108.3 frames/s from counters divided by wall time. This includes DMA buffering/window edge effects; it is not an oscilloscope measurement of LRCK.
+The corrected benchmark wall durations are 29019.5ï¿½29025.4ms, giving 44099.3ï¿½44108.3 frames/s from counters divided by wall time. This includes DMA buffering/window edge effects; it is not an oscilloscope measurement of LRCK.
 
 
 ## Sustained test, capture failures and integrity

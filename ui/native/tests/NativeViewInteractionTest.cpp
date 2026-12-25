@@ -8,6 +8,8 @@
 #include "vstgui/lib/coffscreencontext.h"
 #include "vstgui/lib/events.h"
 
+#include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -20,6 +22,11 @@ namespace {
 
 int gPass = 0;
 int gFail = 0;
+
+// Independent drags must start outside HydraEditor's 340 ms double-click window.
+void separateGestures() {
+  std::this_thread::sleep_for(std::chrono::milliseconds(360));
+}
 
 void check(bool cond, const char* label) {
   if (cond) {
@@ -142,7 +149,7 @@ int main(int /*argc*/, char** argv) {
 
         int resetCount = 0;
         for (const auto& ev : emitted) {
-          if (ev.type == kUiEventResetParam && ev.idA == 12) ++resetCount;
+          if (ev.type == kUiEventResetParamDefault && ev.idA == 12) ++resetCount;
         }
         check(std::fabs(view->editor().getParameter(12) - defaultTime) < 1e-3,
               "double-click via HydraNativeView resets TIME to default");
@@ -156,12 +163,13 @@ int main(int /*argc*/, char** argv) {
         view->onMouseUpEvent(triUp);
         int triResetCount = 0;
         for (const auto& ev : emitted) {
-          if (ev.type == kUiEventResetParam && ev.idA == 12) ++triResetCount;
+          if (ev.type == kUiEventResetParamDefault && ev.idA == 12) ++triResetCount;
         }
         check(triResetCount == 0 && std::fabs(view->editor().getParameter(12) - 950.0) < 1e-3,
               "triple-click (clickCount=3) does not duplicate double-click reset");
 
         view->editor().setParameter(12, defaultTime);
+        separateGestures();
         auto fineDown = makeLeftDown(knobPt, 1, true);
         view->onMouseDownEvent(fineDown);
         auto fineMove = makeMove(VSTGUI::CPoint(knobPt.x, knobPt.y - 45.0), true);
@@ -204,6 +212,7 @@ int main(int /*argc*/, char** argv) {
 
       {
         emitted.clear();
+        separateGestures();
         auto down = makeLeftDown(knobPt, 1, false);
         view->onMouseDownEvent(down);
         auto move = makeMove(VSTGUI::CPoint(knobPt.x, knobPt.y - 12.0), false);
@@ -217,6 +226,7 @@ int main(int /*argc*/, char** argv) {
 
       {
         emitted.clear();
+        separateGestures();
         auto down = makeLeftDown(knobPt, 1, false);
         view->onMouseDownEvent(down);
         auto move = makeMove(VSTGUI::CPoint(knobPt.x, knobPt.y - 10.0), false);
@@ -228,6 +238,7 @@ int main(int /*argc*/, char** argv) {
 
       {
         emitted.clear();
+        separateGestures();
         auto down = makeLeftDown(knobPt, 1, false);
         view->onMouseDownEvent(down);
         view->setViewSize(VSTGUI::CRect(0, 0, 1500, 950), false);
@@ -268,13 +279,13 @@ int main(int /*argc*/, char** argv) {
       }
 
       {
-        const double beforeEcho = view->editor().getParameter(0);
+        const double beforeEcho = view->editor().getParameter(11);
         const auto echoPt = logicalToView(*view, kEchoBtnX, kEchoBtnY);
         auto d = makeLeftDown(echoPt);
         auto u = makeLeftUp(echoPt);
         view->onMouseDownEvent(d);
         view->onMouseUpEvent(u);
-        check(std::fabs(view->editor().getParameter(0) - beforeEcho) > 0.5,
+        check(std::fabs(view->editor().getParameter(11) - beforeEcho) > 0.5,
               "ECHO toggle button flips delayActive parameter");
         auto d2 = makeLeftDown(echoPt);
         auto u2 = makeLeftUp(echoPt);

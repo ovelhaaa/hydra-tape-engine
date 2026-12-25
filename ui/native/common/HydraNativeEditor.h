@@ -69,6 +69,18 @@ public:
   int32_t presetIndex() const;
   bool isPresetModified() const;
 
+  /** Synchronizes preset index & modified badge from host state without emitting UI events. */
+  void setPresetMetadata(int32_t presetIndex, bool modified);
+  /** Synchronizes host transport & DSP telemetry for read-only faceplate display. */
+  void syncTransportTelemetry(
+      double bpm,
+      bool playing,
+      double beatPhase,
+      int32_t tapStatus,
+      bool reverseClamped,
+      double reverseRequestedMs,
+      double reverseEffectiveMs);
+
   bool pointerDown(double logicalX, double logicalY, int32_t modifiers, double timestampMs);
   bool pointerMove(double logicalX, double logicalY, int32_t modifiers);
   bool pointerUp();

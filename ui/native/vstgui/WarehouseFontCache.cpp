@@ -11,6 +11,8 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <map>
+#include <mutex>
 
 #if defined(__linux__)
 #include "vstgui/lib/platform/linux/linuxfactory.h"
@@ -26,6 +28,11 @@
 namespace warehouse::vstgui_backend {
 
 namespace {
+
+#if defined(_WIN32)
+std::mutex g_win32FontRegMutex;
+std::map<std::wstring, size_t> g_win32FontRegRefCounts;
+#endif
 
 std::string toLowerAscii(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
@@ -44,8 +51,17 @@ bool isFontFileExtension(const std::filesystem::path& p) {
 WarehouseFontCache::~WarehouseFontCache() {
   clear();
 #if defined(_WIN32)
+  std::lock_guard<std::mutex> lock(g_win32FontRegMutex);
   for (const auto& widePath : win32RegisteredFonts_) {
-    RemoveFontResourceExW(widePath.c_str(), FR_PRIVATE, nullptr);
+    auto it = g_win32FontRegRefCounts.find(widePath);
+    if (it != g_win32FontRegRefCounts.end()) {
+      if (it->second > 1) {
+        --it->second;
+      } else {
+        RemoveFontResourceExW(widePath.c_str(), FR_PRIVATE, nullptr);
+        g_win32FontRegRefCounts.erase(it);
+      }
+    }
   }
   win32RegisteredFonts_.clear();
 #endif
@@ -108,11 +124,25 @@ size_t WarehouseFontCache::registerFontDirectory(const std::string& directoryPat
     }
   }
 
-  for (const auto& fontPath : fontPaths) {
-    const std::wstring wide = fontPath.wstring();
-    if (AddFontResourceExW(wide.c_str(), FR_PRIVATE, nullptr) > 0) {
-      win32RegisteredFonts_.push_back(wide);
-      ++added;
+  {
+    std::lock_guard<std::mutex> lock(g_win32FontRegMutex);
+    for (const auto& fontPath : fontPaths) {
+      const std::wstring wide = fontPath.wstring();
+      if (std::find(win32RegisteredFonts_.begin(), win32RegisteredFonts_.end(), wide) !=
+          win32RegisteredFonts_.end()) {
+        ++added;
+        continue;
+      }
+      auto it = g_win32FontRegRefCounts.find(wide);
+      if (it != g_win32FontRegRefCounts.end()) {
+        ++it->second;
+        win32RegisteredFonts_.push_back(wide);
+        ++added;
+      } else if (AddFontResourceExW(wide.c_str(), FR_PRIVATE, nullptr) > 0) {
+        g_win32FontRegRefCounts.emplace(wide, 1u);
+        win32RegisteredFonts_.push_back(wide);
+        ++added;
+      }
     }
   }
 #elif defined(__APPLE__)

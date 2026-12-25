@@ -27,6 +27,10 @@ HydraNativeView::HydraNativeView(
 
 HydraNativeView::~HydraNativeView() {
   stopAnimationTimer();
+  if (pointerActive_) {
+    handleWindowFocusLost();
+  }
+  eventCallback_ = nullptr;
   renderer_.fontCache().clear();
   editor_.shutdown();
 }
@@ -311,6 +315,46 @@ void HydraNativeView::handleWindowFocusLost() {
     syncAnimationTimerState();
     invalid();
   }
+}
+
+void HydraNativeView::syncParameterFromHost(int32_t paramId, double plainValue) {
+  if (!editor_.isInitialized()) return;
+  if (editor_.setParameter(paramId, plainValue)) {
+    editor_.renderFrame();
+    syncAnimationTimerState();
+    invalid();
+  }
+}
+
+void HydraNativeView::syncBypassFromHost(bool bypassed) {
+  if (!editor_.isInitialized()) return;
+  if (editor_.isBypassed() != bypassed) {
+    editor_.setBypass(bypassed);
+    editor_.renderFrame();
+    syncAnimationTimerState();
+    invalid();
+  }
+}
+
+void HydraNativeView::syncTransportTelemetryFromHost(
+    double bpm,
+    bool playing,
+    double beatPhase,
+    int32_t tapStatus,
+    bool reverseClamped,
+    double reverseRequestedMs,
+    double reverseEffectiveMs) {
+  if (!editor_.isInitialized()) return;
+  editor_.syncTransportTelemetry(
+      bpm,
+      playing,
+      beatPhase,
+      tapStatus,
+      reverseClamped,
+      reverseRequestedMs,
+      reverseEffectiveMs);
+  editor_.renderFrame();
+  invalid();
 }
 
 } // namespace hydra::native_ui

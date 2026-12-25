@@ -1,0 +1,205 @@
+name: HYDRA Native VST3 Plugin CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "m3*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hydra-vst3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-vst3:
+    name: Linux x64 VST3 Build, Tests, Steinberg Validator & Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux VST3, VSTGUI, Cairo, Pango, Fontconfig & Xvfb dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            cmake ninja-build pkg-config clang \
+            libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
+            libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
+            libglib2.0-dev libexpat1-dev libwayland-dev wayland-protocols \
+            libgtkmm-3.0-dev libatkmm-1.6-dev libsqlite3-dev \
+            xvfb fonts-dejavu-core
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
+        run: |
+          git clone --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules \
+            https://github.com/steinbergmedia/vst3sdk.git /tmp/vst3sdk
+          git -C /tmp/vst3sdk rev-parse HEAD
+
+      - name: Configure & build Linux x64 Release HYDRA.vst3, validator & CTest suites
+        run: |
+          cmake -S plugins/vst3 -B build-vst3-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHYDRA_VST3_SDK_DIR=/tmp/vst3sdk \
+            -DHYDRA_BUILD_VST3_TESTS=ON \
+            -DHYDRA_RUN_VST_VALIDATOR_POST_BUILD=OFF
+          cmake --build build-vst3-linux \
+            --target HYDRA validator \
+            HydraVst3ParamContractTest HydraVst3StateCodecTest \
+            HydraVst3DspEquivalenceTest HydraVst3HostLifecycleTest -j
+
+      - name: Run all 4 native VST3 CTest suites
+        run: |
+          mkdir -p artifacts/linux-validation
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ctest --test-dir build-vst3-linux --output-on-failure --verbose
+          ./build-vst3-linux/HydraVst3ParamContractTest \
+            --out-json artifacts/linux-validation/vst3_parameter_mapping_report.json
+
+      - name: Audit, validate (Steinberg validator) & package Linux x64 HYDRA.vst3
+        run: |
+          bash scripts/package_linux_vst3.sh \
+            --build-dir build-vst3-linux \
+            --out-dir artifacts/linux-vst3 \
+            --audit-dir artifacts/linux-validation \
+            --run-validator-smoke
+
+      - name: Upload Linux x64 VST3 Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-VST3-Linux-x64
+          path: |
+            artifacts/linux-vst3/Warehouse-HYDRA-VST3-Linux-x64.tar.gz
+            artifacts/linux-vst3/Warehouse-HYDRA-VST3-Linux-x64.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Upload internal Linux VST3 validation logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: _internal-linux-vst3-validation
+          path: artifacts/linux-validation
+          retention-days: 1
+          if-no-files-found: error
+
+  windows-vst3:
+    name: Windows x64 VST3 Build (clang-cl + /MT), Tests, Steinberg Validator & ZIP
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Activate Visual Studio 2022 x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Verify clang-cl & ensure Ninja is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
+            $llvmBin = "C:\Program Files\LLVM\bin"
+            if (Test-Path (Join-Path $llvmBin "clang-cl.exe")) {
+              "$llvmBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              $env:PATH = "$llvmBin;$env:PATH"
+            }
+          }
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          clang-cl --version
+          ninja --version
+          cmake --version
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules `
+            https://github.com/steinbergmedia/vst3sdk.git C:\vst3sdk
+          git -C C:\vst3sdk rev-parse HEAD
+
+      - name: Build Windows x64 HYDRA.vst3 (clang-cl + /MT), CTests, dumpbin & Steinberg validator
+        shell: pwsh
+        run: |
+          pwsh -File scripts/windows/build_vst3.ps1 `
+            -BuildDir build-vst3-win `
+            -Vst3SdkDir C:\vst3sdk `
+            -BuildType Release
+
+      - name: Package Windows x64 HYDRA.vst3 ZIP & run clean-directory Unicode/spaces validator smoke
+        shell: pwsh
+        run: |
+          pwsh -File scripts/windows/package_windows_vst3.ps1 `
+            -BuildDir build-vst3-win `
+            -OutDir artifacts\windows-vst3 `
+            -BuildType Release `
+            -RunValidatorSmoke
+
+      - name: Upload Windows x64 VST3 Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-VST3-Windows-x64
+          path: |
+            artifacts/windows-vst3/Warehouse-HYDRA-VST3-Windows-x64.zip
+            artifacts/windows-vst3/Warehouse-HYDRA-VST3-Windows-x64.zip.sha256
+          if-no-files-found: error
+
+      - name: Upload internal Windows VST3 validation logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: _internal-windows-vst3-validation
+          path: build-vst3-win/audit
+          retention-days: 1
+          if-no-files-found: error
+
+  publish-vst3-validation:
+    name: Consolidate Cross-Platform VST3 Validation Evidence
+    needs: [linux-vst3, windows-vst3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download internal Linux & Windows VST3 validation logs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: _internal-*-vst3-validation
+          path: artifacts/downloaded-validation
+
+      - name: Consolidate validation artifacts
+        run: |
+          mkdir -p artifacts/vst3-validation/linux artifacts/vst3-validation/windows
+          cp -r artifacts/downloaded-validation/_internal-linux-vst3-validation/* artifacts/vst3-validation/linux/
+          cp -r artifacts/downloaded-validation/_internal-windows-vst3-validation/* artifacts/vst3-validation/windows/
+
+      - name: Upload Consolidated VST3 Validation Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-VST3-Validation
+          path: artifacts/vst3-validation
+          if-no-files-found: error

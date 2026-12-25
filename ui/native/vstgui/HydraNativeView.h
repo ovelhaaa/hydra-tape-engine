@@ -61,6 +61,20 @@ class HydraNativeView : public VSTGUI::CView {
 
   void handleWindowFocusLost();
 
+  /** Updates parameter from host/controller without emitting UI events back to host. */
+  void syncParameterFromHost(int32_t paramId, double plainValue);
+  /** Updates bypass from host/controller, syncs animation timer, and invalidates. */
+  void syncBypassFromHost(bool bypassed);
+  /** Updates transport/DSP telemetry on the faceplate without emitting UI events. */
+  void syncTransportTelemetryFromHost(
+      double bpm,
+      bool playing,
+      double beatPhase,
+      int32_t tapStatus,
+      bool reverseClamped,
+      double reverseRequestedMs,
+      double reverseEffectiveMs);
+
   const warehouse::vstgui_backend::RendererFrameStats& lastRenderStats() const noexcept {
     return lastRenderStats_;
   }

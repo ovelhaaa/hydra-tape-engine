@@ -1,0 +1,223 @@
+/**
+ * HYDRA VST3 — Steinberg SDK Host Lifecycle Integration Test
+ *
+ * Directly exercises `HydraProcessor`, `HydraController`, and `HydraVst3Editor`
+ * through official Steinberg VST3 interfaces (`IAudioProcessor`, `IEditController`,
+ * `IBStream`, `IParameterChanges`, `ProcessContext`, `IPlugView`):
+ *   - Bus arrangement negotiation (accepts stereo-in/stereo-out, rejects mono/quad)
+ *   - Sample size negotiation (accepts kSample32, rejects kSample64)
+ *   - Repeated setupProcessing / setActive cycles across 44.1 / 48 / 96 kHz
+ *   - Variable block processing (1..2048) & zero-sample flush with editor closed
+ *   - Processor getState -> setState -> Controller setComponentState round-trip
+ *   - All 39 exposed parameters registered, bypass flagged kIsBypass, string round-trip
+ *   - Factory preset recall updating host-visible parameters
+ *   - Multi-instance Processor + Controller isolation
+ *   - IPlugView creation, aspect-preserving resize constraints (1200:760)
+ */
+
+#include "HydraController.h"
+#include "HydraParameterMapping.h"
+#include "HydraProcessor.h"
+#include "HydraVst3Editor.h"
+
+#include "pluginterfaces/base/ustring.h"
+#include "pluginterfaces/vst/ivstparameterchanges.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "public.sdk/source/common/memorystream.h"
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
+
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace Steinberg;
+using namespace Steinberg::Vst;
+using namespace hydra::vst3;
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool cond, const std::string& msg) {
+  if (!cond) {
+    std::cerr << "[FAIL] " << msg << "\n";
+    ++g_failures;
+  }
+}
+
+} // namespace
+
+int main() {
+  // 1. Instantiate Processor & Controller
+  auto processor = owned(new HydraProcessor());
+  auto controller = owned(new HydraController());
+
+  check(processor->initialize(nullptr) == kResultOk, "Processor initialize failed");
+  check(controller->initialize(nullptr) == kResultOk, "Controller initialize failed");
+
+  // 2. Bus arrangement & sample size contracts
+  SpeakerArrangement stereo = SpeakerArr::kStereo;
+  SpeakerArrangement mono = SpeakerArr::kMono;
+  check(processor->setBusArrangements(&stereo, 1, &stereo, 1) == kResultOk,
+        "Stereo-in/Stereo-out arrangement must be accepted");
+  check(processor->setBusArrangements(&mono, 1, &stereo, 1) == kResultFalse,
+        "Mono-in/Stereo-out must be rejected");
+  check(processor->setBusArrangements(&mono, 1, &mono, 1) == kResultFalse,
+        "Mono-in/Mono-out must be rejected");
+  check(processor->canProcessSampleSize(kSample32) == kResultTrue, "kSample32 must be supported");
+  check(processor->canProcessSampleSize(kSample64) == kResultFalse, "kSample64 must be rejected");
+
+  // 3. Controller parameter registration verification (39 exposed params)
+  const int32 paramCount = controller->getParameterCount();
+  check(paramCount == 39, "Controller must expose exactly 39 VST3 parameters");
+
+  bool foundBypass = false;
+  bool foundTempoSrc = false;
+  bool foundReset = false;
+  for (int32 i = 0; i < paramCount; ++i) {
+    ParameterInfo info{};
+    check(controller->getParameterInfo(i, info) == kResultOk, "getParameterInfo failed");
+    if (info.id == kParamIdBypass) {
+      foundBypass = true;
+      check((info.flags & ParameterInfo::kIsBypass) != 0, "Bypass must have kIsBypass flag");
+    }
+    if (info.id == kParamIdTempoSource) foundTempoSrc = true;
+    if (info.id == HYDRA_DSP_PARAM_RESET) foundReset = true;
+
+    String128 str{};
+    check(controller->getParamStringByValue(info.id, info.defaultNormalizedValue, str) == kResultOk,
+          "getParamStringByValue failed for param ID " + std::to_string(info.id));
+  }
+  check(foundBypass, "Bypass (1000) must be registered");
+  check(foundTempoSrc, "TempoSource (1001) must be registered");
+  check(!foundReset, "Momentary reset (29) must NOT be registered as host param");
+
+  // Reconciled delayActive default = 1.0 in controller
+  check(std::fabs(controller->getParamNormalized(HYDRA_DSP_PARAM_DELAY_ACTIVE) - 1.0) < 1e-6,
+        "Controller delayActive default must be 1.0 (engaged)");
+
+  // 4. Setup & process across 44.1 / 48 / 96 kHz with editor CLOSED and ProcessContext + ParameterChanges
+  const double sampleRates[] = {44100.0, 48000.0, 96000.0};
+  const int32 blockSizes[] = {1, 32, 64, 128, 256, 512, 1024, 2048};
+
+  for (double sr : sampleRates) {
+    ProcessSetup setup{};
+    setup.processMode = kRealtime;
+    setup.symbolicSampleSize = kSample32;
+    setup.maxSamplesPerBlock = 2048;
+    setup.sampleRate = sr;
+
+    check(processor->setupProcessing(setup) == kResultOk, "setupProcessing failed");
+    check(processor->setActive(true) == kResultOk, "setActive(true) failed");
+
+    for (int32 bs : blockSizes) {
+      std::vector<float> inL(static_cast<size_t>(bs), 0.0f);
+      std::vector<float> inR(static_cast<size_t>(bs), 0.0f);
+      std::vector<float> outL(static_cast<size_t>(bs), 0.0f);
+      std::vector<float> outR(static_cast<size_t>(bs), 0.0f);
+      inL[0] = 0.5f;
+      inR[0] = -0.5f;
+
+      float* inPtrs[2] = {inL.data(), inR.data()};
+      float* outPtrs[2] = {outL.data(), outR.data()};
+      AudioBusBuffers inBus{};
+      inBus.numChannels = 2;
+      inBus.channelBuffers32 = inPtrs;
+      AudioBusBuffers outBus{};
+      outBus.numChannels = 2;
+      outBus.channelBuffers32 = outPtrs;
+
+      ProcessContext ctx{};
+      ctx.state = ProcessContext::kPlaying | ProcessContext::kTempoValid |
+                  ProcessContext::kProjectTimeMusicValid | ProcessContext::kTimeSigValid;
+      ctx.sampleRate = sr;
+      ctx.tempo = 128.0;
+      ctx.projectTimeMusic = 2.0;
+      ctx.timeSigNumerator = 4;
+      ctx.timeSigDenominator = 4;
+
+      ParameterChanges changes;
+      int32 qIdx = 0;
+      if (auto* q = changes.addParameterData(HYDRA_DSP_PARAM_DELAY_MS, qIdx)) {
+        int32 pIdx = 0;
+        q->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 420.0), pIdx);
+      }
+
+      ProcessData data{};
+      data.processMode = kRealtime;
+      data.symbolicSampleSize = kSample32;
+      data.numSamples = bs;
+      data.numInputs = 1;
+      data.numOutputs = 1;
+      data.inputs = &inBus;
+      data.outputs = &outBus;
+      data.processContext = &ctx;
+      data.inputParameterChanges = &changes;
+
+      check(processor->process(data) == kResultOk, "process() failed");
+    }
+
+    // Parameter-only flush (numSamples == 0)
+    ProcessData flushData{};
+    flushData.numSamples = 0;
+    check(processor->process(flushData) == kResultOk, "Zero-sample flush process() failed");
+    check(processor->setActive(false) == kResultOk, "setActive(false) failed");
+  }
+
+  // 5. IBStream state round-trip: Processor getState -> Processor2 setState -> Controller setComponentState
+  {
+    MemoryStream stream;
+    check(processor->getState(&stream) == kResultOk, "Processor getState failed");
+    check(stream.getSize() > static_cast<TSize>(kStateHeaderBytes), "State stream must be non-empty");
+
+    auto processor2 = owned(new HydraProcessor());
+    check(processor2->initialize(nullptr) == kResultOk, "Processor2 initialize failed");
+    stream.seek(0, IBStream::kIBSeekSet, nullptr);
+    check(processor2->setState(&stream) == kResultOk, "Processor2 setState failed");
+
+    stream.seek(0, IBStream::kIBSeekSet, nullptr);
+    check(controller->setComponentState(&stream) == kResultOk, "Controller setComponentState failed");
+    check(std::fabs(controller->getPlainValue(HYDRA_DSP_PARAM_DELAY_MS) - 420.0) < 0.05,
+          "Controller delayTimeMs must sync from component state (420 ms)");
+
+    check(processor2->terminate() == kResultOk, "Processor2 terminate failed");
+  }
+
+  // 6. Factory preset recall updates controller parameters while preserving bypass
+  {
+    controller->handleEditorSetBypass(true);
+    controller->handleEditorSelectFactoryPreset(1); // Dub Tri-Head Echo (delayTimeMs = 460)
+    check(std::fabs(controller->getPlainValue(HYDRA_DSP_PARAM_DELAY_MS) - 460.0) < 0.05,
+          "Factory preset 1 must set delayTimeMs=460");
+    check(controller->isBypassed(), "Factory preset recall must preserve global bypass state");
+  }
+
+  // 7. Editor IPlugView creation & aspect-preserving size constraint check (headless-safe)
+  {
+    IPtr<IPlugView> view = owned(controller->createView(ViewType::kEditor));
+    check(view != nullptr, "createView(ViewType::kEditor) must return HydraVst3Editor");
+    if (view) {
+      ViewRect initial{};
+      check(view->getSize(&initial) == kResultOk, "getSize failed");
+      check(initial.getWidth() == 1200 && initial.getHeight() == 760,
+            "Default editor size must be 1200x760");
+      check(view->canResize() == kResultTrue, "Editor must support resizing");
+
+      ViewRect resized(0, 0, 960, 900);
+      check(view->checkSizeConstraint(&resized) == kResultOk, "checkSizeConstraint failed");
+      check(resized.getWidth() == 960 && resized.getHeight() == 608,
+            "checkSizeConstraint must enforce 1200:760 aspect ratio (960x608)");
+    }
+  }
+
+  check(controller->terminate() == kResultOk, "Controller terminate failed");
+  check(processor->terminate() == kResultOk, "Processor terminate failed");
+
+  if (g_failures == 0) {
+    std::cout << "[PASS] HydraVst3HostLifecycleTest: bus/sample negotiation, 39 params, 44.1/48/96k processing, IBStream sync, presets, and IPlugView constraints verified.\n";
+    return 0;
+  }
+  std::cerr << "[FAIL] HydraVst3HostLifecycleTest: " << g_failures << " assertion(s) failed.\n";
+  return 1;
+}

@@ -400,6 +400,70 @@ bool HydraNativeEditor::isPresetModified() const {
   return ex ? (ex->hydra_ui_get_preset_modified(static_cast<double>(slot_)) != 0.0) : false;
 }
 
+void HydraNativeEditor::setPresetMetadata(int32_t presetIndex, bool modified) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+#if HYDRA_UI_HAS_DIRECT_COMMAND_STORAGE
+  auto* api = hydraUiApiGlobal().get();
+  if (api && api->editors && static_cast<size_t>(slot_) < api->editors->size() &&
+      api->editors->present(static_cast<size_t>(slot_))) {
+    auto edRef = api->editors->readElement(static_cast<size_t>(slot_));
+    if (auto* ed = edRef.get(); ed && ed->state) {
+      const int32_t clamped = std::clamp<int32_t>(presetIndex, 0, 6);
+      ed->state->presetIndex = static_cast<double>(clamped);
+      ed->state->presetModified = modified ? 1.0 : 0.0;
+    }
+  }
+#else
+  (void)presetIndex;
+  (void)modified;
+#endif
+}
+
+void HydraNativeEditor::syncTransportTelemetry(
+    double bpm,
+    bool playing,
+    double beatPhase,
+    int32_t tapStatus,
+    bool reverseClamped,
+    double reverseRequestedMs,
+    double reverseEffectiveMs) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+#if HYDRA_UI_HAS_DIRECT_COMMAND_STORAGE
+  auto* api = hydraUiApiGlobal().get();
+  if (api && api->editors && static_cast<size_t>(slot_) < api->editors->size() &&
+      api->editors->present(static_cast<size_t>(slot_))) {
+    auto edRef = api->editors->readElement(static_cast<size_t>(slot_));
+    if (auto* ed = edRef.get(); ed && ed->state) {
+      if (std::isfinite(bpm) && bpm >= 20.0 && bpm <= 400.0) {
+        ed->state->transportBpm = bpm;
+      }
+      ed->state->transportPlaying = playing ? 1.0 : 0.0;
+      if (std::isfinite(beatPhase)) {
+        ed->state->transportBeatPhase = std::clamp(beatPhase, 0.0, 1.0);
+      }
+      ed->state->tapStatus = static_cast<double>(std::clamp<int32_t>(tapStatus, 0, 3));
+      ed->state->reverseClamped = reverseClamped ? 1.0 : 0.0;
+      if (std::isfinite(reverseRequestedMs) && reverseRequestedMs >= 0.0) {
+        ed->state->reverseRequestedMs = reverseRequestedMs;
+      }
+      if (std::isfinite(reverseEffectiveMs) && reverseEffectiveMs >= 0.0) {
+        ed->state->reverseEffectiveMs = reverseEffectiveMs;
+      }
+    }
+  }
+#else
+  (void)bpm;
+  (void)playing;
+  (void)beatPhase;
+  (void)tapStatus;
+  (void)reverseClamped;
+  (void)reverseRequestedMs;
+  (void)reverseEffectiveMs;
+#endif
+}
+
 bool HydraNativeEditor::pointerDown(
     double logicalX, double logicalY, int32_t modifiers, double timestampMs) {
   if (slot_ < 0) return false;

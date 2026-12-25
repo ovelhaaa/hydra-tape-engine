@@ -1,0 +1,343 @@
+cmake_minimum_required(VERSION 3.22)
+
+# Enforce CMAKE_MSVC_RUNTIME_LIBRARY across all targets including vst3sdk & vstgui (static /MT)
+if(POLICY CMP0091)
+  cmake_policy(SET CMP0091 NEW)
+endif()
+
+option(HYDRA_MSVC_STATIC_RUNTIME "Link static MSVC CRT (/MT) on Windows to avoid DAW DLL conflicts" ON)
+if(WIN32 AND HYDRA_MSVC_STATIC_RUNTIME)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  set(SMTG_USE_STATIC_CRT ON CACHE BOOL "Use static CRT in Steinberg VST3 SDK" FORCE)
+endif()
+
+project(HYDRA_VST3 VERSION 0.3.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+get_filename_component(HYDRA_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(HYDRA_NATIVE_UI_DIR "${HYDRA_REPO_ROOT}/ui/native")
+set(HYDRA_FONTS_SRC_DIR "${HYDRA_NATIVE_UI_DIR}/resources/fonts")
+
+option(HYDRA_GENERATE_GEASTACK_UI "Generate GeaStack C++20 UI sources during build" ON)
+option(HYDRA_BUILD_VST3_TESTS "Build native VST3 CTest verification suites" ON)
+option(HYDRA_RUN_VST_VALIDATOR_POST_BUILD "Run Steinberg validator automatically after building HYDRA.vst3" OFF)
+set(HYDRA_VST3_SDK_DIR "" CACHE PATH "Path to local Steinberg VST3 SDK checkout (pinned tag v3.8.1_build_84)")
+
+# Pinned official Steinberg VST3 SDK release (bundles VSTGUI 4.15.1 matching M2.1)
+set(HYDRA_PINNED_VST3_SDK_TAG "v3.8.1_build_84")
+
+# Disable SDK examples & host-machine symlinking so CI/builds remain hermetically isolated
+set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SMTG_ADD_VSTGUI ON CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VSTGUI_SUPPORT ON CACHE BOOL "" FORCE)
+set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+set(SMTG_RUN_VST_VALIDATOR ${HYDRA_RUN_VST_VALIDATOR_POST_BUILD} CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VST3_VALIDATOR ON CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_TARGET_VARS_LOG OFF CACHE BOOL "" FORCE)
+set(VSTGUI_STANDALONE OFF CACHE BOOL "" FORCE)
+set(VSTGUI_TOOLS OFF CACHE BOOL "" FORCE)
+
+if(HYDRA_VST3_SDK_DIR AND EXISTS "${HYDRA_VST3_SDK_DIR}/CMakeLists.txt")
+  message(STATUS "Using local Steinberg VST3 SDK at: ${HYDRA_VST3_SDK_DIR}")
+  set(VST3_SDK_ROOT "${HYDRA_VST3_SDK_DIR}")
+else()
+  include(FetchContent)
+  message(STATUS "Fetching pinned official Steinberg VST3 SDK (${HYDRA_PINNED_VST3_SDK_TAG})...")
+  FetchContent_Declare(
+    vst3sdk
+    GIT_REPOSITORY https://github.com/steinbergmedia/vst3sdk.git
+    GIT_TAG        ${HYDRA_PINNED_VST3_SDK_TAG}
+    GIT_SHALLOW    TRUE
+  )
+  FetchContent_MakeAvailable(vst3sdk)
+  set(VST3_SDK_ROOT "${vst3sdk_SOURCE_DIR}")
+endif()
+
+add_subdirectory("${VST3_SDK_ROOT}" "${CMAKE_BINARY_DIR}/vst3sdk" EXCLUDE_FROM_ALL)
+smtg_enable_vst3_sdk()
+
+# ---------------------------------------------------------------------------
+# Layer 1: Canonical C++ DSP Engine (unmodified dsp/core, frozen C ABI v1.7)
+# ---------------------------------------------------------------------------
+add_library(hydra_vst3_dsp_core STATIC
+  "${HYDRA_REPO_ROOT}/dsp/core/tape_core.cpp"
+  "${HYDRA_REPO_ROOT}/dsp/core/hydra_dsp_c_api.cpp"
+)
+target_include_directories(hydra_vst3_dsp_core PUBLIC
+  "${HYDRA_REPO_ROOT}/include"
+  "${HYDRA_REPO_ROOT}/dsp/core"
+)
+target_compile_features(hydra_vst3_dsp_core PUBLIC cxx_std_17)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+  target_compile_options(hydra_vst3_dsp_core PRIVATE -ffp-contract=off)
+elseif(MSVC)
+  target_compile_options(hydra_vst3_dsp_core PRIVATE /fp:precise)
+endif()
+
+# ---------------------------------------------------------------------------
+# Layer 2: Pure C++20 VST3 Domain Core (Parameter Contract, State Codec, RT DSP Adapter)
+# ---------------------------------------------------------------------------
+add_library(hydra_vst3_core STATIC
+  source/HydraParameterMapping.cpp
+  source/HydraStateCodec.cpp
+  source/HydraDspAdapter.cpp
+)
+target_include_directories(hydra_vst3_core PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/source"
+)
+target_link_libraries(hydra_vst3_core PUBLIC hydra_vst3_dsp_core)
+if(MSVC)
+  target_compile_options(hydra_vst3_core PRIVATE /W4 /wd4100)
+else()
+  target_compile_options(hydra_vst3_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# ---------------------------------------------------------------------------
+# Layer 3: Build-time GeaStack Native UI Codegen (reuses PR #75/#76 pipeline)
+# ---------------------------------------------------------------------------
+set(HYDRA_GENERATED_UI_DIR "${CMAKE_BINARY_DIR}/generated_ui")
+set(HYDRA_GEASTACK_CPP "${HYDRA_GENERATED_UI_DIR}/hydra_geastack_entry.cpp")
+set(HYDRA_GEASTACK_RUNTIME_H "${HYDRA_GENERATED_UI_DIR}/gea_runtime.h")
+set(HYDRA_GEASTACK_BINDING_H "${HYDRA_GENERATED_UI_DIR}/hydra_ui_generated_binding.hpp")
+set(HYDRA_GEASTACK_MANIFEST "${HYDRA_GENERATED_UI_DIR}/hydra_native_ui_manifest.json")
+
+file(GLOB_RECURSE HYDRA_UI_TS_SOURCES CONFIGURE_DEPENDS
+  "${HYDRA_REPO_ROOT}/ui/hydra/*.ts"
+  "${HYDRA_REPO_ROOT}/ui/warehouse/*.ts"
+)
+set(HYDRA_CODEGEN_SCRIPT "${HYDRA_REPO_ROOT}/scripts/generate_hydra_native_ui.mjs")
+
+if(HYDRA_GENERATE_GEASTACK_UI)
+  find_program(NODE_EXECUTABLE NAMES node node.exe REQUIRED)
+  add_custom_command(
+    OUTPUT
+      "${HYDRA_GEASTACK_CPP}"
+      "${HYDRA_GEASTACK_RUNTIME_H}"
+      "${HYDRA_GEASTACK_BINDING_H}"
+      "${HYDRA_GEASTACK_MANIFEST}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${HYDRA_GENERATED_UI_DIR}"
+    COMMAND "${NODE_EXECUTABLE}" "${HYDRA_CODEGEN_SCRIPT}" --out-dir "${HYDRA_GENERATED_UI_DIR}"
+    DEPENDS
+      "${HYDRA_CODEGEN_SCRIPT}"
+      ${HYDRA_UI_TS_SOURCES}
+    WORKING_DIRECTORY "${HYDRA_REPO_ROOT}"
+    COMMENT "Generating HYDRA GeaStack C++20 native UI for VST3 plugin"
+    VERBATIM
+  )
+  set_source_files_properties(
+    "${HYDRA_GEASTACK_CPP}"
+    "${HYDRA_GEASTACK_RUNTIME_H}"
+    "${HYDRA_GEASTACK_BINDING_H}"
+    "${HYDRA_GEASTACK_MANIFEST}"
+    PROPERTIES GENERATED TRUE
+  )
+  add_custom_target(hydra_vst3_geastack_codegen
+    DEPENDS
+      "${HYDRA_GEASTACK_CPP}"
+      "${HYDRA_GEASTACK_RUNTIME_H}"
+      "${HYDRA_GEASTACK_BINDING_H}"
+      "${HYDRA_GEASTACK_MANIFEST}"
+  )
+else()
+  foreach(_req_file "${HYDRA_GEASTACK_CPP}" "${HYDRA_GEASTACK_RUNTIME_H}" "${HYDRA_GEASTACK_BINDING_H}")
+    if(NOT EXISTS "${_req_file}")
+      message(FATAL_ERROR "HYDRA_GENERATE_GEASTACK_UI=OFF but missing pre-generated file: ${_req_file}")
+    endif()
+  endforeach()
+  add_custom_target(hydra_vst3_geastack_codegen)
+endif()
+
+# ---------------------------------------------------------------------------
+# Layer 4: Shared Native UI Libraries (reused directly from ui/native/)
+# ---------------------------------------------------------------------------
+add_library(hydra_vst3_render_common STATIC
+  "${HYDRA_NATIVE_UI_DIR}/common/WarehouseRenderCommandReader.cpp"
+)
+target_include_directories(hydra_vst3_render_common PUBLIC
+  "${HYDRA_NATIVE_UI_DIR}/common"
+)
+
+add_library(hydra_vst3_native_editor STATIC
+  "${HYDRA_NATIVE_UI_DIR}/common/HydraNativeEditor.cpp"
+)
+target_include_directories(hydra_vst3_native_editor PUBLIC
+  "${HYDRA_NATIVE_UI_DIR}/common"
+)
+target_include_directories(hydra_vst3_native_editor PRIVATE
+  "${HYDRA_GENERATED_UI_DIR}"
+)
+target_link_libraries(hydra_vst3_native_editor PUBLIC hydra_vst3_render_common)
+add_dependencies(hydra_vst3_native_editor hydra_vst3_geastack_codegen)
+set_source_files_properties(
+  "${HYDRA_NATIVE_UI_DIR}/common/HydraNativeEditor.cpp"
+  PROPERTIES OBJECT_DEPENDS
+    "${HYDRA_GEASTACK_CPP};${HYDRA_GEASTACK_RUNTIME_H};${HYDRA_GEASTACK_BINDING_H}"
+)
+
+if(MSVC)
+  target_compile_options(hydra_vst3_native_editor PRIVATE
+    /bigobj
+    /wd4100 /wd4101 /wd4189 /wd4244 /wd4267 /wd4456 /wd4458
+  )
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(hydra_vst3_native_editor PRIVATE
+      -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare
+      -Wno-shadow -Wno-missing-field-initializers -Wno-unused-but-set-variable
+    )
+  endif()
+else()
+  target_compile_options(hydra_vst3_native_editor PRIVATE
+    -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare
+    -Wno-shadow -Wno-missing-field-initializers -Wno-unused-but-set-variable
+  )
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # PR #76 fix: Clang on Linux requires -fsized-deallocation for GeaStack C++20 output
+    target_compile_options(hydra_vst3_native_editor PRIVATE -fsized-deallocation)
+  endif()
+endif()
+
+add_library(hydra_vst3_renderer STATIC
+  "${HYDRA_NATIVE_UI_DIR}/vstgui/WarehouseFontCache.cpp"
+  "${HYDRA_NATIVE_UI_DIR}/vstgui/WarehouseVstguiRenderer.cpp"
+)
+target_include_directories(hydra_vst3_renderer PUBLIC
+  "${HYDRA_NATIVE_UI_DIR}/vstgui"
+)
+target_link_libraries(hydra_vst3_renderer PUBLIC
+  hydra_vst3_render_common
+  vstgui
+)
+if(UNIX AND NOT APPLE)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(HYDRA_FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
+  target_link_libraries(hydra_vst3_renderer PRIVATE PkgConfig::HYDRA_FONTCONFIG dl)
+elseif(WIN32)
+  target_link_libraries(hydra_vst3_renderer PRIVATE gdi32 ole32)
+endif()
+
+add_library(hydra_vst3_view STATIC
+  "${HYDRA_NATIVE_UI_DIR}/vstgui/HydraNativeView.cpp"
+)
+target_include_directories(hydra_vst3_view PUBLIC
+  "${HYDRA_NATIVE_UI_DIR}/vstgui"
+)
+target_link_libraries(hydra_vst3_view PUBLIC
+  hydra_vst3_native_editor
+  hydra_vst3_renderer
+)
+
+# ---------------------------------------------------------------------------
+# Layer 5: HYDRA VST3 Plugin Module (`HYDRA.vst3`)
+# ---------------------------------------------------------------------------
+set(HYDRA_VST3_SOURCES
+  source/HydraPluginIds.h
+  source/HydraProcessor.h
+  source/HydraProcessor.cpp
+  source/HydraController.h
+  source/HydraController.cpp
+  source/HydraVst3Editor.h
+  source/HydraVst3Editor.cpp
+  source/HydraPluginFactory.cpp
+)
+if(WIN32)
+  list(APPEND HYDRA_VST3_SOURCES resources/HydraVst3.rc)
+endif()
+
+smtg_add_vst3plugin(HYDRA ${HYDRA_VST3_SOURCES})
+
+target_include_directories(HYDRA PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/source"
+)
+target_link_libraries(HYDRA PRIVATE
+  sdk
+  vstgui_support
+  hydra_vst3_core
+  hydra_vst3_view
+)
+
+if(WIN32)
+  target_compile_definitions(HYDRA PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_options(HYDRA PRIVATE /W4 /wd4100)
+else()
+  target_compile_options(HYDRA PRIVATE -Wall -Wextra)
+endif()
+
+# Stage bundled OFL fonts & license notices inside HYDRA.vst3/Contents/Resources/
+set(HYDRA_BUNDLE_FONT_FILES
+  "${HYDRA_FONTS_SRC_DIR}/Barlow-Regular.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/Barlow-Medium.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/Barlow-SemiBold.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/Barlow-Bold.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Regular.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Medium.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-SemiBold.ttf"
+  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Bold.ttf"
+)
+set(HYDRA_BUNDLE_LICENSE_FILES
+  "${HYDRA_FONTS_SRC_DIR}/OFL-Barlow.txt"
+  "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlexMono.txt"
+)
+
+add_custom_command(TARGET HYDRA POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E make_directory
+    "$<TARGET_FILE_DIR:HYDRA>/../Resources/Fonts"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory
+    "$<TARGET_FILE_DIR:HYDRA>/../Resources/licenses"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    ${HYDRA_BUNDLE_FONT_FILES}
+    "$<TARGET_FILE_DIR:HYDRA>/../Resources/Fonts/"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    ${HYDRA_BUNDLE_LICENSE_FILES}
+    "$<TARGET_FILE_DIR:HYDRA>/../Resources/licenses/"
+  COMMENT "Staging bundled OFL fonts and licenses into HYDRA.vst3/Contents/Resources"
+)
+
+# ---------------------------------------------------------------------------
+# Layer 6: Automated Native VST3 Verification Suites (CTest)
+# ---------------------------------------------------------------------------
+if(HYDRA_BUILD_VST3_TESTS)
+  enable_testing()
+
+  add_executable(HydraVst3ParamContractTest
+    tests/HydraVst3ParamContractTest.cpp
+  )
+  target_link_libraries(HydraVst3ParamContractTest PRIVATE hydra_vst3_core)
+  add_test(NAME HydraVst3ParamContractTest COMMAND HydraVst3ParamContractTest)
+
+  add_executable(HydraVst3StateCodecTest
+    tests/HydraVst3StateCodecTest.cpp
+  )
+  target_link_libraries(HydraVst3StateCodecTest PRIVATE hydra_vst3_core)
+  add_test(NAME HydraVst3StateCodecTest COMMAND HydraVst3StateCodecTest)
+
+  add_executable(HydraVst3DspEquivalenceTest
+    tests/HydraVst3DspEquivalenceTest.cpp
+  )
+  target_link_libraries(HydraVst3DspEquivalenceTest PRIVATE hydra_vst3_core)
+  add_test(NAME HydraVst3DspEquivalenceTest COMMAND HydraVst3DspEquivalenceTest)
+
+  add_executable(HydraVst3HostLifecycleTest
+    tests/HydraVst3HostLifecycleTest.cpp
+    source/HydraProcessor.cpp
+    source/HydraController.cpp
+    source/HydraVst3Editor.cpp
+  )
+  target_include_directories(HydraVst3HostLifecycleTest PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/source"
+  )
+  target_link_libraries(HydraVst3HostLifecycleTest PRIVATE
+    sdk
+    vstgui_support
+    hydra_vst3_core
+    hydra_vst3_view
+  )
+  if(WIN32)
+    target_compile_definitions(HydraVst3HostLifecycleTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  endif()
+  add_test(NAME HydraVst3HostLifecycleTest COMMAND HydraVst3HostLifecycleTest)
+endif()

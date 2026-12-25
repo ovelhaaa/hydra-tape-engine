@@ -22,9 +22,12 @@
 #include <windows.h>
 #include <objbase.h>
 #include <stdexcept>
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
+#include <dlfcn.h>
+#if defined(__linux__)
 #include <limits.h>
 #include <unistd.h>
+#endif
 #endif
 
 namespace warehouse::vstgui_backend {
@@ -123,6 +126,47 @@ inline std::filesystem::path currentExecutableDir(const char* argv0 = nullptr) {
   return std::filesystem::current_path(ec);
 }
 
+inline std::filesystem::path currentModulePath(const void* symbolInModule) {
+  if (!symbolInModule) return {};
+#if defined(_WIN32)
+  HMODULE hModule = nullptr;
+  if (!GetModuleHandleExW(
+          GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+          reinterpret_cast<LPCWSTR>(symbolInModule),
+          &hModule) ||
+      !hModule) {
+    return {};
+  }
+  std::vector<wchar_t> buf(1024, L'\0');
+  for (;;) {
+    const DWORD len = GetModuleFileNameW(hModule, buf.data(), static_cast<DWORD>(buf.size()));
+    if (len == 0) break;
+    if (len < buf.size() - 1) {
+      return std::filesystem::path(std::wstring(buf.data(), len));
+    }
+    if (buf.size() >= 32768) break;
+    buf.resize(buf.size() * 2, L'\0');
+  }
+  return {};
+#elif defined(__linux__) || defined(__APPLE__)
+  Dl_info info{};
+  if (::dladdr(symbolInModule, &info) != 0 && info.dli_fname && info.dli_fname[0] != '\0') {
+    std::error_code ec;
+    const auto p = std::filesystem::absolute(std::filesystem::path(info.dli_fname), ec);
+    return ec ? std::filesystem::path(info.dli_fname) : p;
+  }
+  return {};
+#else
+  return {};
+#endif
+}
+
+inline std::filesystem::path currentModuleDir(const void* symbolInModule) {
+  const auto mod = currentModulePath(symbolInModule);
+  if (!mod.empty()) return mod.parent_path();
+  return {};
+}
+
 inline std::string findBundledFontDirectory(const char* argv0 = nullptr) {
   std::error_code ec;
   const auto exeDir = currentExecutableDir(argv0);
@@ -145,6 +189,28 @@ inline std::string findBundledFontDirectory(const char* argv0 = nullptr) {
     }
   }
   return {};
+}
+
+inline std::string findBundledFontDirectoryForModule(const void* symbolInModule) {
+  std::error_code ec;
+  const auto modDir = currentModuleDir(symbolInModule);
+  if (!modDir.empty()) {
+    const std::filesystem::path moduleCandidates[] = {
+        // Standard VST3 bundle layout:
+        // HYDRA.vst3/Contents/{x86_64-win|x86_64-linux}/HYDRA.{vst3|so} -> ../Resources/Fonts
+        modDir / ".." / "Resources" / "Fonts",
+        modDir / "Resources" / "Fonts",
+        modDir / ".." / ".." / "Resources" / "Fonts",
+    };
+    for (const auto& candidate : moduleCandidates) {
+      if (candidate.empty()) continue;
+      if (std::filesystem::exists(candidate, ec) && std::filesystem::is_directory(candidate, ec)) {
+        const auto canon = std::filesystem::weakly_canonical(candidate, ec);
+        return pathToUtf8(ec ? candidate : canon);
+      }
+    }
+  }
+  return findBundledFontDirectory(nullptr);
 }
 
 } // namespace warehouse::vstgui_backend

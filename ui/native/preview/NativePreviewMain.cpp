@@ -17,6 +17,6 @@
 namespace {
 
 static VSTGUI::Standalone::Application::Init gHydraPreviewInit(
-    std::make_unique<hydra::native_preview::HydraPreviewAppDelegate>());
+    std::make_unique<hydra::native_ui::HydraNativePreviewApp>());
 
 } // namespace

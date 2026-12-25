@@ -13,6 +13,7 @@
 #include <filesystem>
 
 #if defined(__linux__)
+#include "vstgui/lib/platform/linux/linuxfactory.h"
 #include <fontconfig/fontconfig.h>
 #elif defined(_WIN32)
 #include "vstgui/lib/platform/win32/win32factory.h"
@@ -54,7 +55,8 @@ size_t WarehouseFontCache::registerFontDirectory(const std::string& directoryPat
   if (directoryPath.empty()) return 0;
 
   std::error_code ec;
-  const std::filesystem::path dir = utf8ToPath(directoryPath);
+  const auto dir = std::filesystem::absolute(utf8ToPath(directoryPath), ec);
+  if (ec) return 0;
   if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) {
     return 0;
   }
@@ -77,6 +79,13 @@ size_t WarehouseFontCache::registerFontDirectory(const std::string& directoryPat
   }
 
 #if defined(__linux__)
+  // VSTGUI creates a private Pango font map from <resource path>/Fonts/.
+  // Set its base before the first family query, in addition to process Fontconfig.
+  if (auto* factory = VSTGUI::getPlatformFactory().asLinuxFactory()) {
+    if (dir.filename() == "Fonts") {
+      factory->setResourcePath(pathToUtf8(dir.parent_path()) + "/");
+    }
+  }
   if (FcConfig* cfg = FcConfigGetCurrent()) {
     for (const auto& fontPath : fontPaths) {
       const std::string pathStr = fontPath.string();
@@ -134,8 +143,8 @@ void WarehouseFontCache::refreshAvailableFamilies() {
   if (familiesQueried_) return;
   availableFamilies_.clear();
   VSTGUI::getPlatformFactory().getAllFontFamilies(
-      [this](const VSTGUI::UTF8String& name) {
-        availableFamilies_.emplace_back(name.getString());
+      [this](const std::string& name) {
+        availableFamilies_.push_back(name);
         return true;
       });
   familiesQueried_ = true;

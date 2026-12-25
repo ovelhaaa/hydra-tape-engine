@@ -184,6 +184,21 @@ function main() {
   }
 
   console.log('[hydra-native-ui] Step 3/3: Resolving generated symbols & emitting binding header');
+  // GeaStack 1.0.101's char32_t traits delegate classification to wchar_t.
+  // MSVC STL also reads the traits' _Ch_alpha and _Ch_upper constants.
+  // Inherit those masks from the same STL, only in the Windows build copy.
+  if (process.platform === 'win32') {
+    const header = path.join(outDir, 'gea_runtime.h');
+    const runtime = fs.readFileSync(header, 'utf8');
+    const original = 'struct RegexUnitTraits {';
+    const compatible = 'struct RegexUnitTraits : std::regex_traits<wchar_t> {';
+    if (runtime.includes(original)) {
+      fs.writeFileSync(header + '.tmp', runtime.replace(original, compatible));
+      fs.renameSync(header + '.tmp', header);
+    } else if (!runtime.includes(compatible)) {
+      throw new Error('Unexpected GeaStack regex traits layout. Review the Windows compatibility shim.');
+    }
+  }
   const cppText = fs.readFileSync(genCppPath, 'utf8');
   const cppLines = cppText.split('\n').length;
 

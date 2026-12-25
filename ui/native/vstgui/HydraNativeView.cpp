@@ -47,7 +47,7 @@ int32_t HydraNativeView::translateModifiers(
     out |= warehouse::ui::kPointerModAlt;
   }
   if (mods.has(VSTGUI::ModifierKey::Control) || mods.has(VSTGUI::ModifierKey::Super)) {
-    out |= warehouse::ui::kPointerModCtrl;
+    out |= warehouse::ui::kPointerModRightOrCtrl;
   }
   if (clickCount == 2) {
     out |= warehouse::ui::kPointerModDoubleClick;

@@ -172,6 +172,23 @@ endif()
 # Helper to copy bundled OFL fonts next to any built executable under Resources/Fonts
 function(hydra_copy_bundled_fonts target_name)
   if(EXISTS "${HYDRA_FONTS_SRC_DIR}")
+    # Console tools and tests share bin/. Only the standalone app has its own directory.
+    if(NOT "${target_name}" STREQUAL "HydraNativePreview")
+      if(NOT TARGET hydra_shared_fonts)
+        set(font_dest "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        if(CMAKE_CONFIGURATION_TYPES)
+          string(APPEND font_dest "/$<CONFIG>")
+        endif()
+        add_custom_target(hydra_shared_fonts
+          COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${HYDRA_FONTS_SRC_DIR}" "${font_dest}/Resources/Fonts"
+          COMMENT "Staging shared HYDRA fonts once for console tools and tests"
+          VERBATIM
+        )
+      endif()
+      add_dependencies(${target_name} hydra_shared_fonts)
+      return()
+    endif()
     add_custom_command(TARGET ${target_name} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target_name}>/Resources/Fonts"
       COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -222,6 +239,10 @@ target_compile_definitions(hydra_native_editor PRIVATE
   GEA_RUNTIME_COMPACT_ALLOCATION=1
 )
 target_link_libraries(hydra_native_editor PUBLIC warehouse_render_common)
+# GeaStack uses the sized aligned operator delete overload from <new>.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  target_compile_options(hydra_native_editor PRIVATE -fsized-deallocation)
+endif()
 if(UNIX AND NOT APPLE)
   target_link_libraries(hydra_native_editor PUBLIC pthread)
 endif()

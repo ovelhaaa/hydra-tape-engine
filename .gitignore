@@ -29,6 +29,7 @@ __pycache__/
 *.log
 /tools/phase6-listening-lab/node_modules/
 /node_modules/
+/bun.lock
 /build-geastack-check/
 /build-geastack-proof/
 /build-audio-param-validation/

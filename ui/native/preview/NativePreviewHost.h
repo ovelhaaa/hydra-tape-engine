@@ -8,16 +8,19 @@
 #include "../vstgui/HydraNativeView.h"
 
 #include "vstgui/standalone/include/helpers/appdelegate.h"
-#include "vstgui/standalone/include/helpers/windowlistener.h"
+#include "vstgui/standalone/include/helpers/windowcontroller.h"
 #include "vstgui/standalone/include/iwindow.h"
 
 #include <string>
 
 namespace hydra::native_ui {
 
-class HydraPreviewWindowController : public VSTGUI::Standalone::WindowListenerAdapter {
+class HydraNativePreviewApp;
+
+class HydraPreviewWindowController : public VSTGUI::Standalone::WindowControllerAdapter {
  public:
-  explicit HydraPreviewWindowController(HydraNativeView* view) : view_(view) {}
+  HydraPreviewWindowController(HydraNativeView* view, HydraNativePreviewApp& app)
+      : view_(view), app_(app) {}
 
   void onSizeChanged(
       const VSTGUI::Standalone::IWindow& window,
@@ -30,6 +33,7 @@ class HydraPreviewWindowController : public VSTGUI::Standalone::WindowListenerAd
 
  private:
   HydraNativeView* view_ = nullptr;
+  HydraNativePreviewApp& app_;
 };
 
 class HydraNativePreviewApp : public VSTGUI::Standalone::Application::DelegateAdapter {
@@ -47,7 +51,7 @@ class HydraNativePreviewApp : public VSTGUI::Standalone::Application::DelegateAd
   void reportFatalError(const std::string& message);
 
   VSTGUI::Standalone::WindowPtr window_;
-  HydraNativeView* nativeView_ = nullptr;
+  VSTGUI::SharedPointer<HydraNativeView> nativeView_;
   VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> autoCloseTimer_;
   VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> screenshotTimer_;
 

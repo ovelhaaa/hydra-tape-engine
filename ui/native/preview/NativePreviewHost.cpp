@@ -182,6 +182,7 @@ void HydraPreviewWindowController::onSizeChanged(
     const VSTGUI::CPoint& newSize) {
   if (view_) {
     view_->setViewSize(VSTGUI::CRect(0.0, 0.0, newSize.x, newSize.y), true);
+    view_->setMouseableArea(view_->getViewSize());
     view_->invalid();
   }
 }
@@ -210,6 +211,12 @@ void HydraPreviewWindowController::onClosed(const VSTGUI::Standalone::IWindow& /
     view_->handleWindowFocusLost();
     view_->setWindowVisible(false);
   }
+  // The GDK standalone loop exits VSTGUI without calling the delegate's onQuit.
+  // Release the editor before static GeaStack storage is destroyed.
+  view_ = nullptr;
+#if defined(__linux__)
+  app_.onQuit();
+#endif
   VSTGUI::Standalone::IApplication::instance().quit();
 }
 
@@ -245,18 +252,18 @@ void HydraNativePreviewApp::parseRuntimeOptions() {
 
   const auto& args = VSTGUI::Standalone::IApplication::instance().getCommandLineArguments();
   for (size_t i = 0; i < args.size(); ++i) {
-    const std::string& arg = args[i];
+    const std::string& arg = args[i].getString();
     if ((arg == "--auto-close-ms" || arg == "-auto-close-ms") && i + 1 < args.size()) {
-      const long ms = std::strtol(args[++i].c_str(), nullptr, 10);
+      const long ms = std::strtol(args[++i].getString().c_str(), nullptr, 10);
       if (ms > 0 && ms <= 120000) autoCloseMs_ = static_cast<uint32_t>(ms);
     } else if (arg == "--diag-report" && i + 1 < args.size()) {
-      diagReportPath_ = args[++i];
+      diagReportPath_ = args[++i].getString();
     } else if (arg == "--screenshot" && i + 1 < args.size()) {
-      screenshotPath_ = args[++i];
+      screenshotPath_ = args[++i].getString();
     } else if (arg == "--scale" && i + 1 < args.size()) {
-      requestedScale_ = std::strtod(args[++i].c_str(), nullptr);
+      requestedScale_ = std::strtod(args[++i].getString().c_str(), nullptr);
     } else if (arg == "--fonts-dir" && i + 1 < args.size()) {
-      fontDir_ = args[++i];
+      fontDir_ = args[++i].getString();
     }
   }
 }
@@ -264,7 +271,7 @@ void HydraNativePreviewApp::parseRuntimeOptions() {
 void HydraNativePreviewApp::reportFatalError(const std::string& message) {
   exitStatus_ = 1;
   std::fprintf(stderr, "[HydraNativePreview] FATAL: %s\n", message.c_str());
-  writeDiagnosticReport(true, exitStatus_);
+  if (!diagWritten_) writeDiagnosticReport(true, exitStatus_);
 
 #if defined(_WIN32)
   if (autoCloseMs_ == 0 && diagReportPath_.empty()) {
@@ -374,7 +381,7 @@ void HydraNativePreviewApp::finishLaunching() {
 
   auto view = VSTGUI::makeOwned<HydraNativeView>(
       VSTGUI::CRect(0.0, 0.0, windowWidth_, windowHeight_), fontDir_);
-  nativeView_ = view.get();
+  nativeView_ = view;
   editorInitialized_ = nativeView_->isEditorReady();
   rendererInitialized_ = true;
 
@@ -386,7 +393,7 @@ void HydraNativePreviewApp::finishLaunching() {
 
   nativeView_->editor().renderFrame();
 
-  auto controller = std::make_shared<HydraPreviewWindowController>(nativeView_);
+  auto controller = std::make_shared<HydraPreviewWindowController>(nativeView_.get(), *this);
   window_ = VSTGUI::Standalone::IApplication::instance().createWindow(config, controller);
   if (!window_) {
     reportFatalError("Failed to create native desktop window.");
@@ -395,7 +402,17 @@ void HydraNativePreviewApp::finishLaunching() {
   }
   windowCreated_ = true;
 
-  window_->setContentView(view);
+  // The standalone window owns a CFrame. Retain the view separately until
+  // onQuit has read the final frame counters, even after the frame closes.
+  auto frame = VSTGUI::makeOwned<VSTGUI::CFrame>(
+      VSTGUI::CRect(0, 0, windowWidth_, windowHeight_), nullptr);
+  if (!frame->addView(view.get())) {
+    reportFatalError("Failed to attach HYDRA view to the preview frame.");
+    VSTGUI::Standalone::IApplication::instance().quit();
+    return;
+  }
+  view->remember(); // addView takes ownership of one reference.
+  window_->setContentView(frame);
   window_->show();
   nativeView_->invalid();
 
@@ -405,7 +422,7 @@ void HydraNativePreviewApp::finishLaunching() {
         [this, shotPath](VSTGUI::CVSTGUITimer* timer) {
           timer->stop();
           if (nativeView_) {
-            saveOffscreenPng(nativeView_, shotPath, windowWidth_, windowHeight_);
+            saveOffscreenPng(nativeView_.get(), shotPath, windowWidth_, windowHeight_);
           }
         },
         300u,
@@ -416,8 +433,8 @@ void HydraNativePreviewApp::finishLaunching() {
     autoCloseTimer_ = VSTGUI::makeOwned<VSTGUI::CVSTGUITimer>(
         [this](VSTGUI::CVSTGUITimer* timer) {
           timer->stop();
-          if (window_) {
-            window_->close();
+          if (auto window = window_) {
+            window->close();
           } else {
             VSTGUI::Standalone::IApplication::instance().quit();
           }

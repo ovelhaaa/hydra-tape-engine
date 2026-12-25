@@ -199,16 +199,16 @@ try {
 
       if (scenario.presetIndex > 0) {
         for (let i = 0; i < scenario.presetIndex; i++) {
-          ed.pointerDown(presetNextX, presetY, 0, 100.0 + i * 400.0);
-          ed.pointerUp();
+          ed.onPointerDown(presetNextX, presetY, 0, 100.0 + i * 400.0);
+          ed.onPointerUp();
         }
       }
 
       ed.syncHostBypass(Boolean(scenario.bypassed));
 
       if (scenario.activeTab > 0) {
-        ed.pointerDown(tabCenterX(scenario.activeTab), tabBarY, 0, 100.0);
-        ed.pointerUp();
+        ed.onPointerDown(tabCenterX(scenario.activeTab), tabBarY, 0, 100.0);
+        ed.onPointerUp();
       }
 
       for (const [paramId, value] of scenario.paramOverrides || []) {

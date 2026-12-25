@@ -211,6 +211,12 @@ void HydraPreviewWindowController::onClosed(const VSTGUI::Standalone::IWindow& /
     view_->handleWindowFocusLost();
     view_->setWindowVisible(false);
   }
+  // The GDK standalone loop exits VSTGUI without calling the delegate's onQuit.
+  // Release the editor before static GeaStack storage is destroyed.
+  view_ = nullptr;
+#if defined(__linux__)
+  app_.onQuit();
+#endif
   VSTGUI::Standalone::IApplication::instance().quit();
 }
 
@@ -265,7 +271,7 @@ void HydraNativePreviewApp::parseRuntimeOptions() {
 void HydraNativePreviewApp::reportFatalError(const std::string& message) {
   exitStatus_ = 1;
   std::fprintf(stderr, "[HydraNativePreview] FATAL: %s\n", message.c_str());
-  writeDiagnosticReport(true, exitStatus_);
+  if (!diagWritten_) writeDiagnosticReport(true, exitStatus_);
 
 #if defined(_WIN32)
   if (autoCloseMs_ == 0 && diagReportPath_.empty()) {
@@ -387,7 +393,7 @@ void HydraNativePreviewApp::finishLaunching() {
 
   nativeView_->editor().renderFrame();
 
-  auto controller = std::make_shared<HydraPreviewWindowController>(nativeView_.get());
+  auto controller = std::make_shared<HydraPreviewWindowController>(nativeView_.get(), *this);
   window_ = VSTGUI::Standalone::IApplication::instance().createWindow(config, controller);
   if (!window_) {
     reportFatalError("Failed to create native desktop window.");
@@ -427,8 +433,8 @@ void HydraNativePreviewApp::finishLaunching() {
     autoCloseTimer_ = VSTGUI::makeOwned<VSTGUI::CVSTGUITimer>(
         [this](VSTGUI::CVSTGUITimer* timer) {
           timer->stop();
-          if (window_) {
-            window_->close();
+          if (auto window = window_) {
+            window->close();
           } else {
             VSTGUI::Standalone::IApplication::instance().quit();
           }

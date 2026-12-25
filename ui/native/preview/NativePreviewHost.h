@@ -15,9 +15,12 @@
 
 namespace hydra::native_ui {
 
+class HydraNativePreviewApp;
+
 class HydraPreviewWindowController : public VSTGUI::Standalone::WindowControllerAdapter {
  public:
-  explicit HydraPreviewWindowController(HydraNativeView* view) : view_(view) {}
+  HydraPreviewWindowController(HydraNativeView* view, HydraNativePreviewApp& app)
+      : view_(view), app_(app) {}
 
   void onSizeChanged(
       const VSTGUI::Standalone::IWindow& window,
@@ -30,6 +33,7 @@ class HydraPreviewWindowController : public VSTGUI::Standalone::WindowController
 
  private:
   HydraNativeView* view_ = nullptr;
+  HydraNativePreviewApp& app_;
 };
 
 class HydraNativePreviewApp : public VSTGUI::Standalone::Application::DelegateAdapter {

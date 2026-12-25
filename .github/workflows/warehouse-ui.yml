@@ -236,7 +236,7 @@ jobs:
             libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
             libglib2.0-dev libexpat1-dev libwayland-dev wayland-protocols \
             libgtkmm-3.0-dev libatkmm-1.6-dev libsqlite3-dev \
-            xvfb gdb fonts-dejavu-core
+            xvfb fonts-dejavu-core
 
       - name: Install root Warehouse UI dependencies
         run: npm ci
@@ -264,7 +264,6 @@ jobs:
       - name: Smoke-test standalone desktop HydraNativePreview under Xvfb
         run: |
           HYDRA_PREVIEW_AUTO_CLOSE_MS=1200 xvfb-run -a -s "-screen 0 1920x1080x24" \
-            gdb --batch --return-child-result -ex run -ex "thread apply all bt" --args \
             ./build-native-ui/bin/HydraNativePreview/HydraNativePreview
 
       - name: Upload native VSTGUI rendered PNGs & diagnostics

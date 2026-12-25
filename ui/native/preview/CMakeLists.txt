@@ -239,6 +239,10 @@ target_compile_definitions(hydra_native_editor PRIVATE
   GEA_RUNTIME_COMPACT_ALLOCATION=1
 )
 target_link_libraries(hydra_native_editor PUBLIC warehouse_render_common)
+# GeaStack uses the sized aligned operator delete overload from <new>.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  target_compile_options(hydra_native_editor PRIVATE -fsized-deallocation)
+endif()
 if(UNIX AND NOT APPLE)
   target_link_libraries(hydra_native_editor PUBLIC pthread)
 endif()

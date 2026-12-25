@@ -68,7 +68,7 @@ jobs:
           mkdir -p artifacts/linux-validation
           xvfb-run -a -s "-screen 0 1920x1080x24" \
             ctest --test-dir build-vst3-linux --output-on-failure --verbose
-          ./build-vst3-linux/HydraVst3ParamContractTest \
+          ./build-vst3-linux/bin/Release/HydraVst3ParamContractTest \
             --out-json artifacts/linux-validation/vst3_parameter_mapping_report.json
 
       - name: Audit, validate (Steinberg validator) & package Linux x64 HYDRA.vst3

@@ -272,18 +272,14 @@ endif()
 
 # Stage bundled OFL fonts & license notices inside HYDRA.vst3/Contents/Resources/
 set(HYDRA_BUNDLE_FONT_FILES
-  "${HYDRA_FONTS_SRC_DIR}/Barlow-Regular.ttf"
   "${HYDRA_FONTS_SRC_DIR}/Barlow-Medium.ttf"
-  "${HYDRA_FONTS_SRC_DIR}/Barlow-SemiBold.ttf"
   "${HYDRA_FONTS_SRC_DIR}/Barlow-Bold.ttf"
-  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Regular.ttf"
   "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Medium.ttf"
-  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-SemiBold.ttf"
   "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Bold.ttf"
 )
 set(HYDRA_BUNDLE_LICENSE_FILES
   "${HYDRA_FONTS_SRC_DIR}/OFL-Barlow.txt"
-  "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlexMono.txt"
+  "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlex.txt"
 )
 
 add_custom_command(TARGET HYDRA POST_BUILD
@@ -326,6 +322,7 @@ if(HYDRA_BUILD_VST3_TESTS)
 
   add_executable(HydraVst3HostLifecycleTest
     tests/HydraVst3HostLifecycleTest.cpp
+    source/HydraPluginFactory.cpp
     "${VST3_SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
     source/HydraProcessor.cpp
     source/HydraController.cpp
@@ -335,9 +332,9 @@ if(HYDRA_BUILD_VST3_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
   )
   target_link_libraries(HydraVst3HostLifecycleTest PRIVATE
+    vstgui_support
     sdk
     sdk_hosting
-    vstgui_support
     hydra_vst3_core
     hydra_vst3_view
   )

@@ -42,13 +42,9 @@ if (-not (Test-Path $pluginBinary)) { throw "Missing VST3 binary: $pluginBinary"
 if (-not (Test-Path $fontsDir)) { throw "Missing bundled Fonts directory: $fontsDir" }
 
 $expectedFonts = @(
-  "Barlow-Regular.ttf",
   "Barlow-Medium.ttf",
-  "Barlow-SemiBold.ttf",
   "Barlow-Bold.ttf",
-  "IBMPlexMono-Regular.ttf",
   "IBMPlexMono-Medium.ttf",
-  "IBMPlexMono-SemiBold.ttf",
   "IBMPlexMono-Bold.ttf"
 )
 foreach ($font in $expectedFonts) {

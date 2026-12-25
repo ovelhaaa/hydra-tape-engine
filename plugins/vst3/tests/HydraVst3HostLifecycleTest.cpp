@@ -48,6 +48,9 @@ void check(bool cond, const std::string& msg) {
 
 } // namespace
 
+// The executable has no DLL entry point to provide this SDK module symbol.
+void* moduleHandle = nullptr;
+
 int main() {
   // 1. Instantiate Processor & Controller
   auto processor = owned(new HydraProcessor());

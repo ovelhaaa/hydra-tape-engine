@@ -63,6 +63,13 @@ if(NOT TARGET sdk)
 endif()
 smtg_enable_vst3_sdk()
 
+if(WIN32 AND TARGET validator)
+  # SDK 3.8.1 constructs filesystem::path from narrow UTF-8 in module_win32.cpp.
+  # Match Windows' conversion to the validator's UTF-8 command line. This manifest
+  # belongs to the test executable only, never to the DAW or the plugin.
+  target_sources(validator PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources/validator.manifest")
+endif()
+
 # ---------------------------------------------------------------------------
 # Keep host NaN/Inf checks valid even when the SDK requests fast FP in Release.
 if(MSVC)

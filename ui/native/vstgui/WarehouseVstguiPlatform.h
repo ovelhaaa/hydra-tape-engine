@@ -20,6 +20,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <objbase.h>
+#include <stdexcept>
 #elif defined(__linux__)
 #include <limits.h>
 #include <unistd.h>
@@ -27,8 +29,18 @@
 
 namespace warehouse::vstgui_backend {
 
+#if defined(_WIN32)
+inline thread_local bool releaseVstguiCom = false;
+#endif
+
 inline void initVstguiRuntime() {
 #if defined(_WIN32)
+  // Console renderers have no standalone event loop to initialize COM for WIC.
+  const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(hr) && hr != RPC_E_CHANGED_MODE) {
+    throw std::runtime_error("Could not initialize COM for VSTGUI offscreen rendering");
+  }
+  releaseVstguiCom = SUCCEEDED(hr);
   VSTGUI::init(GetModuleHandleW(nullptr));
 #else
   VSTGUI::init(nullptr);
@@ -37,6 +49,12 @@ inline void initVstguiRuntime() {
 
 inline void exitVstguiRuntime() {
   VSTGUI::exit();
+#if defined(_WIN32)
+  if (releaseVstguiCom) {
+    CoUninitialize();
+    releaseVstguiCom = false;
+  }
+#endif
 }
 
 inline std::filesystem::path utf8ToPath(const std::string& utf8) {

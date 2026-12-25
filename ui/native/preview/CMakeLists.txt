@@ -29,6 +29,7 @@ set(HYDRA_FONTS_SRC_DIR "${HYDRA_UI_NATIVE_DIR}/resources/fonts")
 set(HYDRA_GEN_ENTRY_CPP "${HYDRA_GEN_UI_DIR}/hydra_geastack_entry.cpp")
 set(HYDRA_GEN_BUILTINS_CPP "${HYDRA_GEN_UI_DIR}/gea_runtime_builtins.cpp")
 set(HYDRA_GEN_BINDING_HPP "${HYDRA_GEN_UI_DIR}/hydra_ui_generated_binding.hpp")
+set(HYDRA_GEN_STAMP "${HYDRA_GEN_UI_DIR}/.hydra_ui_gen.stamp")
 
 if(HYDRA_GENERATE_GEASTACK_UI)
   find_program(NODE_EXECUTABLE NAMES node REQUIRED)
@@ -42,6 +43,31 @@ if(HYDRA_GENERATE_GEASTACK_UI)
   if(NOT HYDRA_GEN_RES EQUAL 0)
     message(FATAL_ERROR "Failed to generate GeaStack C++20 UI (exit code ${HYDRA_GEN_RES}). Ensure `npm ci` has been run.")
   endif()
+
+  file(GLOB_RECURSE HYDRA_UI_CANONICAL_TS CONFIGURE_DEPENDS
+    "${HYDRA_REPO_ROOT}/ui/hydra/*.ts"
+    "${HYDRA_REPO_ROOT}/ui/warehouse/*.ts"
+  )
+  set(HYDRA_UI_GEN_DEPENDS
+    ${HYDRA_UI_CANONICAL_TS}
+    "${HYDRA_REPO_ROOT}/scripts/generate_hydra_native_ui.mjs"
+    "${HYDRA_REPO_ROOT}/tsconfig.geastack-hydra.json"
+    "${HYDRA_REPO_ROOT}/node_modules/@geastack/compiler/package.json"
+  )
+  add_custom_command(
+    OUTPUT "${HYDRA_GEN_STAMP}"
+    BYPRODUCTS
+      "${HYDRA_GEN_ENTRY_CPP}"
+      "${HYDRA_GEN_BUILTINS_CPP}"
+      "${HYDRA_GEN_BINDING_HPP}"
+    COMMAND "${NODE_EXECUTABLE}" "${HYDRA_REPO_ROOT}/scripts/generate_hydra_native_ui.mjs"
+            --out-dir "${HYDRA_GEN_UI_DIR}" --if-stale
+    DEPENDS ${HYDRA_UI_GEN_DEPENDS}
+    WORKING_DIRECTORY "${HYDRA_REPO_ROOT}"
+    COMMENT "[HYDRA Native UI] Regenerating GeaStack C++20 editor (inputs changed)"
+    VERBATIM
+  )
+  add_custom_target(hydra_geastack_ui_codegen DEPENDS "${HYDRA_GEN_STAMP}")
 endif()
 
 if(NOT EXISTS "${HYDRA_GEN_ENTRY_CPP}" OR
@@ -109,6 +135,9 @@ add_library(hydra_native_editor STATIC
   "${HYDRA_UI_NATIVE_DIR}/common/HydraNativeEditor.cpp"
   "${HYDRA_GEN_BUILTINS_CPP}"
 )
+if(TARGET hydra_geastack_ui_codegen)
+  add_dependencies(hydra_native_editor hydra_geastack_ui_codegen)
+endif()
 target_include_directories(hydra_native_editor
   PUBLIC
     "${HYDRA_UI_NATIVE_DIR}/common"

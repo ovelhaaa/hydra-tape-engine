@@ -93,6 +93,11 @@ public:
 
   /** Drains all queued UI gesture events into `out` and clears the editor queue. */
   size_t drainEvents(std::vector<warehouse::ui::WarehouseUiEvent>& out);
+  /**
+   * Drains all queued UI gesture events into a caller-provided buffer and clears
+   * the editor queue. If `out == nullptr` or `maxEvents < pendingEventCount()`,
+   * returns 0 without clearing queued events so no events are lost.
+   */
   size_t drainEvents(warehouse::ui::WarehouseUiEvent* out, size_t maxEvents);
   int32_t pendingEventCount() const;
   void clearEvents();

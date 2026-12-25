@@ -472,15 +472,19 @@ size_t HydraNativeEditor::drainEvents(warehouse::ui::WarehouseUiEvent* out, size
   if (!ex) return 0;
   const double s = static_cast<double>(slot_);
   const int32_t n = std::max<int32_t>(0, static_cast<int32_t>(ex->hydra_ui_event_count(s)));
-  const size_t toCopy = (out != nullptr) ? std::min(maxEvents, static_cast<size_t>(n)) : 0u;
-  for (size_t i = 0; i < toCopy; ++i) {
+  if (n == 0) return 0;
+  const size_t count = static_cast<size_t>(n);
+  if (out == nullptr || maxEvents < count) {
+    return 0;
+  }
+  for (size_t i = 0; i < count; ++i) {
     const double di = static_cast<double>(i);
     out[i].type = static_cast<int32_t>(ex->hydra_ui_event_type(s, di));
     out[i].idA = static_cast<int32_t>(ex->hydra_ui_event_id_a(s, di));
     out[i].valA = ex->hydra_ui_event_val_a(s, di);
   }
   ex->hydra_ui_event_clear(s);
-  return toCopy;
+  return count;
 }
 
 int32_t HydraNativeEditor::pendingEventCount() const {

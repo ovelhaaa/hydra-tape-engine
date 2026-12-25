@@ -128,19 +128,17 @@ function main() {
   const builtinsPath = path.join(outDir, 'gea_runtime_builtins.cpp');
   const bindingHppPath = path.join(outDir, 'hydra_ui_generated_binding.hpp');
   const reportPath = path.join(outDir, 'generation_report.json');
+  const stampPath = path.join(outDir, '.hydra_ui_gen.stamp');
 
   if (
     ifStale &&
     !force &&
     fs.existsSync(genCppPath) &&
     fs.existsSync(builtinsPath) &&
-    fs.existsSync(bindingHppPath)
+    fs.existsSync(bindingHppPath) &&
+    fs.existsSync(stampPath)
   ) {
-    const outMtime = Math.min(
-      fs.statSync(genCppPath).mtimeMs,
-      fs.statSync(builtinsPath).mtimeMs,
-      fs.statSync(bindingHppPath).mtimeMs
-    );
+    const stampMtime = fs.statSync(stampPath).mtimeMs;
     const srcMtime = Math.max(
       newestMtimeMs(path.join(ROOT, 'ui/hydra')),
       newestMtimeMs(path.join(ROOT, 'ui/warehouse')),
@@ -148,7 +146,7 @@ function main() {
       newestMtimeMs(PKG_JSON_PATH),
       newestMtimeMs(__filename)
     );
-    if (outMtime >= srcMtime) {
+    if (stampMtime >= srcMtime) {
       console.log(`[hydra-native-ui] Generated C++20 output in ${outDir} is up to date.`);
       return;
     }
@@ -265,6 +263,10 @@ function main() {
     apiGlobal: apiGlobal || null,
   };
   writeIfChanged(reportPath, JSON.stringify(report, null, 2) + '\n');
+  fs.writeFileSync(
+      stampPath,
+      `${pkgJson.version} ${exportsStruct} ${exportsGlobal} ${Date.now()}\n`,
+      'utf8');
 
   console.log(
     `[hydra-native-ui] Success in ${elapsedMs}ms | lines=${cppLines} | exports=${REQUIRED_EXPORT_METHODS.length}/42 | directStorage=${directViewAvailable}`

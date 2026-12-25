@@ -233,28 +233,55 @@ int main(int argc, char** argv) {
       editor.shutdown();
 
       // Emit JSON manifest
-      std::filesystem::create_directories(outDir);
-      std::ofstream rep(outDir / "headless_report.json");
-      rep << "{\n";
-      rep << "  \"zeroCopyView\": " << (zeroCopyView ? "true" : "false") << ",\n";
-      rep << "  \"sansFont\": \"" << renderer.fontCache().resolvedSansFamily() << "\",\n";
-      rep << "  \"monoFont\": \"" << renderer.fontCache().resolvedMonoFamily() << "\",\n";
-      rep << "  \"cachedFonts\": " << renderer.fontCache().cachedFontCount() << ",\n";
-      rep << "  \"fontCacheHits\": " << renderer.fontCache().cacheHits() << ",\n";
-      rep << "  \"fontCacheMisses\": " << renderer.fontCache().cacheMisses() << ",\n";
-      rep << "  \"shots\": [\n";
-      for (size_t i = 0; i < shots.size(); ++i) {
-        const auto& s = shots[i];
-        rep << "    {\"name\": \"" << s.name << "\", \"file\": \"" << s.filename
-            << "\", \"width\": " << s.width << ", \"height\": " << s.height
-            << ", \"scale\": " << s.scale << ", \"commands\": " << s.commandCount
-            << ", \"drawn\": " << s.drawnCommands << ", \"invalid\": " << s.invalidCommands
-            << ", \"editorMs\": " << s.renderEditorMs
-            << ", \"vstguiMs\": " << s.renderVstguiMs << "}"
-            << (i + 1 < shots.size() ? "," : "") << "\n";
+      std::error_code dirEc;
+      std::filesystem::create_directories(outDir, dirEc);
+      const std::filesystem::path reportPath = outDir / "headless_report.json";
+      if (dirEc) {
+        std::fprintf(
+            stderr,
+            "[HydraNativeHeadless] ERROR: Failed to create output directory %s: %s\n",
+            outDir.string().c_str(),
+            dirEc.message().c_str());
+        allOk = false;
+      } else {
+        std::ofstream rep(reportPath);
+        if (!rep) {
+          std::fprintf(
+              stderr,
+              "[HydraNativeHeadless] ERROR: Failed to open report file for writing: %s\n",
+              reportPath.string().c_str());
+          allOk = false;
+        } else {
+          rep << "{\n";
+          rep << "  \"zeroCopyView\": " << (zeroCopyView ? "true" : "false") << ",\n";
+          rep << "  \"sansFont\": \"" << renderer.fontCache().resolvedSansFamily() << "\",\n";
+          rep << "  \"monoFont\": \"" << renderer.fontCache().resolvedMonoFamily() << "\",\n";
+          rep << "  \"cachedFonts\": " << renderer.fontCache().cachedFontCount() << ",\n";
+          rep << "  \"fontCacheHits\": " << renderer.fontCache().cacheHits() << ",\n";
+          rep << "  \"fontCacheMisses\": " << renderer.fontCache().cacheMisses() << ",\n";
+          rep << "  \"shots\": [\n";
+          for (size_t i = 0; i < shots.size(); ++i) {
+            const auto& s = shots[i];
+            rep << "    {\"name\": \"" << s.name << "\", \"file\": \"" << s.filename
+                << "\", \"width\": " << s.width << ", \"height\": " << s.height
+                << ", \"scale\": " << s.scale << ", \"commands\": " << s.commandCount
+                << ", \"drawn\": " << s.drawnCommands << ", \"invalid\": " << s.invalidCommands
+                << ", \"editorMs\": " << s.renderEditorMs
+                << ", \"vstguiMs\": " << s.renderVstguiMs << "}"
+                << (i + 1 < shots.size() ? "," : "") << "\n";
+          }
+          rep << "  ]\n";
+          rep << "}\n";
+          rep.close();
+          if (!rep) {
+            std::fprintf(
+                stderr,
+                "[HydraNativeHeadless] ERROR: Failed while writing or closing report file: %s\n",
+                reportPath.string().c_str());
+            allOk = false;
+          }
+        }
       }
-      rep << "  ]\n";
-      rep << "}\n";
 
       std::printf(
           "[HydraNativeHeadless] Rendered %zu PNGs into %s (sans=%s, mono=%s, cachedFonts=%zu, hits=%llu, misses=%llu)\n",

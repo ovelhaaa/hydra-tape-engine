@@ -4,6 +4,7 @@
 #include "vstgui/lib/cfont.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -105,7 +106,7 @@ private:
   bool familiesDiscovered_ = false;
   std::string sansFamily_;
   std::string monoFamily_;
-  std::vector<std::string> registeredFontFiles_;
+  std::vector<std::filesystem::path> registeredFontFiles_;
   uint64_t hits_ = 0;
   uint64_t misses_ = 0;
 };

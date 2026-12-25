@@ -54,8 +54,7 @@ WarehouseFontCache::~WarehouseFontCache() {
   clear();
 #if defined(_WIN32)
   for (const auto& path : registeredFontFiles_) {
-    std::wstring wpath(path.begin(), path.end());
-    RemoveFontResourceExW(wpath.c_str(), FR_PRIVATE, nullptr);
+    RemoveFontResourceExW(path.c_str(), FR_PRIVATE, nullptr);
   }
   registeredFontFiles_.clear();
 #endif
@@ -106,9 +105,9 @@ void WarehouseFontCache::registerFontDirectory(const std::string& fontDir) {
     if (!entry.is_regular_file(ec)) continue;
     const auto ext = toLowerAscii(entry.path().extension().string());
     if (ext == ".ttf" || ext == ".otf") {
-      const std::wstring wpath = entry.path().wstring();
-      if (AddFontResourceExW(wpath.c_str(), FR_PRIVATE, nullptr) > 0) {
-        registeredFontFiles_.push_back(entry.path().string());
+      const std::filesystem::path fontPath = entry.path();
+      if (AddFontResourceExW(fontPath.c_str(), FR_PRIVATE, nullptr) > 0) {
+        registeredFontFiles_.push_back(fontPath);
       }
     }
   }

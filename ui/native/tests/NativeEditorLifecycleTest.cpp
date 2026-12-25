@@ -162,9 +162,32 @@ int main() {
     const double coarseDelta = afterCoarse - defaultTime;
     check(coarseDelta > 50.0, "upward knob drag increases delay time");
 
+    // Bounded drainEvents preserves queue on null, zero, or undersized buffers
+    const int32_t queuedCount = ed.pendingEventCount();
+    check(queuedCount >= 3, "knob drag queues >= 3 events before drain");
+    check(ed.drainEvents(nullptr, 16) == 0 && ed.pendingEventCount() == queuedCount,
+          "bounded drainEvents(nullptr, N) returns 0 without clearing queue");
+    WarehouseUiEvent smallBuf[2]{};
+    check(ed.drainEvents(smallBuf, 0) == 0 && ed.pendingEventCount() == queuedCount,
+          "bounded drainEvents(buf, 0) returns 0 without clearing queue");
+    check(ed.drainEvents(smallBuf, 2) == 0 && ed.pendingEventCount() == queuedCount,
+          "bounded drainEvents with undersized buffer returns 0 without clearing queue");
+    WarehouseUiEvent fullBuf[16]{};
+    const size_t drainedFixed = ed.drainEvents(fullBuf, 16);
+    check(drainedFixed == static_cast<size_t>(queuedCount) && ed.pendingEventCount() == 0,
+          "bounded drainEvents with sufficient buffer copies all events and clears queue");
+    check(fullBuf[0].type == kUiEventBeginParamEdit && fullBuf[0].idA == 12,
+          "bounded drag begins with BEGIN_PARAM_EDIT");
+    check(fullBuf[drainedFixed - 1].type == kUiEventEndParamEdit && fullBuf[drainedFixed - 1].idA == 12,
+          "bounded drag ends with END_PARAM_EDIT");
+
+    // Vector drainEvents overload remains unaffected
+    ed.pointerDown(kTimeKnobX, kTimeKnobY, kPointerModNone, 150.0);
+    ed.pointerMove(kTimeKnobX, kTimeKnobY - 8.0, kPointerModNone);
+    ed.pointerUp();
     std::vector<WarehouseUiEvent> events;
     ed.drainEvents(events);
-    check(events.size() >= 3, "knob drag emits begin + change + end events");
+    check(events.size() >= 3, "vector drainEvents copies begin + change + end events");
     check(events.front().type == kUiEventBeginParamEdit && events.front().idA == 12,
           "drag begins with BEGIN_PARAM_EDIT");
     check(events.back().type == kUiEventEndParamEdit && events.back().idA == 12,

@@ -1,0 +1,25 @@
+Warehouse Plugins — HYDRA Magnetic Tape Echo
+Native Graphical Preview (v0.2.1) — Third-Party Software & Font Notices
+========================================================================
+
+This portable preview package incorporates the following third-party open-source
+components and fonts. Full license texts are bundled in the `licenses/` directory.
+
+1. VSTGUI 4.15.1
+   - Source: https://github.com/steinbergmedia/vstgui
+   - Pinned Tag: vstgui4_15_1 (commit 5db272256172557818b6158cf0bb2c4410bddb25)
+   - Copyright: (c) Steinberg Media Technologies GmbH
+   - License: BSD 3-Clause License (see licenses/VSTGUI-LICENSE.txt)
+
+2. Barlow Font Family (Barlow-Medium.ttf, Barlow-Bold.ttf)
+   - Designer: Jeremy Tribby
+   - License: SIL Open Font License 1.1 (see licenses/OFL-Barlow.txt)
+
+3. IBM Plex Mono Font Family (IBMPlexMono-Medium.ttf, IBMPlexMono-Bold.ttf)
+   - Copyright: IBM Corp.
+   - License: SIL Open Font License 1.1 (see licenses/OFL-IBMPlex.txt)
+
+4. GeaStack Compiler Runtime
+   - Package: @geastack/compiler@1.0.101
+   - Purpose: Ahead-of-time compilation of the canonical TypeScript HYDRA editor
+     into native C++20 without embedded JavaScript engines or WebView runtimes.

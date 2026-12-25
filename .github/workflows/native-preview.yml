@@ -1,0 +1,355 @@
+name: HYDRA Native Preview & Visual Parity CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "m2*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hydra-native-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-native-preview:
+    name: Linux x64 Native Preview, Sanitizer, Benchmark & Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux VSTGUI, Clang, Cairo, Fontconfig & Xvfb dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            cmake ninja-build pkg-config clang \
+            libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
+            libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
+            libglib2.0-dev libexpat1-dev libwayland-dev wayland-protocols \
+            libgtkmm-3.0-dev libatkmm-1.6-dev libsqlite3-dev \
+            xvfb fonts-dejavu-core
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official VSTGUI 4.15.1 (BSD 3-Clause)
+        run: |
+          git clone --depth 1 --branch vstgui4_15_1 https://github.com/steinbergmedia/vstgui.git /tmp/vstgui-4.15.1
+          test "$(git -C /tmp/vstgui-4.15.1 rev-parse HEAD)" = "5db272256172557818b6158cf0bb2c4410bddb25"
+
+      - name: Verify CMake incremental build-time GeaStack codegen (PR #75 regression gate)
+        run: |
+          node scripts/test_native_incremental_build.mjs \
+            --vstgui-dir /tmp/vstgui-4.15.1 \
+            --build-dir build-native-incremental-test
+
+      - name: Configure & build Linux x64 Release native targets
+        run: |
+          cmake -S ui/native/preview -B build-native-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHYDRA_VSTGUI_DIR=/tmp/vstgui-4.15.1
+          cmake --build build-native-linux -j
+
+      - name: Run all 5 native VSTGUI CTest suites (including NativeViewInteractionTest)
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ctest --test-dir build-native-linux --output-on-failure --verbose
+
+      - name: Render 16 deterministic native visual parity PNGs (Linux Cairo)
+        run: |
+          mkdir -p artifacts/parity-linux artifacts/linux-perf artifacts/linux-diagnostics
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ./build-native-linux/bin/HydraNativeHeadless \
+            --visual-parity \
+            --out-dir artifacts/parity-linux
+
+      - name: Run native CPU performance benchmark (300 frames x 8 scenarios)
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ./build-native-linux/bin/HydraNativeHeadless \
+            --benchmark --frames 300 --warmup 30 \
+            --out-json artifacts/linux-perf/linux_native_performance.json
+
+      - name: Build & run Clang ASan + UBSan native tests (avoiding GCC ASan codegen blowup)
+        env:
+          ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1:abort_on_error=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        run: |
+          cmake -S ui/native/preview -B build-native-linux-san -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_FLAGS="-O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DHYDRA_BUILD_NATIVE_PREVIEW=OFF \
+            -DHYDRA_BUILD_NATIVE_HEADLESS=OFF \
+            -DHYDRA_VSTGUI_DIR=/tmp/vstgui-4.15.1
+          cmake --build build-native-linux-san --target \
+            NativeEditorLifecycleTest NativeRendererCommandTest \
+            NativeRenderingSmokeTest NativeViewInteractionTest -j
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ctest --test-dir build-native-linux-san \
+            -R "^(NativeEditorLifecycleTest|NativeRendererCommandTest|NativeRenderingSmokeTest|NativeViewInteractionTest)$" \
+            --output-on-failure --verbose
+
+      - name: Package Linux x64 portable archive & run Xvfb clean-directory smoke tests
+        run: |
+          bash scripts/package_linux_preview.sh \
+            --build-dir build-native-linux \
+            --out-dir artifacts/linux-package \
+            --diag-dir artifacts/linux-diagnostics \
+            --run-smoke-test
+
+      - name: Upload Linux x64 Native Preview Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-NativePreview-Linux-x64
+          path: |
+            artifacts/linux-package/Warehouse-HYDRA-NativePreview-Linux-x64.tar.gz
+            artifacts/linux-package/Warehouse-HYDRA-NativePreview-Linux-x64.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Upload internal Linux parity renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: _internal-linux-parity-pngs
+          path: artifacts/parity-linux
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload internal Linux performance & diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: _internal-linux-reports
+          path: |
+            artifacts/linux-perf
+            artifacts/linux-diagnostics
+          retention-days: 1
+          if-no-files-found: error
+
+  windows-native-preview:
+    name: Windows x64 Native Preview (clang-cl + /MT), Benchmark & Portable ZIP
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Activate Visual Studio 2022 x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Verify clang-cl & ensure Ninja is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
+            $llvmBin = "C:\Program Files\LLVM\bin"
+            if (Test-Path (Join-Path $llvmBin "clang-cl.exe")) {
+              "$llvmBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              $env:PATH = "$llvmBin;$env:PATH"
+            }
+          }
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          clang-cl --version
+          ninja --version
+          cmake --version
+          dumpbin /? | Select-Object -First 3
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official VSTGUI 4.15.1 (BSD 3-Clause)
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch vstgui4_15_1 https://github.com/steinbergmedia/vstgui.git C:\vstgui-4.15.1
+          $sha = (git -C C:\vstgui-4.15.1 rev-parse HEAD).Trim()
+          if ($sha -ne "5db272256172557818b6158cf0bb2c4410bddb25") {
+            throw "Unexpected VSTGUI commit SHA: $sha"
+          }
+
+      - name: Build Windows x64 Release (clang-cl + /MT), run all 5 CTests & dumpbin audit
+        shell: pwsh
+        run: |
+          pwsh -File scripts/windows/build_native_preview.ps1 `
+            -BuildDir build-native-win `
+            -VstguiDir C:\vstgui-4.15.1 `
+            -BuildType Release
+
+      - name: Render 16 deterministic native visual parity PNGs (Windows Direct2D/DirectWrite)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts\parity-windows, artifacts\windows-perf, artifacts\windows-diagnostics | Out-Null
+          & .\build-native-win\bin\HydraNativeHeadless.exe `
+            --visual-parity `
+            --out-dir artifacts\parity-windows
+          if ($LASTEXITCODE -ne 0) { throw "HydraNativeHeadless --visual-parity failed ($LASTEXITCODE)" }
+
+      - name: Run Windows native CPU performance benchmark (300 frames x 8 scenarios)
+        shell: pwsh
+        run: |
+          & .\build-native-win\bin\HydraNativeHeadless.exe `
+            --benchmark --frames 300 --warmup 30 `
+            --out-json artifacts\windows-perf\windows_native_performance.json
+          if ($LASTEXITCODE -ne 0) { throw "HydraNativeHeadless --benchmark failed ($LASTEXITCODE)" }
+
+      - name: Package Windows x64 portable ZIP & run clean-directory Unicode/spaces smoke tests
+        shell: pwsh
+        run: |
+          pwsh -File scripts/windows/package_windows_preview.ps1 `
+            -BuildDir build-native-win `
+            -OutDir artifacts\windows-package `
+            -DiagOutDir artifacts\windows-diagnostics `
+            -RunSmokeTest
+
+      - name: Upload Windows x64 Native Preview Portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-NativePreview-Windows-x64
+          path: |
+            artifacts/windows-package/Warehouse-HYDRA-NativePreview-Windows-x64.zip
+            artifacts/windows-package/Warehouse-HYDRA-NativePreview-Windows-x64.zip.sha256
+          if-no-files-found: error
+
+      - name: Upload internal Windows parity renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: _internal-windows-parity-pngs
+          path: artifacts/parity-windows
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload internal Windows performance & diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: _internal-windows-reports
+          path: |
+            artifacts/windows-perf
+            artifacts/windows-diagnostics
+          retention-days: 1
+          if-no-files-found: error
+
+  web-native-visual-parity:
+    name: Web Canvas 2D vs. Native VSTGUI Visual Parity Comparison
+    needs: [linux-native-preview, windows-native-preview]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install root Warehouse UI dependencies (esbuild)
+        run: npm ci
+
+      - name: Install Playwright dependencies (listening-lab toolchain)
+        working-directory: tools/phase6-listening-lab
+        run: |
+          npm ci
+          google-chrome --version
+
+      - name: Download Linux & Windows native parity PNGs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: _internal-*-parity-pngs
+          path: artifacts/downloaded-parity
+
+      - name: Capture 16 faceplate-only Web Canvas 2D PNGs (with bundled OFL fonts)
+        env:
+          HYDRA_BROWSER_CHANNEL: chrome
+          NODE_PATH: ${{ github.workspace }}/tools/phase6-listening-lab/node_modules
+        run: |
+          node scripts/capture_web_visual_parity.mjs \
+            --out-dir artifacts/visual-comparison/web
+
+      - name: Compare Web Canvas 2D vs. Linux Native VSTGUI (16 scenarios, 12 regions)
+        run: |
+          python3 scripts/compare_web_native_visual_parity.py \
+            --web-dir artifacts/visual-comparison/web \
+            --native-dir artifacts/downloaded-parity/_internal-linux-parity-pngs \
+            --native-label "Native VSTGUI 4.15.1 (Linux Cairo)" \
+            --out-dir artifacts/visual-comparison/web-vs-linux \
+            --fail-on-threshold
+
+      - name: Compare Web Canvas 2D vs. Windows Native VSTGUI (16 scenarios, 12 regions)
+        run: |
+          python3 scripts/compare_web_native_visual_parity.py \
+            --web-dir artifacts/visual-comparison/web \
+            --native-dir artifacts/downloaded-parity/_internal-windows-parity-pngs \
+            --native-label "Native VSTGUI 4.15.1 (Windows Direct2D/DirectWrite)" \
+            --out-dir artifacts/visual-comparison/web-vs-windows \
+            --fail-on-threshold
+
+      - name: Upload Web vs. Native Visual Comparison Report & Diffs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-Web-Native-Visual-Comparison
+          path: artifacts/visual-comparison
+          if-no-files-found: error
+
+  publish-native-reports:
+    name: Consolidate Cross-Platform Native Performance & Diagnostics
+    needs: [linux-native-preview, windows-native-preview]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download internal Linux & Windows reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: _internal-*-reports
+          path: artifacts/downloaded-reports
+
+      - name: Consolidate performance and diagnostics bundles
+        run: |
+          mkdir -p artifacts/consolidated-performance/linux artifacts/consolidated-performance/windows
+          mkdir -p artifacts/consolidated-diagnostics/linux artifacts/consolidated-diagnostics/windows
+          cp -r artifacts/downloaded-reports/_internal-linux-reports/linux-perf/* artifacts/consolidated-performance/linux/
+          cp -r artifacts/downloaded-reports/_internal-windows-reports/windows-perf/* artifacts/consolidated-performance/windows/
+          cp -r artifacts/downloaded-reports/_internal-linux-reports/linux-diagnostics/* artifacts/consolidated-diagnostics/linux/
+          cp -r artifacts/downloaded-reports/_internal-windows-reports/windows-diagnostics/* artifacts/consolidated-diagnostics/windows/
+
+      - name: Upload Consolidated Native Performance Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-Native-Performance
+          path: artifacts/consolidated-performance
+          if-no-files-found: error
+
+      - name: Upload Consolidated Native Diagnostics Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-Native-Diagnostics
+          path: artifacts/consolidated-diagnostics
+          if-no-files-found: error

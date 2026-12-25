@@ -26,31 +26,26 @@
 - Upgraded the reusable Warehouse UI Kit with light-aware fluted black Bakelite knobs (with brushed aluminum hero caps and local drag micro-windows), recessed switch wells, domed LEDs, and beat-telemetry BPM display.
 - Added 4 M1.2 graphical regression tests (`26/26` Warehouse UI tests PASS), captured and visually verified all **14 required M1.2 screenshots** (`scripts/capture_m1_2_screenshots.mjs`), and verified GeaStack C++20 5-category command parity (`dynamicFallback: false`).
 
-## Milestone M2 — Native Renderer Backend (VSTGUI) & Custom Emblem Finalization
-- Implement `ui/native/hydra_ui_bridge.cpp` and a deterministic native renderer consuming the proven `RenderCommandBuffer` (`1..13`) stream, plus cross-platform pixel verification.
-- Finalize the three-headed continuous magnetic-tape HYDRA emblem artwork and add opt-in read-only peak/RMS telemetry from `hydra-processor.js` without altering DSP audio.
+## Milestone M2 (Implemented — Native VSTGUI 4.15.1 Rendering Foundation, PR #75)
+- Implemented strict four-layer native C++20 UI architecture (`warehouse_render_common`, `hydra_native_editor`, `warehouse_vstgui_renderer`, `hydra_vstgui_view`) consuming the GeaStack-generated HYDRA editor (`opcodes 1..13`, zero-copy `RenderCommandView`).
+- Added standalone `HydraNativePreview`, headless offscreen `HydraNativeHeadless`, bundled OFL fonts (`Barlow` + `IBM Plex Mono`), and initial Linux VSTGUI 4.15.1 CI tests.
 
-## Milestone M3 — Native C++ Bridge & Headless Offscreen Rasterizer
-- Implement `ui/native/hydra_ui_bridge.cpp` wrapping the GeaStack-generated `HydraUiNativeApi` C++20 symbols (building directly on M1.1's verified `hydra_geastack_native_proof.cpp`).
-- Implement deterministic C++ offscreen PNG rasterizer for `RenderCommandBuffer` (`1..13`) and automated Web Canvas vs. Native C++ pixel parity checks.
+## Milestone M2.1 (Implemented Locally — Windows Native Preview, Visual Parity & Release Packaging)
+- **P0 Incremental Codegen Fix:** Replaced configure-time `execute_process()` in `ui/native/preview/CMakeLists.txt` with build-time `add_custom_command(OUTPUT ... DEPENDS ...)` + `OBJECT_DEPENDS`, fixed Windows `tsc` invocation in `scripts/generate_hydra_native_ui.mjs`, and added `scripts/test_native_incremental_build.mjs`.
+- **P0 Windows x64 Portable Preview:** Added `clang-cl` + Ninja + static `/MT` CRT build (`scripts/windows/build_native_preview.ps1`), DirectWrite private font registration (`Win32Factory::setResourceBasePath`), `VSTGUI::init(GetModuleHandleW(nullptr))`, `.rc` + Per-Monitor V2 DPI/UTF-8 `.manifest`, laptop-safe sizing, and portable ZIP packaging (`Warehouse-HYDRA-NativePreview-Windows-x64.zip`) with Unicode/spaces clean-directory smoke tests.
+- **Interaction, Visual Parity & Benchmarks:** Fixed double-click dedup and idle timer suspension, added `NativeViewInteractionTest.cpp`, 16-scenario / 12-region Web Canvas 2D vs. Native VSTGUI comparator (`capture_web_visual_parity.mjs` + `compare_web_native_visual_parity.py`), 300-frame CPU benchmark (`HydraNativeHeadless --benchmark`), Linux portable tarball (`package_linux_preview.sh`), and dedicated `.github/workflows/native-preview.yml` (5 downloadable artifacts, zero `continue-on-error`).
+- **Verification:** Local DSP (`38/38`), web tests (`33/33` non-WASM), GeaStack C++20 lifecycle + UBSan (`58/58`, `51.48 µs/frame` zero-copy), and visual parity comparator self-test (`48` diff PNGs) passed; Windows/Linux VSTGUI builds, package smoke tests, and Playwright visual parity runs await GitHub Actions execution after push. See `M2_1_RESULTS.md` and `HYDRA_NATIVE_PREVIEW_TESTE_PT_BR.md`.
 
-## Milestone M4 — VSTGUI Backend & VST3 Plugin Editor
-- Implement `HydraVstguiRenderer.cpp` decoding opcodes `1..13` onto `VSTGUI::CDrawContext` (modeled on `MorseVstguiRenderer.cpp`).
-- Build VST3 `AudioEffect` + `EditController` linking `hydra_dsp_core` (frozen C ABI v1.7) and the GeaStack-compiled HYDRA editor.
-- Reconcile `delayActive` default between Web (`1`) and C API (`0`), and verify DAW automation (`beginEdit` / `performEdit` / `endEdit`) in REAPER, Ableton Live, and Cubase.
+## Milestone M3 — VST3 Plugin (`AudioEffect` + `EditController`) & DAW Automation
+- Link canonical `hydra_dsp_core` (frozen C ABI v1.7) and `hydra_vstgui_view` inside Steinberg VST3 `AudioEffect` + `EditController`.
+- Wire DAW automation gestures (`beginEdit` / `performEdit` / `endEdit`), reconcile `delayActive` default at the VST3 controller boundary, implement `IBStream` preset state serialization, and validate in REAPER, Ableton Live, and Cubase (see `M2_1_VST3_READINESS.md`).
 
-## Milestone M5 — Preset Manager, A/B Compare & Scaling Modes
-- Full cross-platform user preset bank browser, A/B slot compare, and undo/redo history stack inside `ui/warehouse/` (ported from MORSE's undo/preset patterns).
-- Selectable UI zoom presets (75%, 100%, 125%, 150%) for native VST3 plugin windows.
+## Milestone M4 — macOS Universal2 Native Support, Signing & Preset/Undo Suite
+- Add macOS CoreGraphics/CoreText private bundled font loading, `.vst3` Universal2 (`arm64` + `x86_64`) build, and cross-platform user preset bank browser, A/B compare, and undo/redo history inside `ui/warehouse/`.
 
-## Milestone M6 — Promote Warehouse Editor to Default Web UI
+## Milestone M5 — Promote Warehouse Editor to Default Web UI
 - Once browser audio, MIDI, recording, offline WAV render, and visual regression gates are signed off on desktop & tablet browsers, promote the Warehouse editor to default `/` while preserving legacy UI via `?view=legacy`.
 
-## Milestone M7 — Shared Warehouse UI Kit Extraction
-- Extract `ui/warehouse/` into a shared versioned package consumed by HYDRA, MORSE, and upcoming Warehouse Plugins instruments/effects, ensuring unified ergonomics, theming, and GeaStack C++20 compiler certification across the entire product line.
+## Milestone M6 — Shared Warehouse UI Kit Extraction
+- Extract `ui/warehouse/` and `ui/native/common` + `ui/native/vstgui` into a shared versioned package consumed by HYDRA, MORSE, and upcoming Warehouse Plugins instruments/effects.
 
-## M1.2.1 — Final Industrial Polish (done, see M1_2_1_RESULTS.md)
-Tactile pushbutton family, satin aluminum reels, roller continuity fix, Bakelite knob refinement, token consolidation. Command budget now 1354–1475 of 3072 (guard 1536).
-
-## M2 — Native renderer (planned)
-Follow `NATIVE_VSTGUI_RENDERER_REQUIREMENTS.md`. Before adding visual detail, recover command headroom.

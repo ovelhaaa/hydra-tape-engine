@@ -1,3 +1,7 @@
+/**
+ * HYDRA — VSTGUI CView Binding
+ */
+
 #ifndef HYDRA_NATIVE_VIEW_H
 #define HYDRA_NATIVE_VIEW_H
 
@@ -8,44 +12,43 @@
 #include "vstgui/lib/cvstguitimer.h"
 #include "vstgui/lib/events.h"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <string>
-#include <vector>
 
 namespace hydra::native_ui {
 
-/**
- * VSTGUI CView binding the GeaStack-compiled `HydraNativeEditor` to the
- * generic `WarehouseVstguiRenderer`.
- *
- * Responsibilities:
- *  - Translates native VSTGUI pointer/hover/drag/double-click/Shift-fine/
- *    wheel/leave/cancel/focus-loss events into logical 1200x760 coordinates.
- *  - Drives smooth mechanical tape transport animation via `CVSTGUITimer`
- *    while attached, repainting only when state or animation changes.
- *  - Emits drained `WarehouseUiEvent`s to an optional host callback (decoupled
- *    from any DAW or audio engine).
- *  - Performs ZERO custom HYDRA drawing: all visuals come from the canonical
- *    TypeScript editor's RenderCommandBuffer.
- */
 class HydraNativeView : public VSTGUI::CView {
-public:
-  using EventCallback = std::function<void(const std::vector<warehouse::ui::WarehouseUiEvent>&)>;
-
-  static constexpr uint32_t kDefaultAnimationIntervalMs = 16; // ~60 FPS
+ public:
+  using EventCallback = std::function<void(const warehouse::ui::WarehouseUiEvent&)>;
 
   explicit HydraNativeView(
       const VSTGUI::CRect& size,
-      HydraNativeEditor* editor = nullptr,
-      const std::string& fontDirectory = {});
+      const std::string& bundledFontsDir = {});
   ~HydraNativeView() override;
 
+  bool isEditorReady() const noexcept { return editor_.isInitialized(); }
+
+  HydraNativeEditor& editor() noexcept { return editor_; }
+  const HydraNativeEditor& editor() const noexcept { return editor_; }
+  warehouse::vstgui_backend::WarehouseVstguiRenderer& renderer() noexcept { return renderer_; }
+  const warehouse::vstgui_backend::WarehouseVstguiRenderer& renderer() const noexcept {
+    return renderer_;
+  }
+
+  void setEventCallback(EventCallback cb) { eventCallback_ = std::move(cb); }
+  void setAnimationEnabled(bool enabled);
+  void setWindowVisible(bool visible);
+  bool isAnimationTimerRunning() const noexcept { return animationTimer_ != nullptr; }
+
+  void viewToLogical(const VSTGUI::CPoint& viewPos, double& outX, double& outY) const noexcept;
+  VSTGUI::CRect computeDestinationRect() const noexcept;
+
+  void drawRect(VSTGUI::CDrawContext* context, const VSTGUI::CRect& updateRect) override;
+  void setViewSize(const VSTGUI::CRect& rect, bool invalid = true) override;
   bool attached(VSTGUI::CView* parent) override;
   bool removed(VSTGUI::CView* parent) override;
-
-  void setViewSize(const VSTGUI::CRect& rect, bool invalid = true) override;
-  void drawRect(VSTGUI::CDrawContext* ctx, const VSTGUI::CRect& updateRect) override;
 
   void onMouseDownEvent(VSTGUI::MouseDownEvent& event) override;
   void onMouseMoveEvent(VSTGUI::MouseMoveEvent& event) override;
@@ -56,40 +59,38 @@ public:
   void onMouseWheelEvent(VSTGUI::MouseWheelEvent& event) override;
   void looseFocus() override;
 
-  /** Called by the enclosing host window when deactivated/unfocused. */
   void handleWindowFocusLost();
 
-  /** Enables or disables the internal animation timer (useful for deterministic captures). */
-  void setAnimationTimerEnabled(bool enabled);
-
-  void setEventCallback(EventCallback callback) { eventCallback_ = std::move(callback); }
-
-  HydraNativeEditor* editor() noexcept { return editor_; }
-  const HydraNativeEditor* editor() const noexcept { return editor_; }
-
-  warehouse::vstgui_backend::WarehouseVstguiRenderer& renderer() noexcept { return renderer_; }
-  const warehouse::vstgui_backend::WarehouseVstguiRenderer& renderer() const noexcept {
-    return renderer_;
+  const warehouse::vstgui_backend::RenderStats& lastRenderStats() const noexcept {
+    return lastRenderStats_;
   }
+  uint64_t framesRendered() const noexcept { return framesRendered_; }
+  uint64_t animationTicks() const noexcept { return animationTicks_; }
+  uint64_t totalInvalidCommands() const noexcept { return totalInvalidCommands_; }
 
-  uint64_t paintCount() const noexcept { return paintCount_; }
-  void requestFullRepaint();
-
-private:
+ private:
+  void startAnimationTimer();
+  void stopAnimationTimer();
+  void syncAnimationTimerState();
   void onAnimationTick();
-  void flushPendingEvents();
-  static double steadyClockMs() noexcept;
-  static int32_t mapModifiers(const VSTGUI::Modifiers& mods, bool doubleClick, bool rightClick) noexcept;
+  void dispatchEditorEvents();
+  double elapsedMs() const noexcept;
 
-  std::unique_ptr<HydraNativeEditor> ownedEditor_;
-  HydraNativeEditor* editor_ = nullptr;
-  warehouse::vstgui_backend::WarehouseVstguiRenderer renderer_{};
-  VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> animationTimer_{};
-  bool animationTimerEnabled_ = true;
-  bool frameNeedsRender_ = true;
-  uint64_t paintCount_ = 0;
-  EventCallback eventCallback_{};
-  std::vector<warehouse::ui::WarehouseUiEvent> eventScratch_{};
+  static int32_t translateModifiers(const VSTGUI::Modifiers& mods, uint32_t clickCount = 1) noexcept;
+
+  HydraNativeEditor editor_;
+  warehouse::vstgui_backend::WarehouseVstguiRenderer renderer_;
+  VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> animationTimer_;
+  EventCallback eventCallback_;
+  warehouse::vstgui_backend::RenderStats lastRenderStats_{};
+  std::chrono::steady_clock::time_point startClock_;
+  bool animationEnabled_ = true;
+  bool windowVisible_ = true;
+  bool isAttached_ = false;
+  bool pointerActive_ = false;
+  uint64_t framesRendered_ = 0;
+  uint64_t animationTicks_ = 0;
+  uint64_t totalInvalidCommands_ = 0;
 };
 
 } // namespace hydra::native_ui

@@ -1,51 +1,41 @@
+/**
+ * Warehouse UI — Native VSTGUI Font Registration, Fallback & Caching
+ */
+
 #include "WarehouseFontCache.h"
+#include "WarehouseVstguiPlatform.h"
 
-#include "vstgui/lib/platform/iplatformfont.h"
 #include "vstgui/lib/platform/platformfactory.h"
-
-#if defined(__linux__)
-#include "vstgui/lib/platform/linux/linuxfactory.h"
-#include <fontconfig/fontconfig.h>
-#elif defined(_WIN32)
-#include <windows.h>
-#elif defined(__APPLE__)
-#include <CoreFoundation/CoreFoundation.h>
-#include <CoreText/CoreText.h>
-#endif
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
 
+#if defined(__linux__)
+#include <fontconfig/fontconfig.h>
+#elif defined(_WIN32)
+#include "vstgui/lib/platform/win32/win32factory.h"
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreText/CoreText.h>
+#endif
+
 namespace warehouse::vstgui_backend {
+
 namespace {
 
-const std::vector<std::string>& defaultSansFallbackChain() {
-  static const std::vector<std::string> kChain = {
-      "Barlow",
-      "Space Grotesk",
-      "Helvetica Neue",
-      "Liberation Sans",
-      "DejaVu Sans",
-      "Segoe UI",
-      "Arial",
-      "Sans",
-  };
-  return kChain;
+std::string toLowerAscii(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return s;
 }
 
-const std::vector<std::string>& defaultMonoFallbackChain() {
-  static const std::vector<std::string> kChain = {
-      "IBM Plex Mono",
-      "JetBrains Mono",
-      "Liberation Mono",
-      "DejaVu Sans Mono",
-      "Consolas",
-      "Menlo",
-      "Monospace",
-  };
-  return kChain;
+bool isFontFileExtension(const std::filesystem::path& p) {
+  const std::string ext = toLowerAscii(p.extension().string());
+  return ext == ".ttf" || ext == ".otf";
 }
 
 } // namespace
@@ -53,187 +43,212 @@ const std::vector<std::string>& defaultMonoFallbackChain() {
 WarehouseFontCache::~WarehouseFontCache() {
   clear();
 #if defined(_WIN32)
-  for (const auto& path : registeredFontFiles_) {
-    RemoveFontResourceExW(path.c_str(), FR_PRIVATE, nullptr);
+  for (const auto& widePath : win32RegisteredFonts_) {
+    RemoveFontResourceExW(widePath.c_str(), FR_PRIVATE, nullptr);
   }
-  registeredFontFiles_.clear();
+  win32RegisteredFonts_.clear();
 #endif
 }
 
-std::string WarehouseFontCache::toLowerAscii(const std::string& s) {
-  std::string out = s;
-  for (char& ch : out) {
-    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-  }
-  return out;
-}
+size_t WarehouseFontCache::registerFontDirectory(const std::string& directoryPath) {
+  if (directoryPath.empty()) return 0;
 
-void WarehouseFontCache::registerFontDirectory(const std::string& fontDir) {
-  if (fontDir.empty()) return;
   std::error_code ec;
-  const std::filesystem::path dirPath(fontDir);
-  if (!std::filesystem::exists(dirPath, ec) || !std::filesystem::is_directory(dirPath, ec)) {
-    return;
+  const std::filesystem::path dir = utf8ToPath(directoryPath);
+  if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) {
+    return 0;
+  }
+
+  registeredFontDirectory_ = pathToUtf8(dir);
+  discoveredFontFiles_.clear();
+
+  size_t added = 0;
+  std::vector<std::filesystem::path> fontPaths;
+  for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+    if (ec) break;
+    if (entry.is_regular_file(ec) && isFontFileExtension(entry.path())) {
+      fontPaths.push_back(entry.path());
+    }
+  }
+  std::sort(fontPaths.begin(), fontPaths.end());
+
+  for (const auto& fp : fontPaths) {
+    discoveredFontFiles_.push_back(pathToUtf8(fp.filename()));
   }
 
 #if defined(__linux__)
-  // VSTGUI's Cairo::FontList automatically scans `<resourcePath>/Fonts/` when
-  // initialized. If `fontDir` ends in `Fonts`, set the parent directory as the
-  // LinuxFactory resource path so VSTGUI loads bundled fonts cleanly.
-  if (auto* linuxFactory = VSTGUI::getPlatformFactory().asLinuxFactory()) {
-    std::filesystem::path normalized = std::filesystem::weakly_canonical(dirPath, ec);
-    if (ec) normalized = dirPath;
-    std::filesystem::path resRoot = normalized;
-    if (resRoot.filename() == "Fonts" || resRoot.filename() == "fonts") {
-      resRoot = resRoot.parent_path();
-    }
-    std::string resStr = resRoot.string();
-    if (!resStr.empty() && resStr.back() != '/') {
-      resStr.push_back('/');
-    }
-    if (linuxFactory->getResourcePath().empty()) {
-      linuxFactory->setResourcePath(resStr);
-    }
-  }
-  // Also register directly with Fontconfig in case FontList was already
-  // constructed before registerFontDirectory() was invoked.
   if (FcConfig* cfg = FcConfigGetCurrent()) {
-    FcConfigAppFontAddDir(cfg, reinterpret_cast<const FcChar8*>(fontDir.c_str()));
+    for (const auto& fontPath : fontPaths) {
+      const std::string pathStr = fontPath.string();
+      if (FcConfigAppFontAddFile(cfg, reinterpret_cast<const FcChar8*>(pathStr.c_str())) ==
+          FcTrue) {
+        ++added;
+      }
+    }
   }
 #elif defined(_WIN32)
-  for (const auto& entry : std::filesystem::directory_iterator(dirPath, ec)) {
-    if (!entry.is_regular_file(ec)) continue;
-    const auto ext = toLowerAscii(entry.path().extension().string());
-    if (ext == ".ttf" || ext == ".otf") {
-      const std::filesystem::path fontPath = entry.path();
-      if (AddFontResourceExW(fontPath.c_str(), FR_PRIVATE, nullptr) > 0) {
-        registeredFontFiles_.push_back(fontPath);
+  if (auto* win32Factory = VSTGUI::getPlatformFactory().asWin32Factory()) {
+    const std::string leafLower = toLowerAscii(pathToUtf8(dir.filename()));
+    std::filesystem::path resourceBase = (leafLower == "fonts") ? dir.parent_path() : dir;
+    if (!resourceBase.empty()) {
+      std::string baseUtf8 = pathToUtf8(resourceBase);
+      if (!baseUtf8.empty() && baseUtf8.back() != '\\' && baseUtf8.back() != '/') {
+        baseUtf8.push_back('\\');
       }
+      win32Factory->setResourceBasePath(VSTGUI::UTF8String(baseUtf8));
+    }
+  }
+
+  for (const auto& fontPath : fontPaths) {
+    const std::wstring wide = fontPath.wstring();
+    if (AddFontResourceExW(wide.c_str(), FR_PRIVATE, nullptr) > 0) {
+      win32RegisteredFonts_.push_back(wide);
+      ++added;
     }
   }
 #elif defined(__APPLE__)
-  for (const auto& entry : std::filesystem::directory_iterator(dirPath, ec)) {
-    if (!entry.is_regular_file(ec)) continue;
-    const auto ext = toLowerAscii(entry.path().extension().string());
-    if (ext == ".ttf" || ext == ".otf") {
-      const std::string p = entry.path().string();
-      CFURLRef url = CFURLCreateFromFileSystemRepresentation(
-          kCFAllocatorDefault,
-          reinterpret_cast<const UInt8*>(p.c_str()),
-          static_cast<CFIndex>(p.size()),
-          false);
-      if (url) {
-        CTFontManagerRegisterFontsForURL(url, kCTFontManagerScopeProcess, nullptr);
-        CFRelease(url);
+  for (const auto& fontPath : fontPaths) {
+    const std::string pathStr = fontPath.string();
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(
+        kCFAllocatorDefault,
+        reinterpret_cast<const UInt8*>(pathStr.c_str()),
+        static_cast<CFIndex>(pathStr.size()),
+        false);
+    if (url) {
+      if (CTFontManagerRegisterFontsForURL(url, kCTFontManagerScopeProcess, nullptr)) {
+        ++added;
       }
+      CFRelease(url);
     }
   }
 #endif
 
-  // Invalidate cached family discovery so newly registered fonts are seen.
-  familiesDiscovered_ = false;
-  sansFamily_.clear();
-  monoFamily_.clear();
+  registeredFontFiles_ += added;
+  familiesQueried_ = false;
+  resolvedSans_.clear();
+  resolvedMono_.clear();
+  return added;
 }
 
-void WarehouseFontCache::ensureFamiliesDiscovered() {
-  if (familiesDiscovered_) return;
-  availableFamiliesLower_.clear();
+void WarehouseFontCache::refreshAvailableFamilies() {
+  if (familiesQueried_) return;
+  availableFamilies_.clear();
+  VSTGUI::getPlatformFactory().getAllFontFamilies(
+      [this](const VSTGUI::UTF8String& name) {
+        availableFamilies_.emplace_back(name.getString());
+        return true;
+      });
+  familiesQueried_ = true;
+}
 
-  VSTGUI::getPlatformFactory().getAllFontFamilies([this](const std::string& raw) {
-    if (!raw.empty()) {
-      availableFamiliesLower_.emplace(toLowerAscii(raw), raw);
-    }
-    return true;
-  });
-
-  familiesDiscovered_ = true;
+bool WarehouseFontCache::hasFamilyCaseInsensitive(const std::string& familyName) const {
+  const std::string needle = toLowerAscii(familyName);
+  for (const auto& fam : availableFamilies_) {
+    if (toLowerAscii(fam) == needle) return true;
+  }
+  return false;
 }
 
 std::string WarehouseFontCache::resolveAvailableFamily(
     const std::vector<std::string>& candidates) {
-  if (candidates.empty()) return "Sans";
-  ensureFamiliesDiscovered();
+  refreshAvailableFamilies();
   for (const auto& cand : candidates) {
-    const auto it = availableFamiliesLower_.find(toLowerAscii(cand));
-    if (it != availableFamiliesLower_.end()) {
-      return it->second;
+    if (hasFamilyCaseInsensitive(cand)) {
+      return cand;
     }
   }
-  return candidates.back();
+  return candidates.empty() ? std::string("Sans") : candidates.back();
 }
 
-const std::string& WarehouseFontCache::resolvedSansFamily() {
-  if (sansFamily_.empty()) {
-    sansFamily_ = resolveAvailableFamily(defaultSansFallbackChain());
+std::string WarehouseFontCache::resolvedSansFamily() {
+  if (resolvedSans_.empty()) {
+    resolvedSans_ = resolveAvailableFamily({
+        "Barlow",
+        "Segoe UI",
+        "Liberation Sans",
+        "DejaVu Sans",
+        "Helvetica",
+        "Arial",
+        "Sans",
+    });
   }
-  return sansFamily_;
+  return resolvedSans_;
 }
 
-const std::string& WarehouseFontCache::resolvedMonoFamily() {
-  if (monoFamily_.empty()) {
-    monoFamily_ = resolveAvailableFamily(defaultMonoFallbackChain());
+std::string WarehouseFontCache::resolvedMonoFamily() {
+  if (resolvedMono_.empty()) {
+    resolvedMono_ = resolveAvailableFamily({
+        "IBM Plex Mono",
+        "Consolas",
+        "Liberation Mono",
+        "DejaVu Sans Mono",
+        "Menlo",
+        "Courier New",
+        "Monospace",
+    });
   }
-  return monoFamily_;
+  return resolvedMono_;
 }
 
-VSTGUI::CFontRef WarehouseFontCache::getFont(
-    FontRole role, bool bold, double logicalSizePx, double scale) {
-  const std::string& family =
+bool WarehouseFontCache::isUsingBundledSans() {
+  return toLowerAscii(resolvedSansFamily()) == "barlow";
+}
+
+bool WarehouseFontCache::isUsingBundledMono() {
+  return toLowerAscii(resolvedMonoFamily()) == "ibm plex mono";
+}
+
+VSTGUI::SharedPointer<VSTGUI::CFontDesc> WarehouseFontCache::getFont(
+    FontRole role,
+    bool bold,
+    double logicalSizePx,
+    double scaleFactor) {
+  const std::string family =
       (role == FontRole::Mono) ? resolvedMonoFamily() : resolvedSansFamily();
 
-  const double safeScale = (std::isfinite(scale) && scale > 0.0) ? scale : 1.0;
-  const double scaledPx = std::clamp(logicalSizePx * safeScale, 4.0, 512.0);
-  // Quantize to 0.5 px increments to preserve fine fractional typography (e.g. 9.2, 10.5)
-  // while maintaining high cache hit rates across steady view sizes.
-  const int32_t sizeHalfPx = std::max<int32_t>(8, static_cast<int32_t>(std::lround(scaledPx * 2.0)));
+  const double safeScale = (std::isfinite(scaleFactor) && scaleFactor > 0.05) ? scaleFactor : 1.0;
+  const double safeSize = std::max(1.0, logicalSizePx * safeScale);
+  const int32_t quantizedTenths = std::max<int32_t>(10, static_cast<int32_t>(std::lround(safeSize * 10.0)));
+  const int32_t style = bold ? VSTGUI::kBoldFace : VSTGUI::kNormalFace;
 
-  FontKey key{family, sizeHalfPx, bold};
-  const auto it = cache_.find(key);
-  if (it != cache_.end()) {
-    ++hits_;
+  FontCacheKey key{family, style, quantizedTenths};
+  if (auto it = cache_.find(key); it != cache_.end()) {
+    ++cacheHits_;
     return it->second;
   }
 
-  ++misses_;
-  const VSTGUI::CCoord finalSize = static_cast<VSTGUI::CCoord>(sizeHalfPx) * 0.5;
-  const int32_t style = bold ? VSTGUI::kBoldFace : VSTGUI::kNormalFace;
-  auto* font = new VSTGUI::CFontDesc(family.c_str(), finalSize, style);
+  ++cacheMisses_;
+  const double fontPx = static_cast<double>(quantizedTenths) * 0.1;
+  auto font = VSTGUI::makeOwned<VSTGUI::CFontDesc>(family.c_str(), fontPx, style);
   cache_.emplace(std::move(key), font);
   return font;
 }
 
-VSTGUI::CFontRef WarehouseFontCache::getFontWithFallbackList(
-    const std::vector<std::string>& preferredFamilies,
+VSTGUI::SharedPointer<VSTGUI::CFontDesc> WarehouseFontCache::getFontWithFallbackList(
+    const std::vector<std::string>& fallbackFamilies,
     bool bold,
     double logicalSizePx,
-    double scale) {
-  const std::string family = resolveAvailableFamily(preferredFamilies);
-  const double safeScale = (std::isfinite(scale) && scale > 0.0) ? scale : 1.0;
-  const double scaledPx = std::clamp(logicalSizePx * safeScale, 4.0, 512.0);
-  const int32_t sizeHalfPx = std::max<int32_t>(8, static_cast<int32_t>(std::lround(scaledPx * 2.0)));
+    double scaleFactor) {
+  const std::string family = resolveAvailableFamily(fallbackFamilies);
+  const double safeScale = (std::isfinite(scaleFactor) && scaleFactor > 0.05) ? scaleFactor : 1.0;
+  const double safeSize = std::max(1.0, logicalSizePx * safeScale);
+  const int32_t quantizedTenths = std::max<int32_t>(10, static_cast<int32_t>(std::lround(safeSize * 10.0)));
+  const int32_t style = bold ? VSTGUI::kBoldFace : VSTGUI::kNormalFace;
 
-  FontKey key{family, sizeHalfPx, bold};
-  const auto it = cache_.find(key);
-  if (it != cache_.end()) {
-    ++hits_;
+  FontCacheKey key{family, style, quantizedTenths};
+  if (auto it = cache_.find(key); it != cache_.end()) {
+    ++cacheHits_;
     return it->second;
   }
 
-  ++misses_;
-  const VSTGUI::CCoord finalSize = static_cast<VSTGUI::CCoord>(sizeHalfPx) * 0.5;
-  const int32_t style = bold ? VSTGUI::kBoldFace : VSTGUI::kNormalFace;
-  auto* font = new VSTGUI::CFontDesc(family.c_str(), finalSize, style);
+  ++cacheMisses_;
+  const double fontPx = static_cast<double>(quantizedTenths) * 0.1;
+  auto font = VSTGUI::makeOwned<VSTGUI::CFontDesc>(family.c_str(), fontPx, style);
   cache_.emplace(std::move(key), font);
   return font;
 }
 
 void WarehouseFontCache::clear() {
-  for (auto& kv : cache_) {
-    if (kv.second) {
-      kv.second->forget();
-    }
-  }
   cache_.clear();
 }
 

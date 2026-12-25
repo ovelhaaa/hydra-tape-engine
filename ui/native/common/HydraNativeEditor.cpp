@@ -195,10 +195,12 @@ HydraNativeEditor::HydraNativeEditor(HydraNativeEditor&& other) noexcept
       viewportWidth_(other.viewportWidth_),
       viewportHeight_(other.viewportHeight_),
       usingDirectView_(other.usingDirectView_),
+      animationPaused_(other.animationPaused_),
       currentView_(other.currentView_),
       fallbackBuffer_(std::move(other.fallbackBuffer_)) {
   other.slot_ = -1;
   other.usingDirectView_ = false;
+  other.animationPaused_ = false;
   other.currentView_ = warehouse::ui::WarehouseRenderCommandView{};
 }
 
@@ -209,10 +211,12 @@ HydraNativeEditor& HydraNativeEditor::operator=(HydraNativeEditor&& other) noexc
     viewportWidth_ = other.viewportWidth_;
     viewportHeight_ = other.viewportHeight_;
     usingDirectView_ = other.usingDirectView_;
+    animationPaused_ = other.animationPaused_;
     currentView_ = other.currentView_;
     fallbackBuffer_ = std::move(other.fallbackBuffer_);
     other.slot_ = -1;
     other.usingDirectView_ = false;
+    other.animationPaused_ = false;
     other.currentView_ = warehouse::ui::WarehouseRenderCommandView{};
   }
   return *this;
@@ -287,7 +291,7 @@ void HydraNativeEditor::refreshCommandViewLocked() {
 }
 
 bool HydraNativeEditor::tick(double timestampMs) {
-  if (slot_ < 0) return false;
+  if (slot_ < 0 || isAnimationPaused()) return false;
   std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
   auto* ex = exportsLocked();
   if (!ex) return false;
@@ -337,6 +341,42 @@ bool HydraNativeEditor::isBypassed() const {
   std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
   auto* ex = exportsLocked();
   return ex ? (ex->hydra_ui_get_bypass(static_cast<double>(slot_)) != 0.0) : false;
+}
+
+void HydraNativeEditor::setAnimationPaused(bool paused) {
+  animationPaused_ = paused;
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+#if HYDRA_UI_HAS_DIRECT_COMMAND_STORAGE
+  auto* api = hydraUiApiGlobal().get();
+  if (api && api->editors && static_cast<size_t>(slot_) < api->editors->size() &&
+      api->editors->present(static_cast<size_t>(slot_))) {
+    auto edRef = api->editors->readElement(static_cast<size_t>(slot_));
+    if (auto* ed = edRef.get(); ed && ed->state) {
+      const double next = paused ? 1.0 : 0.0;
+      if (ed->state->animationPaused != next) {
+        ed->state->animationPaused = next;
+        ed->state->lastAnimTimeMs = -1.0;
+      }
+    }
+  }
+#endif
+}
+
+bool HydraNativeEditor::isAnimationPaused() const {
+  if (slot_ < 0) return animationPaused_;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+#if HYDRA_UI_HAS_DIRECT_COMMAND_STORAGE
+  auto* api = hydraUiApiGlobal().get();
+  if (api && api->editors && static_cast<size_t>(slot_) < api->editors->size() &&
+      api->editors->present(static_cast<size_t>(slot_))) {
+    const auto& edRef = api->editors->readElement(static_cast<size_t>(slot_));
+    if (const auto* ed = edRef.get(); ed && ed->state) {
+      return ed->state->animationPaused != 0.0;
+    }
+  }
+#endif
+  return animationPaused_;
 }
 
 int32_t HydraNativeEditor::activeTab() const {

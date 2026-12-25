@@ -1,304 +1,464 @@
 /**
- * HYDRA Magnetic Tape Echo — Headless / Offscreen Native VSTGUI Renderer
- *
- * Renders the real GeaStack-compiled HYDRA editor (and optional 13-opcode
- * graphical parity fixture) through `WarehouseVstguiRenderer` into a real
- * `VSTGUI::COffscreenContext` without requiring an X11 display server, DAW,
- * or browser runtime, and exports real PNG images + JSON metrics.
+ * HYDRA — Headless / Offscreen Native VSTGUI Renderer & Benchmark Harness
  */
 
 #include "../common/HydraNativeEditor.h"
 #include "../common/WarehouseRenderCommandReader.h"
+#include "../vstgui/WarehouseVstguiPlatform.h"
 #include "../vstgui/WarehouseVstguiRenderer.h"
 
 #include "vstgui/lib/cbitmap.h"
 #include "vstgui/lib/coffscreencontext.h"
 #include "vstgui/lib/platform/platformfactory.h"
-#include "vstgui/lib/vstguiinit.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <numeric>
+#include <sstream>
 #include <string>
 #include <vector>
 
-namespace {
+#if defined(__linux__)
+#include <cairo/cairo.h>
+#include "vstgui/lib/platform/linux/cairobitmap.h"
+#endif
 
-using namespace VSTGUI;
+using namespace hydra::native_ui;
 using namespace warehouse::ui;
 using namespace warehouse::vstgui_backend;
-using namespace hydra::native_ui;
 
-// Authoritative logical hit coordinates matching ui/hydra/editor/HydraLayout.ts
-constexpr double kPresetNextX = 636.0 + 310.0 - 28.0 * 0.5;
-constexpr double kPresetNextY = 26.0 + 38.0 * 0.5;
-constexpr double kBypassBtnX = 1072.0 + 100.0 * 0.5;
-constexpr double kBypassBtnY = 26.0 + 38.0 * 0.5;
-constexpr double kHead1BtnX = 806.0 + (346.0 / 3.0) * 0.5;
-constexpr double kHeadBtnY = 90.0 + 40.0 + 19.0;
-constexpr double kFreezeBtnX = 806.0 + 176.0 + 10.0 + 88.0;
-constexpr double kFreezeBtnY = 90.0 + 158.0 + 44.0 + 10.0 + 19.0;
-constexpr double kTimeKnobX = 36.0 + (624.0 / 5.0) * 0.5;
-constexpr double kTimeKnobY = 368.0 + 114.0;
+namespace {
+
 constexpr double kTabBarY = 368.0 + 40.0 + 16.0;
+constexpr double tabCenterX(int idx) {
+  return 712.0 + (static_cast<double>(idx) + 0.5) * (454.0 / 5.0);
+}
+constexpr double kPresetNextX = 636.0 + 310.0 - 14.0;
+constexpr double kPresetY = 26.0 + 19.0;
 
-bool saveBitmapPng(CBitmap* bitmap, const std::filesystem::path& outPath) {
-  if (!bitmap || !bitmap->getPlatformBitmap()) return false;
-  auto pngBytes =
-      getPlatformFactory().createBitmapMemoryPNGRepresentation(bitmap->getPlatformBitmap());
-  if (pngBytes.empty()) return false;
-  std::filesystem::create_directories(outPath.parent_path());
-  std::ofstream ofs(outPath, std::ios::binary);
-  if (!ofs) return false;
-  ofs.write(
-      reinterpret_cast<const char*>(pngBytes.data()),
-      static_cast<std::streamsize>(pngBytes.size()));
-  return ofs.good();
+void selectTab(HydraNativeEditor& ed, int tabIndex) {
+  ed.pointerDown(tabCenterX(tabIndex), kTabBarY, kPointerModNone, 100.0);
+  ed.pointerUp();
 }
 
-struct RenderedShot {
-  std::string name;
-  std::string filename;
-  int32_t width = 0;
-  int32_t height = 0;
-  double scale = 1.0;
-  int32_t commandCount = 0;
-  uint64_t drawnCommands = 0;
-  uint64_t invalidCommands = 0;
-  double renderEditorMs = 0.0;
-  double renderVstguiMs = 0.0;
+void selectPresetByIndex(HydraNativeEditor& ed, int targetPresetIndex) {
+  for (int i = 0; i < targetPresetIndex; ++i) {
+    ed.pointerDown(kPresetNextX, kPresetY, kPointerModNone, 100.0 + i * 400.0);
+    ed.pointerUp();
+  }
+}
+
+bool saveOffscreenPng(VSTGUI::COffscreenContext* ctx, const std::filesystem::path& outPath) {
+  if (!ctx) return false;
+  auto* bmp = ctx->getBitmap();
+  if (!bmp || !bmp->getPlatformBitmap()) return false;
+
+  if (outPath.has_parent_path()) {
+    std::error_code ec;
+    std::filesystem::create_directories(outPath.parent_path(), ec);
+  }
+
+#if defined(__linux__)
+  if (auto cairoBmp = bmp->getPlatformBitmap().cast<VSTGUI::Cairo::Bitmap>()) {
+    if (cairo_surface_t* surface = cairoBmp->getSurface()) {
+      const std::string utf8 = pathToUtf8(outPath);
+      return cairo_surface_write_to_png(surface, utf8.c_str()) == CAIRO_STATUS_SUCCESS;
+    }
+  }
+#endif
+  auto pngData = VSTGUI::getPlatformFactory().createBitmapMemoryPNGRepresentation(
+      bmp->getPlatformBitmap());
+  if (pngData.empty()) return false;
+  std::ofstream out(outPath, std::ios::binary | std::ios::trunc);
+  if (!out) return false;
+  out.write(reinterpret_cast<const char*>(pngData.data()), static_cast<std::streamsize>(pngData.size()));
+  return out.good();
+}
+
+const char* currentPlatformName() {
+#if defined(_WIN32)
+  return "windows-x64";
+#elif defined(__APPLE__)
+  return "macos";
+#elif defined(__linux__)
+  return "linux-x64";
+#else
+  return "unknown";
+#endif
+}
+
+struct VisualScenarioSpec {
+  const char* id;
+  const char* filename;
+  int width;
+  int height;
+  double scale;
+  int presetIndex;
+  int activeTab;
+  bool bypassed;
+  bool pauseAnimation;
+  double fixedTickMs;
+  std::vector<std::pair<int32_t, double>> paramOverrides;
 };
 
-bool renderViewToPng(
-    WarehouseVstguiRenderer& renderer,
-    const WarehouseRenderCommandView& view,
-    double scale,
-    const std::filesystem::path& outPath,
-    RenderedShot& shot) {
-  const double lw = view.logicalWidth;
-  const double lh = view.logicalHeight;
-  const double pw = std::round(lw * scale);
-  const double ph = std::round(lh * scale);
-  shot.width = static_cast<int32_t>(pw);
-  shot.height = static_cast<int32_t>(ph);
-  shot.scale = scale;
-  shot.commandCount = view.commandCount;
-
-  auto offscreen = COffscreenContext::create(CPoint(pw, ph), 1.0);
-  if (!offscreen) return false;
-
-  const CRect rect(0.0, 0.0, pw, ph);
-  const auto t0 = std::chrono::steady_clock::now();
-  offscreen->beginDraw();
-  const auto stats = renderer.render(offscreen.get(), view, rect, rect);
-  offscreen->endDraw();
-  const auto t1 = std::chrono::steady_clock::now();
-
-  shot.drawnCommands = stats.drawnCommands;
-  shot.invalidCommands = stats.skippedInvalidCommands;
-  shot.renderVstguiMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
-
-  return saveBitmapPng(offscreen->getBitmap(), outPath);
+std::vector<VisualScenarioSpec> buildVisualParityScenarios() {
+  return {
+      {"01_default", "01_default.png", 1200, 760, 1.0, 0, 0, false, true, 0.0, {}},
+      {"02_all_heads", "02_all_heads.png", 1200, 760, 1.0, 0, 0, false, true, 0.0,
+       {{16, 7.0}, {18, 1.0}}},
+      {"03_tape", "03_tape.png", 1200, 760, 1.0, 0, 1, false, true, 0.0,
+       {{1, 24.0}, {3, 18.0}}},
+      {"04_reverse", "04_reverse.png", 1200, 760, 1.0, 0, 2, false, true, 0.0,
+       {{23, 1.0}}},
+      {"05_warp", "05_warp.png", 1200, 760, 1.0, 0, 3, false, true, 0.0,
+       {{30, 1.0}, {31, 1.35}}},
+      {"06_spring", "06_spring.png", 1200, 760, 1.0, 0, 4, false, true, 0.0,
+       {{25, 1.0}}},
+      {"07_freeze", "07_freeze.png", 1200, 760, 1.0, 0, 0, false, true, 0.0,
+       {{22, 1.0}, {21, 1.0}}},
+      {"08_bypass", "08_bypass.png", 1200, 760, 1.0, 0, 0, true, true, 0.0, {}},
+      {"09_preset_dub", "09_preset_dub.png", 1200, 760, 1.0, 2, 0, false, true, 0.0, {}},
+      {"10_knob_minimum", "10_knob_minimum.png", 1200, 760, 1.0, 0, 0, false, true, 0.0,
+       {{12, 10.0}, {13, 0.0}, {14, 0.0}, {15, 0.0}, {17, 0.0}}},
+      {"11_knob_maximum", "11_knob_maximum.png", 1200, 760, 1.0, 0, 0, false, true, 0.0,
+       {{12, 2000.0}, {13, 100.0}, {14, 100.0}, {15, 100.0}, {17, 100.0}}},
+      {"12_reels_fixed_position", "12_reels_fixed_position.png", 1200, 760, 1.0, 0, 0, false, false, 600.0,
+       {{5, 80.0}, {16, 5.0}}},
+      {"13_scale_75", "13_scale_75.png", 900, 570, 0.75, 0, 0, false, true, 0.0, {}},
+      {"14_scale_125", "14_scale_125.png", 1500, 950, 1.25, 0, 0, false, true, 0.0, {}},
+      {"15_scale_150", "15_scale_150.png", 1800, 1140, 1.5, 0, 0, false, true, 0.0, {}},
+      {"16_scale_200", "16_scale_200.png", 2400, 1520, 2.0, 0, 0, false, true, 0.0, {}},
+  };
 }
 
-bool captureEditorShot(
-    HydraNativeEditor& editor,
+int runVisualParityCapture(
     WarehouseVstguiRenderer& renderer,
-    const std::string& name,
-    double scale,
-    const std::filesystem::path& outDir,
-    std::vector<RenderedShot>& shots) {
-  const auto t0 = std::chrono::steady_clock::now();
-  editor.renderFrame();
-  const auto t1 = std::chrono::steady_clock::now();
+    const std::filesystem::path& outDir) {
+  std::error_code ec;
+  std::filesystem::create_directories(outDir, ec);
+  const auto scenarios = buildVisualParityScenarios();
 
-  RenderedShot shot{};
-  shot.name = name;
-  shot.filename = name + ".png";
-  shot.renderEditorMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  std::ostringstream manifest;
+  manifest << "{\n";
+  manifest << "  \"renderer\": \"VSTGUI-4.15.1-Native\",\n";
+  manifest << "  \"platform\": \"" << currentPlatformName() << "\",\n";
+  manifest << "  \"resolvedSansFont\": \"" << renderer.fontCache().resolvedSansFamily() << "\",\n";
+  manifest << "  \"resolvedMonoFont\": \"" << renderer.fontCache().resolvedMonoFamily() << "\",\n";
+  manifest << "  \"usingBundledSans\": " << (renderer.fontCache().isUsingBundledSans() ? "true" : "false") << ",\n";
+  manifest << "  \"usingBundledMono\": " << (renderer.fontCache().isUsingBundledMono() ? "true" : "false") << ",\n";
+  manifest << "  \"scenarios\": [\n";
 
-  const bool ok =
-      renderViewToPng(renderer, editor.commands(), scale, outDir / shot.filename, shot);
-  if (ok) {
-    shots.push_back(shot);
+  for (size_t i = 0; i < scenarios.size(); ++i) {
+    const auto& sc = scenarios[i];
+    HydraNativeEditor ed;
+    if (!ed.initialize()) {
+      std::fprintf(stderr, "[HydraNativeHeadless] FATAL: editor init failed on %s\n", sc.id);
+      return 1;
+    }
+
+    if (sc.presetIndex > 0) selectPresetByIndex(ed, sc.presetIndex);
+    ed.setBypass(sc.bypassed);
+    if (sc.activeTab > 0) selectTab(ed, sc.activeTab);
+    for (const auto& kv : sc.paramOverrides) ed.setParameter(kv.first, kv.second);
+
+    if (sc.fixedTickMs > 0.0) {
+      ed.setAnimationPaused(false);
+      ed.tick(1000.0);
+      const int steps = static_cast<int>(std::round(sc.fixedTickMs / 20.0));
+      for (int s = 1; s <= steps; ++s) ed.tick(1000.0 + static_cast<double>(s) * 20.0);
+      ed.setAnimationPaused(true);
+    } else {
+      ed.setAnimationPaused(sc.pauseAnimation);
+    }
+
+    ed.setViewport(static_cast<double>(sc.width), static_cast<double>(sc.height));
+    const int32_t cmdCount = ed.renderFrame();
+    const auto validation = WarehouseRenderCommandReader::validateStream(ed.commands());
+    if (!validation.isCompletelyValid()) {
+      std::fprintf(stderr, "[HydraNativeHeadless] FATAL: invalid commands in %s\n", sc.id);
+      return 1;
+    }
+
+    auto offscreen = VSTGUI::COffscreenContext::create(
+        VSTGUI::CPoint(static_cast<double>(sc.width), static_cast<double>(sc.height)), 1.0);
+    if (!offscreen) {
+      std::fprintf(stderr, "[HydraNativeHeadless] FATAL: offscreen context failed on %s\n", sc.id);
+      return 1;
+    }
+
+    const VSTGUI::CRect rect(0.0, 0.0, static_cast<double>(sc.width), static_cast<double>(sc.height));
+    offscreen->beginDraw();
+    const auto stats = renderer.render(offscreen.get(), ed.commands(), rect, rect);
+    offscreen->endDraw();
+
+    if (stats.skippedInvalidCommands != 0) {
+      std::fprintf(stderr, "[HydraNativeHeadless] FATAL: skipped %d invalid commands in %s\n",
+                   stats.skippedInvalidCommands, sc.id);
+      return 1;
+    }
+
+    const auto outPng = outDir / sc.filename;
+    if (!saveOffscreenPng(offscreen.get(), outPng)) {
+      std::fprintf(stderr, "[HydraNativeHeadless] FATAL: failed writing %s\n", pathToUtf8(outPng).c_str());
+      return 1;
+    }
+
+    std::printf(
+        "[HydraNativeHeadless:parity] %s (%dx%d) cmds=%d drawn=%d -> %s\n",
+        sc.id, sc.width, sc.height, cmdCount, stats.drawnCommands, sc.filename);
+
+    manifest << "    {\"id\": \"" << sc.id << "\", \"file\": \"" << sc.filename
+             << "\", \"width\": " << sc.width << ", \"height\": " << sc.height
+             << ", \"scale\": " << sc.scale << ", \"commands\": " << cmdCount
+             << ", \"drawnCommands\": " << stats.drawnCommands
+             << ", \"invalidCommands\": " << stats.skippedInvalidCommands << "}"
+             << (i + 1 < scenarios.size() ? "," : "") << "\n";
   }
-  return ok;
+
+  manifest << "  ]\n}\n";
+  std::ofstream mf(outDir / "native_visual_parity_manifest.json", std::ios::binary | std::ios::trunc);
+  mf << manifest.str();
+  return 0;
+}
+
+struct StatsSummary {
+  double meanUs = 0.0;
+  double medianUs = 0.0;
+  double p95Us = 0.0;
+  double p99Us = 0.0;
+  double maxUs = 0.0;
+};
+
+StatsSummary summarizeUs(std::vector<double> samples) {
+  StatsSummary s{};
+  if (samples.empty()) return s;
+  std::sort(samples.begin(), samples.end());
+  const double sum = std::accumulate(samples.begin(), samples.end(), 0.0);
+  auto pct = [&](double p) -> double {
+    const size_t idx = std::min(samples.size() - 1, static_cast<size_t>(std::floor(p * samples.size())));
+    return samples[idx];
+  };
+  s.meanUs = sum / static_cast<double>(samples.size());
+  s.medianUs = pct(0.50);
+  s.p95Us = pct(0.95);
+  s.p99Us = pct(0.99);
+  s.maxUs = samples.back();
+  return s;
+}
+
+void writeSummaryJson(std::ostringstream& js, const StatsSummary& s) {
+  js << std::fixed << std::setprecision(2)
+     << "{\"meanUs\": " << s.meanUs
+     << ", \"medianUs\": " << s.medianUs
+     << ", \"p95Us\": " << s.p95Us
+     << ", \"p99Us\": " << s.p99Us
+     << ", \"maxUs\": " << s.maxUs
+     << ", \"meanMs\": " << std::setprecision(4) << (s.meanUs / 1000.0)
+     << ", \"p95Ms\": " << (s.p95Us / 1000.0) << "}";
+}
+
+int runPerformanceBenchmark(
+    WarehouseVstguiRenderer& renderer,
+    const std::filesystem::path& outJsonPath,
+    int measuredFrames,
+    int warmupFrames) {
+  struct BenchCase {
+    const char* name;
+    int width;
+    int height;
+    int activeTab;
+    bool allHeads;
+    bool knobDrag;
+    bool paused;
+  };
+
+  const std::vector<BenchCase> cases = {
+      {"default_100", 1200, 760, 0, false, false, false},
+      {"tape_tab_100", 1200, 760, 1, false, false, false},
+      {"warp_tab_100", 1200, 760, 3, false, false, false},
+      {"all_heads_100", 1200, 760, 0, true, false, false},
+      {"knob_drag_100", 1200, 760, 0, false, true, false},
+      {"scale_150", 1800, 1140, 0, true, false, false},
+      {"scale_200", 2400, 1520, 0, true, false, false},
+      {"paused_idle_100", 1200, 760, 0, false, false, true},
+  };
+
+  std::ostringstream js;
+  js << "{\n";
+  js << "  \"benchmark\": \"HYDRA-Native-VSTGUI-CPU-Benchmark\",\n";
+  js << "  \"platform\": \"" << currentPlatformName() << "\",\n";
+  js << "  \"warmupFrames\": " << warmupFrames << ",\n";
+  js << "  \"measuredFrames\": " << measuredFrames << ",\n";
+  js << "  \"resolvedSansFont\": \"" << renderer.fontCache().resolvedSansFamily() << "\",\n";
+  js << "  \"resolvedMonoFont\": \"" << renderer.fontCache().resolvedMonoFamily() << "\",\n";
+  js << "  \"notes\": \"Measures synchronous CPU time (GeaStack command gen, zero-copy view access, VSTGUI offscreen draw submission). Does not include GPU presentation or display vsync.\",\n";
+  js << "  \"scenarios\": {\n";
+
+  for (size_t cIdx = 0; cIdx < cases.size(); ++cIdx) {
+    const auto& bc = cases[cIdx];
+    HydraNativeEditor ed;
+    if (!ed.initialize()) return 1;
+    if (bc.activeTab > 0) selectTab(ed, bc.activeTab);
+    if (bc.allHeads) {
+      ed.setParameter(16, 7.0);
+      ed.setParameter(18, 1.0);
+    }
+    ed.setAnimationPaused(bc.paused);
+    ed.setViewport(static_cast<double>(bc.width), static_cast<double>(bc.height));
+
+    auto offscreen = VSTGUI::COffscreenContext::create(
+        VSTGUI::CPoint(static_cast<double>(bc.width), static_cast<double>(bc.height)), 1.0);
+    if (!offscreen) return 1;
+    const VSTGUI::CRect rect(0.0, 0.0, static_cast<double>(bc.width), static_cast<double>(bc.height));
+
+    for (int w = 0; w < warmupFrames; ++w) {
+      if (!bc.paused) ed.tick(1000.0 + w * 16.6667);
+      ed.renderFrame();
+      offscreen->beginDraw();
+      renderer.render(offscreen.get(), ed.commands(), rect, rect);
+      offscreen->endDraw();
+    }
+
+    std::vector<double> genUs, viewUs, drawUs, fullUs;
+    genUs.reserve(static_cast<size_t>(measuredFrames));
+    viewUs.reserve(static_cast<size_t>(measuredFrames));
+    drawUs.reserve(static_cast<size_t>(measuredFrames));
+    fullUs.reserve(static_cast<size_t>(measuredFrames));
+
+    int32_t lastCmds = 0;
+    int32_t idleDirtyTicks = 0;
+
+    for (int i = 0; i < measuredFrames; ++i) {
+      const auto tFrame0 = std::chrono::steady_clock::now();
+      const bool ticked = ed.tick(5000.0 + i * 16.6667);
+      if (bc.paused && ticked) ++idleDirtyTicks;
+      if (bc.knobDrag) {
+        const double sweep = 200.0 + 1600.0 * (static_cast<double>(i % 60) / 59.0);
+        ed.setParameter(12, sweep);
+      }
+
+      const auto tGen0 = std::chrono::steady_clock::now();
+      lastCmds = ed.renderFrame();
+      const auto tGen1 = std::chrono::steady_clock::now();
+
+      const auto& view = ed.commands();
+      const int32_t safeCount = WarehouseRenderCommandReader::safeCommandCount(view);
+      const auto tView1 = std::chrono::steady_clock::now();
+
+      offscreen->beginDraw();
+      const auto stats = renderer.render(offscreen.get(), view, rect, rect);
+      offscreen->endDraw();
+      const auto tEnd = std::chrono::steady_clock::now();
+
+      (void)safeCount;
+      (void)stats;
+
+      genUs.push_back(std::chrono::duration<double, std::micro>(tGen1 - tGen0).count());
+      viewUs.push_back(std::chrono::duration<double, std::micro>(tView1 - tGen1).count());
+      drawUs.push_back(std::chrono::duration<double, std::micro>(tEnd - tView1).count());
+      fullUs.push_back(std::chrono::duration<double, std::micro>(tEnd - tFrame0).count());
+    }
+
+    const auto sGen = summarizeUs(genUs);
+    const auto sView = summarizeUs(viewUs);
+    const auto sDraw = summarizeUs(drawUs);
+    const auto sFull = summarizeUs(fullUs);
+
+    std::printf(
+        "[HydraNativeHeadless:bench] %-16s (%dx%d) cmds=%d | gen=%.1fus (p95=%.1fus) | "
+        "draw=%.2fms (p95=%.2fms) | full=%.2fms (p95=%.2fms)\n",
+        bc.name, bc.width, bc.height, lastCmds,
+        sGen.meanUs, sGen.p95Us,
+        sDraw.meanUs / 1000.0, sDraw.p95Us / 1000.0,
+        sFull.meanUs / 1000.0, sFull.p95Us / 1000.0);
+
+    js << "    \"" << bc.name << "\": {\n";
+    js << "      \"width\": " << bc.width << ", \"height\": " << bc.height
+       << ", \"commandCount\": " << lastCmds
+       << ", \"zeroCopyView\": " << (ed.usesZeroCopyCommandView() ? "true" : "false")
+       << ", \"idleDirtyTicks\": " << idleDirtyTicks << ",\n";
+    js << "      \"geastackCommandGen\": "; writeSummaryJson(js, sGen); js << ",\n";
+    js << "      \"commandViewAccess\": "; writeSummaryJson(js, sView); js << ",\n";
+    js << "      \"vstguiDrawSubmission\": "; writeSummaryJson(js, sDraw); js << ",\n";
+    js << "      \"fullCpuFrame\": "; writeSummaryJson(js, sFull); js << "\n";
+    js << "    }" << (cIdx + 1 < cases.size() ? "," : "") << "\n";
+  }
+
+  js << "  }\n}\n";
+
+  if (!outJsonPath.empty()) {
+    if (outJsonPath.has_parent_path()) {
+      std::error_code ec;
+      std::filesystem::create_directories(outJsonPath.parent_path(), ec);
+    }
+    std::ofstream out(outJsonPath, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      std::fprintf(stderr, "[HydraNativeHeadless] Failed to write benchmark JSON: %s\n",
+                   pathToUtf8(outJsonPath).c_str());
+      return 1;
+    }
+    out << js.str();
+  }
+  return 0;
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
-  std::filesystem::path outDir = "artifacts/m2-native-renders";
-  std::string fontDir;
-  double scale = 1.0;
+  std::filesystem::path outDir = std::filesystem::current_path() / "native-renders";
+  std::filesystem::path outJsonPath;
+  std::string explicitFontDir;
+  bool visualParityMode = false;
+  bool benchmarkMode = false;
+  int measuredFrames = 300;
+  int warmupFrames = 30;
 
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--out-dir") == 0 && i + 1 < argc) {
-      outDir = argv[++i];
-    } else if (std::strcmp(argv[i], "--font-dir") == 0 && i + 1 < argc) {
-      fontDir = argv[++i];
-    } else if (std::strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
-      scale = std::max(0.5, std::min(3.0, std::atof(argv[++i])));
+      outDir = utf8ToPath(argv[++i]);
+    } else if (std::strcmp(argv[i], "--out-json") == 0 && i + 1 < argc) {
+      outJsonPath = utf8ToPath(argv[++i]);
+    } else if (std::strcmp(argv[i], "--fonts-dir") == 0 && i + 1 < argc) {
+      explicitFontDir = argv[++i];
+    } else if (std::strcmp(argv[i], "--visual-parity") == 0) {
+      visualParityMode = true;
+    } else if (std::strcmp(argv[i], "--benchmark") == 0) {
+      benchmarkMode = true;
+    } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
+      measuredFrames = std::max(10, std::atoi(argv[++i]));
+    } else if (std::strcmp(argv[i], "--warmup") == 0 && i + 1 < argc) {
+      warmupFrames = std::max(1, std::atoi(argv[++i]));
     }
   }
 
-  if (fontDir.empty()) {
-    const std::filesystem::path exeDir = std::filesystem::path(argv[0]).parent_path();
-    const std::filesystem::path candidates[] = {
-        exeDir / "Resources" / "Fonts",
-        std::filesystem::current_path() / "ui" / "native" / "resources" / "fonts",
-    };
-    for (const auto& c : candidates) {
-      std::error_code ec;
-      if (std::filesystem::exists(c, ec) && std::filesystem::is_directory(c, ec)) {
-        fontDir = c.string();
-        break;
-      }
-    }
-  }
-
-  VSTGUI::init(nullptr);
-  int exitCode = 0;
+  initVstguiRuntime();
+  int rc = 0;
 
   {
     WarehouseVstguiRenderer renderer;
+    const std::string fontDir =
+        explicitFontDir.empty() ? findBundledFontDirectory(argv[0]) : explicitFontDir;
     if (!fontDir.empty()) {
       renderer.fontCache().registerFontDirectory(fontDir);
     }
 
-    HydraNativeEditor editor;
-    if (!editor.initialize()) {
-      std::fprintf(stderr, "[HydraNativeHeadless] FATAL: HydraNativeEditor::initialize() failed.\n");
-      exitCode = 2;
+    if (visualParityMode) {
+      rc = runVisualParityCapture(renderer, outDir);
+    } else if (benchmarkMode) {
+      if (outJsonPath.empty()) outJsonPath = outDir / "native_performance_benchmark.json";
+      rc = runPerformanceBenchmark(renderer, outJsonPath, measuredFrames, warmupFrames);
     } else {
-      std::vector<RenderedShot> shots;
-      bool allOk = true;
-
-      // 1. Default faceplate (1x and 2x HiDPI)
-      allOk &= captureEditorShot(editor, renderer, "01_default_1x", scale, outDir, shots);
-      allOk &= captureEditorShot(editor, renderer, "02_default_2x_hidpi", 2.0, outDir, shots);
-
-      // 2. Multi-head + dragged TIME knob state
-      editor.pointerDown(kHead1BtnX, kHeadBtnY, kPointerModNone, 100.0);
-      editor.pointerUp();
-      editor.pointerDown(kTimeKnobX, kTimeKnobY, kPointerModNone, 200.0);
-      editor.pointerMove(kTimeKnobX, kTimeKnobY - 48.0, kPointerModNone);
-      allOk &= captureEditorShot(editor, renderer, "03_dragging_knob_head1_3", scale, outDir, shots);
-      editor.pointerUp();
-
-      // 3. Switch across Tape, Reverse, Warp, Spring tabs
-      const char* tabNames[4] = {"04_tab_tape", "05_tab_reverse", "06_tab_warp", "07_tab_spring"};
-      for (int t = 1; t <= 4; ++t) {
-        const double tabX = 712.0 + (static_cast<double>(t) + 0.5) * (454.0 / 5.0);
-        editor.pointerDown(tabX, kTabBarY, kPointerModNone, 300.0 + t * 50.0);
-        editor.pointerUp();
-        allOk &= captureEditorShot(editor, renderer, tabNames[t - 1], scale, outDir, shots);
-      }
-
-      // Return to ECHO tab
-      const double echoTabX = 712.0 + 0.5 * (454.0 / 5.0);
-      editor.pointerDown(echoTabX, kTabBarY, kPointerModNone, 600.0);
-      editor.pointerUp();
-
-      // 4. Bypass active
-      editor.pointerDown(kBypassBtnX, kBypassBtnY, kPointerModNone, 700.0);
-      editor.pointerUp();
-      allOk &= captureEditorShot(editor, renderer, "08_bypass_active", scale, outDir, shots);
-      editor.setBypass(false);
-
-      // 5. Freeze active
-      editor.pointerDown(kFreezeBtnX, kFreezeBtnY, kPointerModNone, 800.0);
-      editor.pointerUp();
-      allOk &= captureEditorShot(editor, renderer, "09_freeze_active", scale, outDir, shots);
-      editor.pointerDown(kFreezeBtnX, kFreezeBtnY, kPointerModNone, 850.0);
-      editor.pointerUp();
-
-      // 6. Preset 1 (Dub Tri-Head Echo) + animated tape reel progression
-      editor.pointerDown(kPresetNextX, kPresetNextY, kPointerModNone, 900.0);
-      editor.pointerUp();
-      editor.tick(1000.0);
-      editor.tick(1250.0);
-      allOk &= captureEditorShot(editor, renderer, "10_preset1_reels_t1250", scale, outDir, shots);
-      editor.tick(1500.0);
-      editor.tick(1750.0);
-      allOk &= captureEditorShot(editor, renderer, "11_preset1_reels_t1750", scale, outDir, shots);
-
-      const bool zeroCopyView = editor.usesZeroCopyCommandView();
-      editor.clearEvents();
-      editor.shutdown();
-
-      // Emit JSON manifest
-      std::error_code dirEc;
-      std::filesystem::create_directories(outDir, dirEc);
-      const std::filesystem::path reportPath = outDir / "headless_report.json";
-      if (dirEc) {
-        std::fprintf(
-            stderr,
-            "[HydraNativeHeadless] ERROR: Failed to create output directory %s: %s\n",
-            outDir.string().c_str(),
-            dirEc.message().c_str());
-        allOk = false;
-      } else {
-        std::ofstream rep(reportPath);
-        if (!rep) {
-          std::fprintf(
-              stderr,
-              "[HydraNativeHeadless] ERROR: Failed to open report file for writing: %s\n",
-              reportPath.string().c_str());
-          allOk = false;
-        } else {
-          rep << "{\n";
-          rep << "  \"zeroCopyView\": " << (zeroCopyView ? "true" : "false") << ",\n";
-          rep << "  \"sansFont\": \"" << renderer.fontCache().resolvedSansFamily() << "\",\n";
-          rep << "  \"monoFont\": \"" << renderer.fontCache().resolvedMonoFamily() << "\",\n";
-          rep << "  \"cachedFonts\": " << renderer.fontCache().cachedFontCount() << ",\n";
-          rep << "  \"fontCacheHits\": " << renderer.fontCache().cacheHits() << ",\n";
-          rep << "  \"fontCacheMisses\": " << renderer.fontCache().cacheMisses() << ",\n";
-          rep << "  \"shots\": [\n";
-          for (size_t i = 0; i < shots.size(); ++i) {
-            const auto& s = shots[i];
-            rep << "    {\"name\": \"" << s.name << "\", \"file\": \"" << s.filename
-                << "\", \"width\": " << s.width << ", \"height\": " << s.height
-                << ", \"scale\": " << s.scale << ", \"commands\": " << s.commandCount
-                << ", \"drawn\": " << s.drawnCommands << ", \"invalid\": " << s.invalidCommands
-                << ", \"editorMs\": " << s.renderEditorMs
-                << ", \"vstguiMs\": " << s.renderVstguiMs << "}"
-                << (i + 1 < shots.size() ? "," : "") << "\n";
-          }
-          rep << "  ]\n";
-          rep << "}\n";
-          rep.close();
-          if (!rep) {
-            std::fprintf(
-                stderr,
-                "[HydraNativeHeadless] ERROR: Failed while writing or closing report file: %s\n",
-                reportPath.string().c_str());
-            allOk = false;
-          }
-        }
-      }
-
-      std::printf(
-          "[HydraNativeHeadless] Rendered %zu PNGs into %s (sans=%s, mono=%s, cachedFonts=%zu, hits=%llu, misses=%llu)\n",
-          shots.size(),
-          outDir.string().c_str(),
-          renderer.fontCache().resolvedSansFamily().c_str(),
-          renderer.fontCache().resolvedMonoFamily().c_str(),
-          renderer.fontCache().cachedFontCount(),
-          static_cast<unsigned long long>(renderer.fontCache().cacheHits()),
-          static_cast<unsigned long long>(renderer.fontCache().cacheMisses()));
-
-      if (!allOk) {
-        exitCode = 1;
-      }
+      rc = runVisualParityCapture(renderer, outDir);
     }
   }
 
-  VSTGUI::exit();
-  return exitCode;
+  exitVstguiRuntime();
+  return rc;
 }

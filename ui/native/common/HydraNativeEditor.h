@@ -62,6 +62,9 @@ public:
   void setBypass(bool bypassed);
   bool isBypassed() const;
 
+  void setAnimationPaused(bool paused);
+  bool isAnimationPaused() const;
+
   int32_t activeTab() const;
   int32_t presetIndex() const;
   bool isPresetModified() const;
@@ -109,6 +112,7 @@ private:
   double viewportWidth_ = kLogicalWidth;
   double viewportHeight_ = kLogicalHeight;
   bool usingDirectView_ = false;
+  bool animationPaused_ = false;
   warehouse::ui::WarehouseRenderCommandView currentView_{};
   std::unique_ptr<warehouse::ui::WarehouseOwnedCommandBuffer> fallbackBuffer_;
 };

@@ -154,8 +154,9 @@ function main() {
 
   fs.mkdirSync(outDir, { recursive: true });
 
+  const tscBin = path.join(ROOT, 'node_modules/typescript/bin/tsc');
   console.log(`[hydra-native-ui] Step 1/3: DOM-free TypeScript check (${path.relative(ROOT, TSCONFIG)})`);
-  execFileSync(path.join(ROOT, 'node_modules/.bin/tsc'), ['-p', TSCONFIG, '--noEmit'], {
+  execFileSync(process.execPath, [tscBin, '-p', TSCONFIG, '--noEmit'], {
     cwd: ROOT,
     stdio: 'inherit',
   });
@@ -247,6 +248,16 @@ function main() {
     `\n#endif /* HYDRA_UI_GENERATED_BINDING_HPP */\n`;
 
   writeIfChanged(bindingHppPath, bindingContent);
+  if (!ifStale) {
+    // Ensure all CMake-declared OUTPUT files carry mtimes >= modified DEPENDS inputs
+    // so Ninja/Make does not re-trigger codegen on the next unchanged incremental build.
+    const now = new Date();
+    for (const outPath of [genCppPath, builtinsPath, bindingHppPath]) {
+      if (fs.existsSync(outPath)) {
+        fs.utimesSync(outPath, now, now);
+      }
+    }
+  }
 
   const report = {
     compilerVersion: pkgJson.version,

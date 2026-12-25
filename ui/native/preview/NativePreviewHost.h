@@ -1,93 +1,72 @@
+/**
+ * HYDRA — Standalone Native Preview Application Delegate
+ */
+
 #ifndef HYDRA_NATIVE_PREVIEW_HOST_H
 #define HYDRA_NATIVE_PREVIEW_HOST_H
 
 #include "../vstgui/HydraNativeView.h"
 
-#include "vstgui/lib/cframe.h"
-#include "vstgui/lib/cvstguitimer.h"
 #include "vstgui/standalone/include/helpers/appdelegate.h"
-#include "vstgui/standalone/include/helpers/windowcontroller.h"
+#include "vstgui/standalone/include/helpers/windowlistener.h"
 #include "vstgui/standalone/include/iwindow.h"
 
-#include <cstdint>
-#include <memory>
 #include <string>
 
-namespace hydra::native_preview {
+namespace hydra::native_ui {
 
-/**
- * Window controller for the standalone HYDRA Native Preview desktop window.
- *
- * Manages:
- *  - Proportional aspect-ratio resize constraints (1200:760)
- *  - Dynamic view resizing
- *  - Window focus-loss cancellation of active pointer drags
- *  - Clean resource teardown and application quit on window close
- */
-class HydraPreviewWindowController : public VSTGUI::Standalone::WindowControllerAdapter {
-public:
-  static constexpr double kLogicalWidth = 1200.0;
-  static constexpr double kLogicalHeight = 760.0;
-  static constexpr double kAspectRatio = kLogicalWidth / kLogicalHeight;
-  static constexpr double kMinWidth = 750.0;
-  static constexpr double kMinHeight = 475.0;
-  static constexpr double kMaxWidth = 2400.0;
-  static constexpr double kMaxHeight = 1520.0;
-
-  explicit HydraPreviewWindowController(
-      std::string fontDirectory,
-      bool enableAnimation = true);
-  ~HydraPreviewWindowController() override;
-
-  VSTGUI::CPoint constraintSize(
-      const VSTGUI::Standalone::IWindow& window,
-      const VSTGUI::CPoint& newSize) override;
+class HydraPreviewWindowController : public VSTGUI::Standalone::WindowListenerAdapter {
+ public:
+  explicit HydraPreviewWindowController(HydraNativeView* view) : view_(view) {}
 
   void onSizeChanged(
       const VSTGUI::Standalone::IWindow& window,
       const VSTGUI::CPoint& newSize) override;
-
-  void onSetContentView(
-      VSTGUI::Standalone::IWindow& window,
-      const VSTGUI::SharedPointer<VSTGUI::CFrame>& contentView) override;
-
+  void onActivated(const VSTGUI::Standalone::IWindow& window) override;
   void onDeactivated(const VSTGUI::Standalone::IWindow& window) override;
+  void onShow(const VSTGUI::Standalone::IWindow& window) override;
+  void onHide(const VSTGUI::Standalone::IWindow& window) override;
   void onClosed(const VSTGUI::Standalone::IWindow& window) override;
 
-  hydra::native_ui::HydraNativeView* nativeView() noexcept { return nativeView_; }
-
-private:
-  std::string fontDirectory_;
-  bool enableAnimation_ = true;
-  VSTGUI::SharedPointer<VSTGUI::CFrame> frame_{};
-  hydra::native_ui::HydraNativeView* nativeView_ = nullptr; // Owned by CFrame while attached
+ private:
+  HydraNativeView* view_ = nullptr;
 };
 
-/**
- * VSTGUI Standalone Application Delegate launching `HydraNativePreview`.
- *
- * Supported optional command-line flags (for automated desktop/Xvfb testing):
- *   --auto-close-ms <N>   Close window and exit cleanly after N milliseconds
- *   --width <W>           Initial window width in logical points (default 1200)
- *   --height <H>          Initial window height in logical points (default 760)
- *   --no-anim             Disable continuous mechanical reel animation timer
- */
-class HydraPreviewAppDelegate : public VSTGUI::Standalone::Application::DelegateAdapter {
-public:
-  HydraPreviewAppDelegate();
-  ~HydraPreviewAppDelegate() override;
+class HydraNativePreviewApp : public VSTGUI::Standalone::Application::DelegateAdapter {
+ public:
+  HydraNativePreviewApp();
+  ~HydraNativePreviewApp() override;
 
   void finishLaunching() override;
   void onQuit() override;
+  bool canQuit() override { return true; }
 
-private:
-  static std::string resolveBundledFontDirectory();
+ private:
+  void parseRuntimeOptions();
+  void writeDiagnosticReport(bool shutdownCompleted, int exitStatus);
+  void reportFatalError(const std::string& message);
 
-  VSTGUI::Standalone::WindowPtr window_{};
-  std::shared_ptr<HydraPreviewWindowController> windowController_{};
-  VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> autoCloseTimer_{};
+  VSTGUI::Standalone::WindowPtr window_;
+  HydraNativeView* nativeView_ = nullptr;
+  VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> autoCloseTimer_;
+  VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> screenshotTimer_;
+
+  std::string diagReportPath_;
+  std::string screenshotPath_;
+  std::string fontDir_;
+  uint32_t autoCloseMs_ = 0;
+  double requestedScale_ = 0.0;
+  double windowWidth_ = 1200.0;
+  double windowHeight_ = 760.0;
+
+  bool nativeRuntimeInitialized_ = false;
+  bool windowCreated_ = false;
+  bool editorInitialized_ = false;
+  bool rendererInitialized_ = false;
+  bool diagWritten_ = false;
+  int exitStatus_ = 0;
 };
 
-} // namespace hydra::native_preview
+} // namespace hydra::native_ui
 
 #endif /* HYDRA_NATIVE_PREVIEW_HOST_H */

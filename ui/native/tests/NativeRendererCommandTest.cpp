@@ -4,10 +4,10 @@
 
 #include "../common/WarehouseRenderCommandReader.h"
 #include "../vstgui/WarehouseFontCache.h"
+#include "../vstgui/WarehouseVstguiPlatform.h"
 #include "../vstgui/WarehouseVstguiRenderer.h"
 
 #include "vstgui/lib/coffscreencontext.h"
-#include "vstgui/lib/vstguiinit.h"
 
 #include <cmath>
 #include <cstdio>
@@ -32,21 +32,6 @@ void check(bool cond, const char* label) {
     ++gFail;
     std::fprintf(stderr, "[FAIL] %s\n", label);
   }
-}
-
-std::string findBundledFontDir(const char* argv0) {
-  std::error_code ec;
-  const std::filesystem::path exeDir = std::filesystem::path(argv0).parent_path();
-  const std::filesystem::path candidates[] = {
-      exeDir / "Resources" / "Fonts",
-      std::filesystem::current_path() / "ui" / "native" / "resources" / "fonts",
-  };
-  for (const auto& c : candidates) {
-    if (std::filesystem::exists(c, ec) && std::filesystem::is_directory(c, ec)) {
-      return c.string();
-    }
-  }
-  return {};
 }
 
 } // namespace
@@ -150,10 +135,10 @@ int main(int /*argc*/, char** argv) {
     check(rep.invalidPolyRangeCount == 3, "counts 3 invalid polygon ranges/NaN vertices");
 
     // 3. Verify VSTGUI renderer handles malformed stream safely without crashing
-    VSTGUI::init(nullptr);
+    initVstguiRuntime();
     {
       WarehouseVstguiRenderer renderer;
-      const std::string fontDir = findBundledFontDir(argv[0]);
+      const std::string fontDir = findBundledFontDirectory(argv[0]);
       if (!fontDir.empty()) {
         renderer.fontCache().registerFontDirectory(fontDir);
       }
@@ -208,7 +193,7 @@ int main(int /*argc*/, char** argv) {
           monoFam.c_str(),
           fallback.c_str());
     }
-    VSTGUI::exit();
+    exitVstguiRuntime();
   }
 
   return gFail == 0 ? 0 : 1;

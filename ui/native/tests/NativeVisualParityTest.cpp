@@ -12,12 +12,12 @@
  */
 
 #include "../common/HydraNativeEditor.h"
+#include "../vstgui/WarehouseVstguiPlatform.h"
 #include "../vstgui/WarehouseVstguiRenderer.h"
 
 #include "vstgui/lib/cbitmap.h"
 #include "vstgui/lib/coffscreencontext.h"
 #include "vstgui/lib/platform/iplatformbitmap.h"
-#include "vstgui/lib/vstguiinit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -114,29 +114,14 @@ int countOrangePixels(const Image& img, int32_t x0, int32_t y0, int32_t x1, int3
   return n;
 }
 
-std::string findFontDir(const char* argv0) {
-  std::error_code ec;
-  const std::filesystem::path exeDir = std::filesystem::path(argv0).parent_path();
-  const std::filesystem::path candidates[] = {
-      exeDir / "Resources" / "Fonts",
-      std::filesystem::current_path() / "ui" / "native" / "resources" / "fonts",
-  };
-  for (const auto& c : candidates) {
-    if (std::filesystem::exists(c, ec) && std::filesystem::is_directory(c, ec)) {
-      return c.string();
-    }
-  }
-  return {};
-}
-
 } // namespace
 
 int main(int /*argc*/, char** argv) {
-  VSTGUI::init(nullptr);
+  initVstguiRuntime();
 
   {
     WarehouseVstguiRenderer renderer;
-    const std::string fontDir = findFontDir(argv[0]);
+    const std::string fontDir = findBundledFontDirectory(argv[0]);
     if (!fontDir.empty()) {
       renderer.fontCache().registerFontDirectory(fontDir);
     }
@@ -296,6 +281,6 @@ int main(int /*argc*/, char** argv) {
     }
   }
 
-  VSTGUI::exit();
+  exitVstguiRuntime();
   return gFail == 0 ? 0 : 1;
 }

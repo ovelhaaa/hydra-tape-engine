@@ -143,6 +143,30 @@ int main() {
     check(overflow.initialize(), "slot freed by shutdown can be reused immediately");
     check(overflow.slotIndex() == 5, "reused slot matches freed slot index");
     overflow.shutdown();
+
+    for (int i = 0; i < 4; ++i) {
+      if (pool[i] && pool[i]->isInitialized()) {
+        pool[i]->setParameter(12, 200.0 + i * 250.0);
+        pool[i]->setViewport(900.0 + i * 300.0, 570.0 + i * 190.0);
+        pool[i]->setBypass(i % 2 == 1);
+        pool[i]->setAnimationPaused(i >= 2);
+        pool[i]->renderFrame();
+      }
+    }
+    for (int i = 1; i < HydraNativeEditor::kMaxSlots; i += 2) {
+      pool[i].reset();
+    }
+    check(std::fabs(pool[0]->getParameter(12) - 200.0) < 1e-3 && !pool[0]->isBypassed() &&
+              !pool[0]->isAnimationPaused(),
+          "instance 0 state intact after out-of-order destruction of neighbors");
+    check(std::fabs(pool[2]->getParameter(12) - 700.0) < 1e-3 && !pool[2]->isBypassed() &&
+              pool[2]->isAnimationPaused(),
+          "instance 2 state intact after out-of-order destruction of neighbors");
+    pool[0]->renderFrame();
+    pool[2]->renderFrame();
+    check(WarehouseRenderCommandReader::validateStream(pool[0]->commands()).isCompletelyValid() &&
+              WarehouseRenderCommandReader::validateStream(pool[2]->commands()).isCompletelyValid(),
+          "surviving instances produce 100% valid command streams after out-of-order teardown");
     pool.clear();
   }
 

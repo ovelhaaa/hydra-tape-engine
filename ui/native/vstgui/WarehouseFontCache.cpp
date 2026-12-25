@@ -55,7 +55,8 @@ size_t WarehouseFontCache::registerFontDirectory(const std::string& directoryPat
   if (directoryPath.empty()) return 0;
 
   std::error_code ec;
-  const std::filesystem::path dir = utf8ToPath(directoryPath);
+  const auto dir = std::filesystem::absolute(utf8ToPath(directoryPath), ec);
+  if (ec) return 0;
   if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) {
     return 0;
   }

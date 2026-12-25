@@ -48,3 +48,9 @@
 
 ## Milestone M7 — Shared Warehouse UI Kit Extraction
 - Extract `ui/warehouse/` into a shared versioned package consumed by HYDRA, MORSE, and upcoming Warehouse Plugins instruments/effects, ensuring unified ergonomics, theming, and GeaStack C++20 compiler certification across the entire product line.
+
+## M1.2.1 — Final Industrial Polish (done, see M1_2_1_RESULTS.md)
+Tactile pushbutton family, satin aluminum reels, roller continuity fix, Bakelite knob refinement, token consolidation. Command budget now 1354–1475 of 3072 (guard 1536).
+
+## M2 — Native renderer (planned)
+Follow `NATIVE_VSTGUI_RENDERER_REQUIREMENTS.md`. Before adding visual detail, recover command headroom.

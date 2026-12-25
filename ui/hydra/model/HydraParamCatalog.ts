@@ -177,10 +177,10 @@ export function formatWarpModeLabel(mode: number): string {
 
 export function formatWarpModeDetail(mode: number): string {
   const m = Math.round(mode);
-  if (m === 0) return '2-TAP MUSICAL (HERMITE)';
-  if (m === 1) return '1-TAP CRU (HERMITE)';
-  if (m === 2) return '1-TAP CRU (RAW INT)';
-  return '2-TAP MUSICAL (RAW INT)';
+  if (m === 0) return 'DUAL-TAP SMOOTH';
+  if (m === 1) return 'SINGLE-TAP SMOOTH';
+  if (m === 2) return 'SINGLE-TAP STEPPED';
+  return 'DUAL-TAP STEPPED';
 }
 
 export function formatHydraParamValue(paramId: number, value: number): string {

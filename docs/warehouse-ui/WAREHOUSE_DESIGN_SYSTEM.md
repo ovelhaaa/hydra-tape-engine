@@ -50,3 +50,9 @@
 1. **Official WAREHOUSE Wordmark:** Faithful portable vector polygon reconstruction (`drawOfficialWarehouseLogoVectors`) of `host/web/assets/warehouse-logo.jpg` — monolithic sharp-notched condensed block letters with the signature red open perspective doorway `O`, with genuine open counters integrated directly onto the aluminum fascia.
 2. **Reserved HYDRA Emblem Bay (`38×38`):** Dark recessed machined badge depicting a continuous magnetic-tape ribbon rising into three stylized playback-head crests.
 3. **Custom Geometric HYDRA Wordmark + HT-300 Spec Plate:** Portable vector geometric wordmark paired with `MAGNETIC TAPE ECHO` and a dark recessed `MODEL HT-300 / 3-HEAD TAPE UNIT` technical plaque.
+
+## M1.2.1 additions
+- Material tokens in `WarehouseTheme.ts` are grouped by material (painted aluminum, cream/graphite/orange switch plastics, Bakelite, satin aluminum/steel/rubber, tape oxide, lenses, inks). Tape palette: `#39251C`, `#57392A`, `#72503A`, `#916A4C`. Legacy token names remain as aliases.
+- Button family: cream (released), graphite latching (active, lens + tally), orange performance (primary), segmented selector on a shared rail. Press travel 0.9–1.8 px; hit regions stationary.
+- Indicator lens: socket, ring, body, shade, core, specular; active adds depth/tally cues.
+- Tape transport rotation: per-component ω = v/r with independent wrapping (see M1_2_1_MECHANICAL_VALIDATION.md).

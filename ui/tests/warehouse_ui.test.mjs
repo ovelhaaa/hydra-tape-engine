@@ -48,6 +48,7 @@ async function loadPortableModules() {
     export * from './ui/hydra/model/HydraFactoryPresets.ts';
     export * from './ui/hydra/model/HydraEditorState.ts';
     export * from './ui/hydra/editor/HydraLayout.ts';
+    export * from './ui/warehouse/theme/WarehouseTheme.ts';
     export * from './ui/hydra/editor/HydraEditor.ts';
     export * from './host/web/warehouse/HydraWebBridge.ts';
   `;
@@ -433,12 +434,14 @@ test('Tape transport animation advances with speed/reverse and halts on freeze, 
   // Normal forward tick (+50ms) advances angle positively
   assert.equal(editor.tick(1050), 1);
   const angle1 = editor.state.leftReelAngleRad;
-  assert.ok(angle1 > angle0);
+  const sd = (x, y) => { let d = (x - y) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+  const fwdDelta = sd(angle1, angle0);
+  assert.notEqual(fwdDelta, 0);
 
   // Reverse flips reel direction
   editor.syncHostParameter(M.HYDRA_PARAM_REVERSE, 1);
   assert.equal(editor.tick(1100), 1);
-  assert.ok(editor.state.leftReelAngleRad < angle1);
+  assert.ok(sd(editor.state.leftReelAngleRad, angle1) * fwdDelta < 0, 'reverse flips reel direction');
 
   // Freeze stops reels
   editor.syncHostParameter(M.HYDRA_PARAM_FREEZE, 1);
@@ -949,3 +952,176 @@ test('M1.2: Playback head hit regions, active/inactive indicator deltas, and for
 
 
 
+
+
+// ============================================================================
+// M1.2.1 — Mechanical continuity, material tokens, buttons, capacity
+// ============================================================================
+const TWO_PI = 2 * Math.PI;
+const shortest = (x, y) => { let d = (x - y) % TWO_PI; if (d > Math.PI) d -= TWO_PI; if (d < -Math.PI) d += TWO_PI; return d; };
+const ANGLES = ['leftReelAngleRad', 'rightReelAngleRad', 'leftTensionRollerAngleRad', 'rightTensionRollerAngleRad', 'guideRollerAngleRad', 'capstanAngleRad', 'pinchRollerAngleRad'];
+const RADII = { leftReelAngleRad: M.SUPPLY_PACK_R, rightReelAngleRad: M.TAKEUP_PACK_R, leftTensionRollerAngleRad: M.LEFT_TENSION_ROLLER_R, rightTensionRollerAngleRad: M.RIGHT_TENSION_ROLLER_R, guideRollerAngleRad: M.GUIDE_ROLLER_R, capstanAngleRad: M.CAPSTAN_R, pinchRollerAngleRad: M.PINCH_ROLLER_R };
+
+function runClock(editor, fps, seconds, t0 = 1000) {
+  const step = 1000 / fps;
+  const n = Math.round(seconds * fps);
+  editor.tick(t0);
+  for (let i = 1; i <= n; i++) editor.tick(t0 + i * step);
+}
+
+test('M1.2.1: each roller integrates v/r independently; angular rates scale with 1/radius and directions are correct', () => {
+  const e = new M.HydraEditor();
+  e.tick(1000);
+  const before = {}; for (const k of ANGLES) before[k] = e.state[k];
+  e.tick(1016);
+  const v = e.state.lastLinearTapeVelPxPerSec;
+  assert.ok(v > 0);
+  for (const k of ANGLES) {
+    const d = shortest(e.state[k], before[k]);
+    const expected = (k === 'pinchRollerAngleRad' ? 1 : -1) * (v / RADII[k]) * 0.016;
+    assert.ok(Math.abs(d - expected) < 1e-9, `${k}: ${d} vs ${expected}`);
+  }
+  assert.ok(shortest(e.state.capstanAngleRad, before.capstanAngleRad) * shortest(e.state.pinchRollerAngleRad, before.pinchRollerAngleRad) < 0, 'capstan and pinch counter-rotate');
+});
+
+test('M1.2.1: rollers never jump when reels wrap (long run, shortest-angle step bounded by omega*dt)', () => {
+  const e = new M.HydraEditor();
+  e.syncHostParameter(M.HYDRA_PARAM_TAPE_SPEED, 100);
+  e.tick(0);
+  let prev = {}; for (const k of ANGLES) prev[k] = e.state[k];
+  const dt = 16;
+  let wraps = 0;
+  for (let i = 1; i <= 20000; i++) {
+    e.tick(i * dt);
+    const v = Math.abs(e.state.lastLinearTapeVelPxPerSec);
+    for (const k of ANGLES) {
+      const a = e.state[k];
+      assert.ok(Number.isFinite(a) && a >= 0 && a < TWO_PI, `${k} range`);
+      const step = Math.abs(shortest(a, prev[k]));
+      const bound = (v / RADII[k]) * dt * 0.001 + 1e-9;
+      assert.ok(step <= bound, `${k} step ${step} > ${bound} at ${i}`);
+      if (a < prev[k] - Math.PI || a > prev[k] + Math.PI) wraps++;
+      prev[k] = a;
+    }
+  }
+  assert.ok(wraps > 10, 'multiple wraps exercised');
+});
+
+test('M1.2.1: animation is frame-rate equivalent at 24/30/60/120 FPS', () => {
+  const results = [];
+  for (const fps of [24, 30, 60, 120]) {
+    const e = new M.HydraEditor();
+    runClock(e, fps, 4);
+    results.push(ANGLES.map((k) => e.state[k]));
+  }
+  for (const r of results) for (let i = 0; i < ANGLES.length; i++) {
+    assert.ok(Math.abs(shortest(r[i], results[0][i])) < 1e-6, `${ANGLES[i]} frame-rate drift`);
+  }
+});
+
+test('M1.2.1: pause/resume and visibility gaps cause no angle jump; determinism holds', () => {
+  const e = new M.HydraEditor();
+  runClock(e, 60, 1);
+  e.setAnimationPaused(true);
+  const frozen = ANGLES.map((k) => e.state[k]);
+  e.tick(5000); e.tick(9000);
+  assert.deepEqual(ANGLES.map((k) => e.state[k]), frozen);
+  e.setAnimationPaused(false);
+  e.tick(20000); // first tick after resume: no catch-up
+  assert.deepEqual(ANGLES.map((k) => e.state[k]), frozen);
+  e.tick(20016);
+  for (let i = 0; i < ANGLES.length; i++) assert.ok(Math.abs(shortest(e.state[ANGLES[i]], frozen[i])) < 0.5);
+  // visibility: a hidden-tab gap > 500 ms is ignored
+  const before = ANGLES.map((k) => e.state[k]);
+  e.tick(40000);
+  assert.deepEqual(ANGLES.map((k) => e.state[k]), before);
+  const a = new M.HydraEditor(); const b = new M.HydraEditor();
+  runClock(a, 60, 3); runClock(b, 60, 3);
+  assert.deepEqual(ANGLES.map((k) => a.state[k]), ANGLES.map((k) => b.state[k]));
+});
+
+test('M1.2.1: reverse flips every component; low/mid/high tape speed scale velocity monotonically; no NaN/Inf', () => {
+  const vels = [];
+  for (const sp of [0, 50, 100]) {
+    const e = new M.HydraEditor();
+    e.syncHostParameter(M.HYDRA_PARAM_TAPE_SPEED, sp);
+    e.tick(1000); e.tick(1016);
+    vels.push(e.state.lastLinearTapeVelPxPerSec);
+  }
+  assert.ok(vels[0] > 0 && vels[0] < vels[1] && vels[1] < vels[2]);
+  const f = new M.HydraEditor(); const r = new M.HydraEditor();
+  r.syncHostParameter(M.HYDRA_PARAM_REVERSE, 1);
+  f.tick(1000); f.tick(1016); r.tick(1000); r.tick(1016);
+  for (const k of ANGLES) {
+    const df = shortest(f.state[k], 0 + (new M.HydraEditor().state[k]));
+    const dr = shortest(r.state[k], new M.HydraEditor().state[k]);
+    assert.ok(df * dr < 0, `${k} reverse direction`);
+  }
+  // long-run stability
+  const e = new M.HydraEditor();
+  e.tick(0);
+  for (let i = 1; i <= 300000; i++) e.tick(i * 16.6667);
+  for (const k of ANGLES) assert.ok(Number.isFinite(e.state[k]) && e.state[k] >= 0 && e.state[k] < TWO_PI);
+  assert.ok(Number.isFinite(e.state.tapeDashOffset));
+});
+
+test('M1.2.1: material tokens — tape palette, alias consistency, valid RGBA', () => {
+  assert.equal(M.WH_TAPE_DEEP_OXIDE >>> 0, 0x39251cff);
+  assert.equal(M.WH_TAPE_MID_OXIDE >>> 0, 0x57392aff);
+  assert.equal(M.WH_TAPE_WARM_SURFACE >>> 0, 0x72503aff);
+  assert.equal(M.WH_TAPE_CONTROLLED_HI >>> 0, 0x916a4cff);
+  assert.equal(M.WH_TAPE_EDGE, M.WH_TAPE_DEEP_OXIDE);
+  assert.equal(M.WH_TAPE_OXIDE, M.WH_TAPE_MID_OXIDE);
+  assert.equal(M.WH_TAPE_HI, M.WH_TAPE_CONTROLLED_HI);
+  let n = 0;
+  for (const [k, v] of Object.entries(M)) {
+    if (!/^WH_/.test(k) || typeof v !== 'number' || /RADIUS|FONT|STROKE|SIZE/.test(k)) continue;
+    assert.ok(Number.isInteger(v) && v >= 0 && v <= 0xffffffff, `${k} not 32-bit RGBA`);
+    n++;
+  }
+  assert.ok(n > 40);
+});
+
+test('M1.2.1: HEAD 1 travels while pressed without moving the hit regions', () => {
+  const e = new M.HydraEditor();
+  e.renderFrame();
+  const hitsBefore = structuredClone({ ...e.hits });
+  const headLabelY = () => {
+    const c = e.commands;
+    for (let i = 0; i < c.count; i++) {
+      if (c.textLength[i] !== 6) continue;
+      const start = c.textOffset[i];
+      if (String.fromCharCode(...c.textArena.subarray(start, start + 6)) === 'HEAD 1') return c.y[i];
+    }
+    assert.fail('HEAD 1 legend not rendered');
+  };
+
+  const initialY = headLabelY();
+  assert.equal(e.onPointerDown(863.67, 149, M.POINTER_MOD_NONE, 1000), 1);
+  e.renderFrame();
+  assert.equal(e.state.pressKind, M.HIT_HEAD_BIT);
+  assert.equal(e.state.pressAux, 1);
+  const pressedY = headLabelY();
+  assert.ok(pressedY > initialY, 'Button cap must move down on press');
+  assert.deepEqual({ ...e.hits }, hitsBefore);
+
+  // The head remains latched. Release must lift the cap without changing the mask.
+  const mask = e.getParameterValue(M.HYDRA_PARAM_ACTIVE_HEADS);
+  assert.equal(e.onPointerUp(), 1);
+  e.renderFrame();
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_ACTIVE_HEADS), mask);
+  assert.ok(headLabelY() < pressedY, 'Button cap must rise on release');
+  assert.deepEqual({ ...e.hits }, hitsBefore);
+});
+
+test('M1.2.1: rendering stays below the command guard on every tab', () => {
+  const e = new M.HydraEditor();
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    e.state.activeTab = tab;
+    e.renderFrame();
+    assert.ok(e.commands.count > 0 && e.commands.count < 1536, `tab ${tab}: ${e.commands.count} commands`);
+    assert.equal(e.commands.overflowCount, 0);
+    assert.equal(e.commands.textOverflowCount, 0);
+    assert.equal(e.commands.polyOverflowCount, 0);
+  }
+});

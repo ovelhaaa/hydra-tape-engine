@@ -1,13 +1,11 @@
 /**
- * HYDRA — Primary Performance Controls Panel
+ * HYDRA — Primary Performance Controls Panel (M1.2.1)
  *
  * Bottom-left deck (`664x376`) featuring:
- *  - 5 Large Primary Machined Rotary Knobs: TIME, FEEDBACK, MIX, TONE, DRIVE.
- *  - 5 Secondary Tape & Output Rotary Knobs: ECHO LVL (delayWet), SPEED, AGE, HISS, BPM.
- *
- * Clear visual hierarchy between primary performance controls (`r = 29`)
- * and secondary calibration/tape controls (`r = 19`), with zero duplicate
- * or unmapped parameters.
+ *  - 5 Primary Vintage Bakelite Rotary Knobs: TIME, FEEDBACK, MIX (hero
+ *    controls with satin steel caps), TONE, DRIVE.
+ *  - 5 Secondary Tape Mechanics Knobs seated on a recessed aluminum sub-plate:
+ *    ECHO LVL (delayWet), SPEED, AGE, HISS, BPM.
  */
 
 import { drawRotaryKnob } from '../../warehouse/controls/RotaryKnob';
@@ -16,14 +14,12 @@ import { drawDivider, drawPanel, drawSectionHeader } from '../../warehouse/primi
 import {
   RenderCommandBuffer,
   TEXT_ALIGN_LEFT,
-  TEXT_ALIGN_RIGHT,
 } from '../../warehouse/rendering/RenderCommandBuffer';
 import {
   WH_INK_MUTED,
   WH_KNOB_HERO_R,
   WH_KNOB_PRIMARY_R,
   WH_KNOB_SECONDARY_R,
-  WH_WARM_GRAY,
 } from '../../warehouse/theme/WarehouseTheme';
 import {
   HIT_KNOB,
@@ -111,7 +107,7 @@ export function drawHydraPerformancePanel(
     y + 24,
     innerW,
     'PERFORMANCE',
-    'ECHO CORE',
+    '',
     true
   );
 
@@ -149,16 +145,15 @@ export function drawHydraPerformancePanel(
     );
   }
 
-  // Engraved hairline dividing primary performance row from tape/output calibration sub-plate
+  // Engraved hairline dividing primary performance row from tape mechanics sub-plate
   const divY = y + 204;
   drawDivider(cmd, innerX, divY, innerX + innerW, divY, false);
 
-  // Subtle recessed aluminum sub-plate framing secondary calibration dials
+  // Recessed aluminum sub-plate framing secondary tape & output controls
   drawPanel(cmd, innerX, divY + 10, innerW, h - (divY - y) - 24, false);
-  cmd.drawText('TAPE MECHANICS & OUTPUT', innerX + 10, divY + 25, 8.8, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
-  cmd.drawText('CALIBRATION', innerX + innerW - 10, divY + 25, 7.8, WH_WARM_GRAY, TEXT_ALIGN_RIGHT, 0, 1);
+  cmd.drawText('TAPE MECHANICS', innerX + 10, divY + 25, 8.6, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
 
-  // Row 2: 5 Secondary Machined Knobs
+  // Row 2: 5 Secondary Bakelite Knobs
   const secondaryIds = [
     HYDRA_PARAM_DELAY_WET,
     HYDRA_PARAM_TAPE_SPEED,

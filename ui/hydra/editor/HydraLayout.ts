@@ -66,12 +66,20 @@ export const CHAR_PANEL_Y = 368;
 export const CHAR_PANEL_W = 490;
 export const CHAR_PANEL_H = 376;
 
-// Tape Transport Reel & Head Centers
+// Tape Transport Reel, Roller & Head Geometry (authoritative working radii in logical px)
 export const LEFT_REEL_CX = 166;
 export const LEFT_REEL_CY = 198;
 export const RIGHT_REEL_CX = 626;
 export const RIGHT_REEL_CY = 198;
 export const REEL_OUTER_R = 72;
+
+export const SUPPLY_PACK_R = 56;
+export const TAKEUP_PACK_R = 50;
+export const LEFT_TENSION_ROLLER_R = 9.5;
+export const RIGHT_TENSION_ROLLER_R = 9.5;
+export const GUIDE_ROLLER_R = 5.5;
+export const CAPSTAN_R = 5.5;
+export const PINCH_ROLLER_R = 10.5;
 
 export const PLAYHEAD_Y = 294;
 export const PLAYHEAD_1_X = 356;

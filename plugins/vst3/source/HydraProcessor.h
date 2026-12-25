@@ -47,6 +47,38 @@ class HydraProcessor : public Steinberg::Vst::AudioEffect {
   const HydraDspAdapter& dspAdapter() const noexcept { return adapter_; }
 
  private:
+  // One producer and one consumer per mailbox. At all times each endpoint
+  // owns a private slot. The third slot carries the most recent complete value.
+  struct Values {
+    std::array<double, kCanonicalDspParamCount> params{};
+    bool bypass{};
+    int32_t source{};
+    uint64_t generation{};
+  };
+  struct Mailbox {
+    static_assert(std::atomic<unsigned>::is_always_lock_free);
+    Values slots[3]{};
+    unsigned writer = 0, reader = 1;
+    static constexpr unsigned dirty = 4;
+    std::atomic<unsigned> middle{2};
+    void publish(const Values& v) noexcept {
+      slots[writer] = v;
+      writer = middle.exchange(writer | dirty, std::memory_order_acq_rel) & ~dirty;
+    }
+    bool read(Values& v) noexcept {
+      if (!(middle.load(std::memory_order_acquire) & dirty)) return false;
+      reader = middle.exchange(reader, std::memory_order_acq_rel) & ~dirty;
+      v = slots[reader];
+      return true;
+    }
+  };
+  Mailbox restore_, snapshots_;
+  HydraPluginState saved_ = HydraPluginState::makeDefaults(); // host thread only
+  uint64_t requested_ = 0, applied_ = 0;
+  std::atomic<int32_t> presetTag_{-1};
+  std::atomic<uint32_t> tail_{0};
+  void restoreState(const HydraPluginState& state);
+  void publishSnapshot() noexcept;
   HydraDspAdapter adapter_;
   std::atomic<bool> pendingReset_{false};
   std::atomic<bool> pendingTapTempo_{false};

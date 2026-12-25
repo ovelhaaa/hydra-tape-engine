@@ -326,6 +326,7 @@ if(HYDRA_BUILD_VST3_TESTS)
 
   add_executable(HydraVst3HostLifecycleTest
     tests/HydraVst3HostLifecycleTest.cpp
+    "${VST3_SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
     source/HydraProcessor.cpp
     source/HydraController.cpp
     source/HydraVst3Editor.cpp
@@ -335,6 +336,7 @@ if(HYDRA_BUILD_VST3_TESTS)
   )
   target_link_libraries(HydraVst3HostLifecycleTest PRIVATE
     sdk
+    sdk_hosting
     vstgui_support
     hydra_vst3_core
     hydra_vst3_view

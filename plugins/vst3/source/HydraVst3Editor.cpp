@@ -31,9 +31,9 @@ constexpr double kEditorAspect =
 #if defined(__linux__)
 /**
  * Bridges Steinberg::Linux::IRunLoop (provided by Linux VST3 DAWs via IPlugFrame)
- * into VSTGUI::X11::IRunLoop so X11 events and CVSTGUITimer run smoothly on Linux.
+ * into VSTGUI::IRunLoop so X11 events and CVSTGUITimer run smoothly on Linux.
  */
-class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
+class HostLinuxRunLoopAdapter final : public VSTGUI::IRunLoop, public VSTGUI::AtomicReferenceCounted {
  public:
   explicit HostLinuxRunLoopAdapter(Steinberg::IPtr<Steinberg::Linux::IRunLoop> hostLoop)
       : hostLoop_(std::move(hostLoop)) {}
@@ -51,7 +51,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
     }
   }
 
-  bool registerEventHandler(int fd, VSTGUI::X11::IEventHandler* handler) override {
+  bool registerEventHandler(int fd, VSTGUI::IEventHandler* handler) override {
     if (!hostLoop_ || !handler) return false;
     auto bridge = Steinberg::owned(new EventBridge(handler));
     if (hostLoop_->registerEventHandler(bridge, static_cast<Steinberg::Linux::FileDescriptor>(fd)) !=
@@ -62,7 +62,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
     return true;
   }
 
-  bool unregisterEventHandler(VSTGUI::X11::IEventHandler* handler) override {
+  bool unregisterEventHandler(VSTGUI::IEventHandler* handler) override {
     if (!hostLoop_ || !handler) return false;
     for (auto it = eventHandlers_.begin(); it != eventHandlers_.end(); ++it) {
       if (it->target == handler) {
@@ -74,7 +74,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
     return false;
   }
 
-  bool registerTimer(uint64_t interval, VSTGUI::X11::ITimerHandler* handler) override {
+  bool registerTimer(uint64_t interval, VSTGUI::ITimerHandler* handler) override {
     if (!hostLoop_ || !handler) return false;
     auto bridge = Steinberg::owned(new TimerBridge(handler));
     if (hostLoop_->registerTimer(bridge, static_cast<Steinberg::Linux::TimerInterval>(interval)) !=
@@ -85,7 +85,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
     return true;
   }
 
-  bool unregisterTimer(VSTGUI::X11::ITimerHandler* handler) override {
+  bool unregisterTimer(VSTGUI::ITimerHandler* handler) override {
     if (!hostLoop_ || !handler) return false;
     for (auto it = timerHandlers_.begin(); it != timerHandlers_.end(); ++it) {
       if (it->target == handler) {
@@ -100,7 +100,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
  private:
   class EventBridge final : public Steinberg::FObject, public Steinberg::Linux::IEventHandler {
    public:
-    explicit EventBridge(VSTGUI::X11::IEventHandler* target) : target_(target) {}
+    explicit EventBridge(VSTGUI::IEventHandler* target) : target_(target) {}
     void PLUGIN_API onFDIsSet(Steinberg::Linux::FileDescriptor /*fd*/) override {
       if (target_) target_->onEvent();
     }
@@ -110,12 +110,12 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
     END_DEFINE_INTERFACES(Steinberg::FObject)
     REFCOUNT_METHODS(Steinberg::FObject)
    private:
-    VSTGUI::X11::IEventHandler* target_;
+    VSTGUI::IEventHandler* target_;
   };
 
   class TimerBridge final : public Steinberg::FObject, public Steinberg::Linux::ITimerHandler {
    public:
-    explicit TimerBridge(VSTGUI::X11::ITimerHandler* target) : target_(target) {}
+    explicit TimerBridge(VSTGUI::ITimerHandler* target) : target_(target) {}
     void PLUGIN_API onTimer() override {
       if (target_) target_->onTimer();
     }
@@ -125,15 +125,15 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::X11::IRunLoop {
     END_DEFINE_INTERFACES(Steinberg::FObject)
     REFCOUNT_METHODS(Steinberg::FObject)
    private:
-    VSTGUI::X11::ITimerHandler* target_;
+    VSTGUI::ITimerHandler* target_;
   };
 
   struct EventEntry {
-    VSTGUI::X11::IEventHandler* target;
+    VSTGUI::IEventHandler* target;
     Steinberg::IPtr<EventBridge> bridge;
   };
   struct TimerEntry {
-    VSTGUI::X11::ITimerHandler* target;
+    VSTGUI::ITimerHandler* target;
     Steinberg::IPtr<TimerBridge> bridge;
   };
 

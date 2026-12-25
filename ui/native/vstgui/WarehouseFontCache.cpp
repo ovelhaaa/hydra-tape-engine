@@ -134,8 +134,8 @@ void WarehouseFontCache::refreshAvailableFamilies() {
   if (familiesQueried_) return;
   availableFamilies_.clear();
   VSTGUI::getPlatformFactory().getAllFontFamilies(
-      [this](const VSTGUI::UTF8String& name) {
-        availableFamilies_.emplace_back(name.getString());
+      [this](const std::string& name) {
+        availableFamilies_.push_back(name);
         return true;
       });
   familiesQueried_ = true;

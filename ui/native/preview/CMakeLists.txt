@@ -1,0 +1,261 @@
+cmake_minimum_required(VERSION 3.25)
+project(hydra_native_vstgui LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# ============================================================================
+# Build Options (strictly isolated from DSP / WASM / ESP32 / Web builds)
+# ============================================================================
+set(HYDRA_VSTGUI_TAG "vstgui4_15_1" CACHE STRING
+    "Pinned official steinbergmedia/vstgui tag (commit 5db272256172557818b6158cf0bb2c4410bddb25, matches vst3sdk v3.8.1_build_84)")
+set(HYDRA_VSTGUI_DIR "" CACHE PATH
+    "Optional path to an existing local steinbergmedia/vstgui checkout (or vst3sdk/vstgui4)")
+option(HYDRA_BUILD_NATIVE_PREVIEW "Build standalone desktop HydraNativePreview executable (requires vstgui_standalone)" ON)
+option(HYDRA_BUILD_NATIVE_HEADLESS "Build headless/offscreen HydraNativeHeadless renderer executable" ON)
+option(HYDRA_BUILD_NATIVE_TESTS "Build native VSTGUI unit, smoke, and visual parity tests" ON)
+option(HYDRA_GENERATE_GEASTACK_UI "Automatically run scripts/generate_hydra_native_ui.mjs when sources change" ON)
+
+get_filename_component(HYDRA_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+get_filename_component(HYDRA_UI_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+set(HYDRA_GEN_UI_DIR "${CMAKE_BINARY_DIR}/generated-geastack-ui")
+set(HYDRA_FONTS_SRC_DIR "${HYDRA_UI_NATIVE_DIR}/resources/fonts")
+
+# ============================================================================
+# 1. Reproducible GeaStack C++20 UI Generation (Strict, NO --dynamic-fallback)
+# ============================================================================
+set(HYDRA_GEN_ENTRY_CPP "${HYDRA_GEN_UI_DIR}/hydra_geastack_entry.cpp")
+set(HYDRA_GEN_BUILTINS_CPP "${HYDRA_GEN_UI_DIR}/gea_runtime_builtins.cpp")
+set(HYDRA_GEN_BINDING_HPP "${HYDRA_GEN_UI_DIR}/hydra_ui_generated_binding.hpp")
+set(HYDRA_GEN_STAMP "${HYDRA_GEN_UI_DIR}/.hydra_ui_gen.stamp")
+
+if(HYDRA_GENERATE_GEASTACK_UI)
+  find_program(NODE_EXECUTABLE NAMES node REQUIRED)
+  message(STATUS "[HYDRA Native UI] Generating GeaStack C++20 editor into ${HYDRA_GEN_UI_DIR}")
+  execute_process(
+    COMMAND "${NODE_EXECUTABLE}" "${HYDRA_REPO_ROOT}/scripts/generate_hydra_native_ui.mjs"
+            --out-dir "${HYDRA_GEN_UI_DIR}" --if-stale
+    WORKING_DIRECTORY "${HYDRA_REPO_ROOT}"
+    RESULT_VARIABLE HYDRA_GEN_RES
+  )
+  if(NOT HYDRA_GEN_RES EQUAL 0)
+    message(FATAL_ERROR "Failed to generate GeaStack C++20 UI (exit code ${HYDRA_GEN_RES}). Ensure `npm ci` has been run.")
+  endif()
+
+  file(GLOB_RECURSE HYDRA_UI_CANONICAL_TS CONFIGURE_DEPENDS
+    "${HYDRA_REPO_ROOT}/ui/hydra/*.ts"
+    "${HYDRA_REPO_ROOT}/ui/warehouse/*.ts"
+  )
+  set(HYDRA_UI_GEN_DEPENDS
+    ${HYDRA_UI_CANONICAL_TS}
+    "${HYDRA_REPO_ROOT}/scripts/generate_hydra_native_ui.mjs"
+    "${HYDRA_REPO_ROOT}/tsconfig.geastack-hydra.json"
+    "${HYDRA_REPO_ROOT}/node_modules/@geastack/compiler/package.json"
+  )
+  add_custom_command(
+    OUTPUT "${HYDRA_GEN_STAMP}"
+    BYPRODUCTS
+      "${HYDRA_GEN_ENTRY_CPP}"
+      "${HYDRA_GEN_BUILTINS_CPP}"
+      "${HYDRA_GEN_BINDING_HPP}"
+    COMMAND "${NODE_EXECUTABLE}" "${HYDRA_REPO_ROOT}/scripts/generate_hydra_native_ui.mjs"
+            --out-dir "${HYDRA_GEN_UI_DIR}" --if-stale
+    DEPENDS ${HYDRA_UI_GEN_DEPENDS}
+    WORKING_DIRECTORY "${HYDRA_REPO_ROOT}"
+    COMMENT "[HYDRA Native UI] Regenerating GeaStack C++20 editor (inputs changed)"
+    VERBATIM
+  )
+  add_custom_target(hydra_geastack_ui_codegen DEPENDS "${HYDRA_GEN_STAMP}")
+endif()
+
+if(NOT EXISTS "${HYDRA_GEN_ENTRY_CPP}" OR
+   NOT EXISTS "${HYDRA_GEN_BUILTINS_CPP}" OR
+   NOT EXISTS "${HYDRA_GEN_BINDING_HPP}")
+  message(FATAL_ERROR "Missing GeaStack-generated C++20 files in ${HYDRA_GEN_UI_DIR}. Run `node scripts/generate_hydra_native_ui.mjs --out-dir ${HYDRA_GEN_UI_DIR}`.")
+endif()
+
+# ============================================================================
+# 2. Reproducible Pinned Official VSTGUI 4.15.1 Dependency (BSD 3-Clause)
+# ============================================================================
+set(VSTGUI_STANDALONE ${HYDRA_BUILD_NATIVE_PREVIEW} CACHE BOOL "" FORCE)
+set(VSTGUI_STANDALONE_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(VSTGUI_TOOLS OFF CACHE BOOL "" FORCE)
+set(VSTGUI_UISCRIPTING OFF CACHE BOOL "" FORCE)
+set(VSTGUI_DISABLE_UNITTESTS 1 CACHE INTERNAL "" FORCE)
+
+if(HYDRA_VSTGUI_DIR AND EXISTS "${HYDRA_VSTGUI_DIR}/vstgui/CMakeLists.txt")
+  set(HYDRA_VSTGUI_ROOT "${HYDRA_VSTGUI_DIR}")
+  message(STATUS "[HYDRA Native UI] Using local VSTGUI checkout: ${HYDRA_VSTGUI_ROOT}")
+else()
+  include(FetchContent)
+  message(STATUS "[HYDRA Native UI] Fetching pinned steinbergmedia/vstgui (${HYDRA_VSTGUI_TAG})")
+  FetchContent_Declare(
+    vstgui
+    GIT_REPOSITORY https://github.com/steinbergmedia/vstgui.git
+    GIT_TAG "${HYDRA_VSTGUI_TAG}"
+    GIT_SHALLOW TRUE
+  )
+  FetchContent_MakeAvailable(vstgui)
+  set(HYDRA_VSTGUI_ROOT "${vstgui_SOURCE_DIR}")
+endif()
+
+if(NOT TARGET vstgui)
+  add_subdirectory("${HYDRA_VSTGUI_ROOT}/vstgui" "${CMAKE_BINARY_DIR}/vstgui" EXCLUDE_FROM_ALL)
+endif()
+
+# Helper to copy bundled OFL fonts next to any built executable under Resources/Fonts
+function(hydra_copy_bundled_fonts target_name)
+  if(EXISTS "${HYDRA_FONTS_SRC_DIR}")
+    add_custom_command(TARGET ${target_name} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target_name}>/Resources/Fonts"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${HYDRA_FONTS_SRC_DIR}"
+        "$<TARGET_FILE_DIR:${target_name}>/Resources/Fonts"
+      COMMENT "Staging bundled OFL fonts (Barlow + IBM Plex Mono) for ${target_name}"
+    )
+  endif()
+endfunction()
+
+# ============================================================================
+# 3. Core Reusable Native UI Libraries (Strict Architectural Separation)
+# ============================================================================
+
+# 3A. Generic Warehouse Render Command Reader (zero HYDRA / GeaStack / VSTGUI deps)
+add_library(warehouse_render_common STATIC
+  "${HYDRA_UI_NATIVE_DIR}/common/WarehouseRenderCommandReader.cpp"
+)
+target_include_directories(warehouse_render_common PUBLIC
+  "${HYDRA_UI_NATIVE_DIR}/common"
+)
+
+# 3B. Handwritten HYDRA GeaStack Editor Adapter (isolates generated C++20 symbols)
+add_library(hydra_native_editor STATIC
+  "${HYDRA_UI_NATIVE_DIR}/common/HydraNativeEditor.cpp"
+  "${HYDRA_GEN_BUILTINS_CPP}"
+)
+if(TARGET hydra_geastack_ui_codegen)
+  add_dependencies(hydra_native_editor hydra_geastack_ui_codegen)
+endif()
+target_include_directories(hydra_native_editor
+  PUBLIC
+    "${HYDRA_UI_NATIVE_DIR}/common"
+  PRIVATE
+    "${HYDRA_GEN_UI_DIR}"
+)
+target_compile_definitions(hydra_native_editor PRIVATE
+  GEA_CPP_SHARED_RUNTIME_BUILTINS
+  GEA_RUNTIME_COMPACT_ALLOCATION=1
+)
+target_link_libraries(hydra_native_editor PUBLIC warehouse_render_common)
+if(UNIX AND NOT APPLE)
+  target_link_libraries(hydra_native_editor PUBLIC pthread)
+endif()
+if(MSVC)
+  target_compile_options(hydra_native_editor PRIVATE /O2 /fp:precise /W3 /wd4100 /wd4189 /wd4244 /wd4267 /wd4996)
+else()
+  target_compile_options(hydra_native_editor PRIVATE -O2 -fno-fast-math -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare)
+endif()
+
+# 3C. Generic Warehouse VSTGUI Renderer + Font Cache (zero HYDRA / GeaStack deps)
+add_library(warehouse_vstgui_renderer STATIC
+  "${HYDRA_UI_NATIVE_DIR}/vstgui/WarehouseFontCache.cpp"
+  "${HYDRA_UI_NATIVE_DIR}/vstgui/WarehouseVstguiRenderer.cpp"
+)
+target_include_directories(warehouse_vstgui_renderer PUBLIC
+  "${HYDRA_UI_NATIVE_DIR}/vstgui"
+  "${HYDRA_VSTGUI_ROOT}"
+)
+target_link_libraries(warehouse_vstgui_renderer PUBLIC
+  warehouse_render_common
+  vstgui
+)
+if(UNIX AND NOT APPLE)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(HYDRA_FONTCONFIG REQUIRED fontconfig)
+  target_include_directories(warehouse_vstgui_renderer PRIVATE ${HYDRA_FONTCONFIG_INCLUDE_DIRS})
+  target_link_libraries(warehouse_vstgui_renderer PUBLIC ${HYDRA_FONTCONFIG_LIBRARIES})
+endif()
+
+# 3D. HYDRA VSTGUI View Binding (HydraNativeEditor + WarehouseVstguiRenderer)
+add_library(hydra_vstgui_view STATIC
+  "${HYDRA_UI_NATIVE_DIR}/vstgui/HydraNativeView.cpp"
+)
+target_include_directories(hydra_vstgui_view PUBLIC
+  "${HYDRA_UI_NATIVE_DIR}/vstgui"
+  "${HYDRA_VSTGUI_ROOT}"
+)
+target_link_libraries(hydra_vstgui_view PUBLIC
+  hydra_native_editor
+  warehouse_vstgui_renderer
+)
+
+# ============================================================================
+# 4. Standalone Native Desktop Preview Application (HydraNativePreview)
+# ============================================================================
+if(HYDRA_BUILD_NATIVE_PREVIEW)
+  list(APPEND CMAKE_MODULE_PATH "${HYDRA_VSTGUI_ROOT}/vstgui/standalone/cmake/modules")
+  include(vstgui_add_executable)
+
+  set(HYDRA_PREVIEW_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/NativePreviewMain.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/NativePreviewHost.cpp"
+  )
+  vstgui_add_executable(HydraNativePreview "${HYDRA_PREVIEW_SOURCES}")
+  target_link_libraries(HydraNativePreview PRIVATE hydra_vstgui_view)
+  if(UNIX AND NOT APPLE)
+    pkg_check_modules(HYDRA_CAIRO REQUIRED cairo)
+    target_include_directories(HydraNativePreview PRIVATE ${HYDRA_CAIRO_INCLUDE_DIRS})
+    target_link_libraries(HydraNativePreview PRIVATE ${HYDRA_CAIRO_LIBRARIES})
+  endif()
+  hydra_copy_bundled_fonts(HydraNativePreview)
+endif()
+
+# ============================================================================
+# 5. Headless / Offscreen Native VSTGUI Renderer (HydraNativeHeadless)
+# ============================================================================
+if(HYDRA_BUILD_NATIVE_HEADLESS)
+  add_executable(HydraNativeHeadless
+    "${CMAKE_CURRENT_SOURCE_DIR}/NativeHeadlessRendererMain.cpp"
+  )
+  target_link_libraries(HydraNativeHeadless PRIVATE
+    hydra_native_editor
+    warehouse_vstgui_renderer
+  )
+  hydra_copy_bundled_fonts(HydraNativeHeadless)
+endif()
+
+# ============================================================================
+# 6. Native Unit, Smoke, and Visual Parity Tests
+# ============================================================================
+if(HYDRA_BUILD_NATIVE_TESTS)
+  enable_testing()
+
+  add_executable(NativeEditorLifecycleTest
+    "${HYDRA_UI_NATIVE_DIR}/tests/NativeEditorLifecycleTest.cpp"
+  )
+  target_link_libraries(NativeEditorLifecycleTest PRIVATE hydra_native_editor)
+  add_test(NAME NativeEditorLifecycleTest COMMAND NativeEditorLifecycleTest)
+
+  add_executable(NativeRendererCommandTest
+    "${HYDRA_UI_NATIVE_DIR}/tests/NativeRendererCommandTest.cpp"
+  )
+  target_link_libraries(NativeRendererCommandTest PRIVATE warehouse_vstgui_renderer)
+  hydra_copy_bundled_fonts(NativeRendererCommandTest)
+  add_test(NAME NativeRendererCommandTest COMMAND NativeRendererCommandTest)
+
+  add_executable(NativeRenderingSmokeTest
+    "${HYDRA_UI_NATIVE_DIR}/tests/NativeRenderingSmokeTest.cpp"
+  )
+  target_link_libraries(NativeRenderingSmokeTest PRIVATE hydra_vstgui_view)
+  hydra_copy_bundled_fonts(NativeRenderingSmokeTest)
+  add_test(NAME NativeRenderingSmokeTest COMMAND NativeRenderingSmokeTest)
+
+  add_executable(NativeVisualParityTest
+    "${HYDRA_UI_NATIVE_DIR}/tests/NativeVisualParityTest.cpp"
+  )
+  target_link_libraries(NativeVisualParityTest PRIVATE hydra_vstgui_view)
+  hydra_copy_bundled_fonts(NativeVisualParityTest)
+  add_test(NAME NativeVisualParityTest COMMAND NativeVisualParityTest)
+endif()

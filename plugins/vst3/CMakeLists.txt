@@ -64,6 +64,16 @@ endif()
 smtg_enable_vst3_sdk()
 
 # ---------------------------------------------------------------------------
+# Keep host NaN/Inf checks valid even when the SDK requests fast FP in Release.
+if(MSVC)
+  add_compile_options(/fp:precise)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_compile_options(/clang:-fno-fast-math)
+  endif()
+else()
+  add_compile_options(-fno-fast-math)
+endif()
+
 # Layer 1: Canonical C++ DSP Engine (unmodified dsp/core, frozen C ABI v1.7)
 # ---------------------------------------------------------------------------
 add_library(hydra_vst3_dsp_core STATIC

@@ -320,7 +320,7 @@ Steinberg::tresult PLUGIN_API HydraProcessor::setState(Steinberg::IBStream* stat
 Steinberg::tresult PLUGIN_API HydraProcessor::notify(Steinberg::Vst::IMessage* message) {
   if (!message) return Steinberg::kInvalidArgument;
 
-  if (Steinberg::FIDStringsEqual(message->getMessageID(), "HydraPreset")) {
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgPreset)) {
     Steinberg::int64 tag = -1;
     auto* attrs = message->getAttributes();
     if (!attrs || attrs->getInt("tag", tag) != Steinberg::kResultOk ||

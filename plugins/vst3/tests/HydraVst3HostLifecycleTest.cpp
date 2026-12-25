@@ -25,6 +25,7 @@
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "public.sdk/source/common/memorystream.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
 
 #include <cmath>
 #include <iostream>
@@ -53,11 +54,12 @@ void* moduleHandle = nullptr;
 
 int main() {
   // 1. Instantiate Processor & Controller
+  auto host = owned(new HostApplication());
   auto processor = owned(new HydraProcessor());
   auto controller = owned(new HydraController());
 
   check(processor->initialize(nullptr) == kResultOk, "Processor initialize failed");
-  check(controller->initialize(nullptr) == kResultOk, "Controller initialize failed");
+  check(controller->initialize(host.get()) == kResultOk, "Controller initialize failed");
 
   // 2. Bus arrangement & sample size contracts
   SpeakerArrangement stereo = SpeakerArr::kStereo;
@@ -183,6 +185,16 @@ int main() {
           "Flush without buffers must change TIME");
     queue->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 420.0), point);
     check(processor->process(flushData) == kResultOk, "Zero-sample flush process() failed");
+    MemoryStream before;
+    check(processor->getState(&before) == kResultOk, "Save active instance");
+    queue->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 551.0), point);
+    processor->process(flushData);
+    before.seek(0, IBStream::kIBSeekSet, nullptr);
+    check(processor->setState(&before) == kResultOk, "Queue active state restoration");
+    flushData.inputParameterChanges = nullptr;
+    processor->process(flushData);
+    check(std::fabs(processor->dspAdapter().getParameterPlain(HYDRA_DSP_PARAM_DELAY_MS) - 420.0) < 0.05,
+          "Active restore must take effect at next block boundary");
     check(processor->setActive(false) == kResultOk, "setActive(false) failed");
   }
 
@@ -207,11 +219,24 @@ int main() {
 
   // 6. Factory preset recall updates controller parameters while preserving bypass
   {
+    check(controller->connect(processor.get()) == kResultOk, "Controller connection failed");
     controller->handleEditorSetBypass(true);
     controller->handleEditorSelectFactoryPreset(1); // Dub Tri-Head Echo (delayTimeMs = 460)
     check(std::fabs(controller->getPlainValue(HYDRA_DSP_PARAM_DELAY_MS) - 460.0) < 0.05,
           "Factory preset 1 must set delayTimeMs=460");
     check(controller->isBypassed(), "Factory preset recall must preserve global bypass state");
+    auto recall = [&](bool modified) {
+      MemoryStream stream;
+      check(processor->getState(&stream) == kResultOk, "Save preset metadata");
+      stream.seek(0, IBStream::kIBSeekSet, nullptr);
+      check(controller->setComponentState(&stream) == kResultOk, "Restore preset metadata");
+      check(controller->currentPresetIndex() == 1 && controller->isPresetModified() == modified,
+            "Preset index and edited flag must survive processor save and controller reload");
+    };
+    recall(false);
+    controller->handleEditorPerformEditPlain(HYDRA_DSP_PARAM_DELAY_MS, 541.0);
+    recall(true);
+    controller->disconnect(processor.get());
   }
 
   // 7. Editor IPlugView creation & aspect-preserving size constraint check (headless-safe)

@@ -277,7 +277,7 @@ void HydraController::handleEditorSelectFactoryPreset(int32_t presetIndex) {
 
 void HydraController::sendPresetMetadata() {
   if (Steinberg::IPtr<Steinberg::Vst::IMessage> msg = owned(allocateMessage())) {
-    msg->setMessageID("HydraPreset");
+    msg->setMessageID(kMsgPreset);
     if (auto* attrs = msg->getAttributes()) {
       attrs->setInt("tag", 2 * currentPresetIndex_ + (currentPresetModified_ ? 1 : 0));
       sendMessage(msg);

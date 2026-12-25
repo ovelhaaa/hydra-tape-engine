@@ -58,10 +58,29 @@ else()
   set(VST3_SDK_ROOT "${vst3sdk_SOURCE_DIR}")
 endif()
 
-add_subdirectory("${VST3_SDK_ROOT}" "${CMAKE_BINARY_DIR}/vst3sdk" EXCLUDE_FROM_ALL)
+if(NOT TARGET sdk)
+  add_subdirectory("${VST3_SDK_ROOT}" "${CMAKE_BINARY_DIR}/vst3sdk" EXCLUDE_FROM_ALL)
+endif()
 smtg_enable_vst3_sdk()
 
+if(WIN32 AND TARGET validator)
+  # SDK 3.8.1 constructs filesystem::path from narrow UTF-8 in module_win32.cpp.
+  # Match Windows' conversion to the validator's UTF-8 command line. This manifest
+  # belongs to the test executable only, never to the DAW or the plugin.
+  target_sources(validator PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources/validator.manifest")
+endif()
+
 # ---------------------------------------------------------------------------
+# Keep host NaN/Inf checks valid even when the SDK requests fast FP in Release.
+if(MSVC)
+  add_compile_options(/fp:precise)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_compile_options(/clang:-fno-fast-math)
+  endif()
+else()
+  add_compile_options(-fno-fast-math)
+endif()
+
 # Layer 1: Canonical C++ DSP Engine (unmodified dsp/core, frozen C ABI v1.7)
 # ---------------------------------------------------------------------------
 add_library(hydra_vst3_dsp_core STATIC
@@ -206,6 +225,7 @@ add_library(hydra_vst3_renderer STATIC
   "${HYDRA_NATIVE_UI_DIR}/vstgui/WarehouseVstguiRenderer.cpp"
 )
 target_include_directories(hydra_vst3_renderer PUBLIC
+  "${VST3_SDK_ROOT}/vstgui4"
   "${HYDRA_NATIVE_UI_DIR}/vstgui"
 )
 target_link_libraries(hydra_vst3_renderer PUBLIC
@@ -269,18 +289,14 @@ endif()
 
 # Stage bundled OFL fonts & license notices inside HYDRA.vst3/Contents/Resources/
 set(HYDRA_BUNDLE_FONT_FILES
-  "${HYDRA_FONTS_SRC_DIR}/Barlow-Regular.ttf"
   "${HYDRA_FONTS_SRC_DIR}/Barlow-Medium.ttf"
-  "${HYDRA_FONTS_SRC_DIR}/Barlow-SemiBold.ttf"
   "${HYDRA_FONTS_SRC_DIR}/Barlow-Bold.ttf"
-  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Regular.ttf"
   "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Medium.ttf"
-  "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-SemiBold.ttf"
   "${HYDRA_FONTS_SRC_DIR}/IBMPlexMono-Bold.ttf"
 )
 set(HYDRA_BUNDLE_LICENSE_FILES
   "${HYDRA_FONTS_SRC_DIR}/OFL-Barlow.txt"
-  "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlexMono.txt"
+  "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlex.txt"
 )
 
 add_custom_command(TARGET HYDRA POST_BUILD
@@ -323,6 +339,8 @@ if(HYDRA_BUILD_VST3_TESTS)
 
   add_executable(HydraVst3HostLifecycleTest
     tests/HydraVst3HostLifecycleTest.cpp
+    source/HydraPluginFactory.cpp
+    "${VST3_SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
     source/HydraProcessor.cpp
     source/HydraController.cpp
     source/HydraVst3Editor.cpp
@@ -331,8 +349,9 @@ if(HYDRA_BUILD_VST3_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
   )
   target_link_libraries(HydraVst3HostLifecycleTest PRIVATE
-    sdk
     vstgui_support
+    sdk
+    sdk_hosting
     hydra_vst3_core
     hydra_vst3_view
   )

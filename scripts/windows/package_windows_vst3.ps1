@@ -42,13 +42,9 @@ if (-not (Test-Path $pluginBinary)) { throw "Missing VST3 binary: $pluginBinary"
 if (-not (Test-Path $fontsDir)) { throw "Missing bundled Fonts directory: $fontsDir" }
 
 $expectedFonts = @(
-  "Barlow-Regular.ttf",
   "Barlow-Medium.ttf",
-  "Barlow-SemiBold.ttf",
   "Barlow-Bold.ttf",
-  "IBMPlexMono-Regular.ttf",
   "IBMPlexMono-Medium.ttf",
-  "IBMPlexMono-SemiBold.ttf",
   "IBMPlexMono-Bold.ttf"
 )
 foreach ($font in $expectedFonts) {
@@ -136,13 +132,13 @@ if ($RunValidatorSmoke) {
     throw "validator.exe not found under $BuildPath for clean-directory smoke test."
   }
 
+  $token = [guid]::NewGuid().ToString("N")
   $smokeDirs = @(
-    (Join-Path $env:TEMP "HYDRA VST3 Clean Smoke"),
-    (Join-Path $env:TEMP "HYDRA VST3 Teste Ação")
+    (Join-Path $env:TEMP "HYDRA VST3 Clean Smoke $token"),
+    (Join-Path $env:TEMP "HYDRA VST3 Teste Ação $token")
   )
   foreach ($sdir in $smokeDirs) {
-    if (Test-Path $sdir) { Remove-Item -Recurse -Force $sdir }
-    New-Item -ItemType Directory -Force -Path $sdir | Out-Null
+    New-Item -ItemType Directory -Path $sdir | Out-Null
     Expand-Archive -Path $zipPath -DestinationPath $sdir -Force
 
     $extractedBundle = Join-Path $sdir "HYDRA.vst3"

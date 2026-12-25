@@ -296,17 +296,17 @@ void HydraDspAdapter::processBlock(
     uint32_t numFrames,
     const ParameterAutomationEvent* events,
     size_t eventCount) noexcept {
-  if (!outL || !outR) return;
   if (numFrames == 0u) {
     // Still apply parameter-only flush events when numFrames == 0 (VST3 flush mode)
     if (events && eventCount > 0u) {
       for (size_t i = 0; i < eventCount; ++i) {
         setParameterNormalized(events[i].paramId, events[i].normalizedValue);
       }
-      if (handle_) hydra_dsp_commit(handle_);
     }
+    if (handle_) hydra_dsp_commit(handle_);
     return;
   }
+  if (!outL || !outR) return;
   if (!inL || !inR) {
     std::memset(outL, 0, sizeof(float) * numFrames);
     std::memset(outR, 0, sizeof(float) * numFrames);

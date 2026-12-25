@@ -193,7 +193,7 @@ Steinberg::tresult PLUGIN_API HydraController::setParamNormalized(
 }
 
 Steinberg::IPlugView* PLUGIN_API HydraController::createView(Steinberg::FIDString name) {
-  if (FIDStringsEqual(name, Steinberg::Vst::ViewType::kEditor)) {
+  if (Steinberg::FIDStringsEqual(name, Steinberg::Vst::ViewType::kEditor)) {
     return new HydraVst3Editor(this);
   }
   return nullptr;
@@ -227,7 +227,10 @@ void HydraController::handleEditorPerformEditPlain(uint32_t paramId, double plai
   EditControllerEx1::setParamNormalized(static_cast<Steinberg::Vst::ParamID>(paramId), norm);
   performEdit(static_cast<Steinberg::Vst::ParamID>(paramId), norm);
   updatingFromEditor_ = false;
-  currentPresetModified_ = true;
+  if (!currentPresetModified_) {
+    currentPresetModified_ = true;
+    sendPresetMetadata();
+  }
 }
 
 void HydraController::handleEditorEndEdit(uint32_t paramId) {
@@ -269,6 +272,17 @@ void HydraController::handleEditorSelectFactoryPreset(int32_t presetIndex) {
 
   currentPresetIndex_ = wrapped;
   currentPresetModified_ = false;
+  sendPresetMetadata();
+}
+
+void HydraController::sendPresetMetadata() {
+  if (Steinberg::IPtr<Steinberg::Vst::IMessage> msg = owned(allocateMessage())) {
+    msg->setMessageID(kMsgPreset);
+    if (auto* attrs = msg->getAttributes()) {
+      attrs->setInt("tag", 2 * currentPresetIndex_ + (currentPresetModified_ ? 1 : 0));
+      sendMessage(msg);
+    }
+  }
 }
 
 void HydraController::handleEditorTriggerTapTempo() {
@@ -295,7 +309,7 @@ void HydraController::requestTelemetryFromProcessor() {
 Steinberg::tresult PLUGIN_API HydraController::notify(Steinberg::Vst::IMessage* message) {
   if (!message) return Steinberg::kInvalidArgument;
 
-  if (FIDStringsEqual(message->getMessageID(), kMsgTelemetryReply)) {
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgTelemetryReply)) {
     if (auto* attrs = message->getAttributes()) {
       double bpm = 120.0;
       double beatPhase = 0.0;

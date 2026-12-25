@@ -43,6 +43,7 @@ inline constexpr int kVersionPatch = 0;
 inline constexpr int kVersionBuild = 0;
 
 // VST3 IMessage identifiers between EditController and AudioEffect
+inline constexpr const char* kMsgPreset = "HydraPreset";
 inline constexpr const char* kMsgResetBuffer = "HydraResetBuffer";
 inline constexpr const char* kMsgTapTempo = "HydraTapTempo";
 inline constexpr const char* kMsgTelemetryRequest = "HydraTelemetryRequest";

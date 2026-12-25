@@ -25,6 +25,7 @@
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "public.sdk/source/common/memorystream.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
 
 #include <cmath>
 #include <iostream>
@@ -48,13 +49,17 @@ void check(bool cond, const std::string& msg) {
 
 } // namespace
 
+// The executable has no DLL entry point to provide this SDK module symbol.
+void* moduleHandle = nullptr;
+
 int main() {
   // 1. Instantiate Processor & Controller
+  auto host = owned(new HostApplication());
   auto processor = owned(new HydraProcessor());
   auto controller = owned(new HydraController());
 
   check(processor->initialize(nullptr) == kResultOk, "Processor initialize failed");
-  check(controller->initialize(nullptr) == kResultOk, "Controller initialize failed");
+  check(controller->initialize(host.get()) == kResultOk, "Controller initialize failed");
 
   // 2. Bus arrangement & sample size contracts
   SpeakerArrangement stereo = SpeakerArr::kStereo;
@@ -155,13 +160,41 @@ int main() {
       data.processContext = &ctx;
       data.inputParameterChanges = &changes;
 
+      if (bs == 512) {
+        auto* queue = changes.getParameterData(0);
+        int32 idx = 0;
+        for (int32 i = 1; i < bs; ++i)
+          queue->addPoint(i, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 420.0 + i), idx);
+      }
       check(processor->process(data) == kResultOk, "process() failed");
+      if (bs == 512)
+        check(std::fabs(processor->dspAdapter().getParameterPlain(HYDRA_DSP_PARAM_DELAY_MS) - 931.0) < 0.05,
+              "Final point of a dense automation queue must win");
     }
 
     // Parameter-only flush (numSamples == 0)
     ProcessData flushData{};
     flushData.numSamples = 0;
+    ParameterChanges flush;
+    int32 qIndex = 0, point = 0;
+    auto* queue = flush.addParameterData(HYDRA_DSP_PARAM_DELAY_MS, qIndex);
+    queue->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 671.0), point);
+    flushData.inputParameterChanges = &flush;
+    processor->process(flushData);
+    check(std::fabs(processor->dspAdapter().getParameterPlain(HYDRA_DSP_PARAM_DELAY_MS) - 671.0) < 0.05,
+          "Flush without buffers must change TIME");
+    queue->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 420.0), point);
     check(processor->process(flushData) == kResultOk, "Zero-sample flush process() failed");
+    MemoryStream before;
+    check(processor->getState(&before) == kResultOk, "Save active instance");
+    queue->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, 551.0), point);
+    processor->process(flushData);
+    before.seek(0, IBStream::kIBSeekSet, nullptr);
+    check(processor->setState(&before) == kResultOk, "Queue active state restoration");
+    flushData.inputParameterChanges = nullptr;
+    processor->process(flushData);
+    check(std::fabs(processor->dspAdapter().getParameterPlain(HYDRA_DSP_PARAM_DELAY_MS) - 420.0) < 0.05,
+          "Active restore must take effect at next block boundary");
     check(processor->setActive(false) == kResultOk, "setActive(false) failed");
   }
 
@@ -186,11 +219,24 @@ int main() {
 
   // 6. Factory preset recall updates controller parameters while preserving bypass
   {
+    check(controller->connect(processor.get()) == kResultOk, "Controller connection failed");
     controller->handleEditorSetBypass(true);
     controller->handleEditorSelectFactoryPreset(1); // Dub Tri-Head Echo (delayTimeMs = 460)
     check(std::fabs(controller->getPlainValue(HYDRA_DSP_PARAM_DELAY_MS) - 460.0) < 0.05,
           "Factory preset 1 must set delayTimeMs=460");
     check(controller->isBypassed(), "Factory preset recall must preserve global bypass state");
+    auto recall = [&](bool modified) {
+      MemoryStream stream;
+      check(processor->getState(&stream) == kResultOk, "Save preset metadata");
+      stream.seek(0, IBStream::kIBSeekSet, nullptr);
+      check(controller->setComponentState(&stream) == kResultOk, "Restore preset metadata");
+      check(controller->currentPresetIndex() == 1 && controller->isPresetModified() == modified,
+            "Preset index and edited flag must survive processor save and controller reload");
+    };
+    recall(false);
+    controller->handleEditorPerformEditPlain(HYDRA_DSP_PARAM_DELAY_MS, 541.0);
+    recall(true);
+    controller->disconnect(processor.get());
   }
 
   // 7. Editor IPlugView creation & aspect-preserving size constraint check (headless-safe)

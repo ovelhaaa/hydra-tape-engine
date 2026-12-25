@@ -68,7 +68,7 @@ Steinberg::tresult PLUGIN_API HydraProcessor::initialize(Steinberg::FUnknown* co
   addAudioOutput(STR16("Stereo Out"), Steinberg::Vst::SpeakerArr::kStereo);
 
   // Initialize adapter with canonical VST3 defaults (delayActive = 1.0)
-  adapter_.applyPluginState(HydraPluginState::makeDefaults());
+  restoreState(HydraPluginState::makeDefaults());
   return Steinberg::kResultOk;
 }
 
@@ -121,12 +121,17 @@ Steinberg::tresult PLUGIN_API HydraProcessor::setActive(Steinberg::TBool state) 
       return Steinberg::kResultFalse;
     }
   }
+  if (!wantActive && applied_ != requested_) {
+    adapter_.applyPluginState(saved_);
+    applied_ = requested_;
+  }
+  tail_.store(adapter_.getTailSamples());
   isActive_ = wantActive;
   return AudioEffect::setActive(state);
 }
 
 Steinberg::uint32 PLUGIN_API HydraProcessor::getTailSamples() {
-  const uint32_t tail = adapter_.getTailSamples();
+  const uint32_t tail = tail_.load();
   if (tail == kInfiniteTailSamples) {
     return Steinberg::Vst::kInfiniteTail;
   }
@@ -134,32 +139,46 @@ Steinberg::uint32 PLUGIN_API HydraProcessor::getTailSamples() {
 }
 
 Steinberg::tresult PLUGIN_API HydraProcessor::process(Steinberg::Vst::ProcessData& data) {
-  // 1. Collect parameter automation events onto the stack (zero heap allocation, RT-safe)
-  ParameterAutomationEvent events[kMaxSubBlockEvents];
-  size_t eventCount = 0u;
-
-  if (data.inputParameterChanges) {
-    const Steinberg::int32 numParamsChanged = data.inputParameterChanges->getParameterCount();
-    for (Steinberg::int32 i = 0; i < numParamsChanged; ++i) {
-      Steinberg::Vst::IParamValueQueue* queue = data.inputParameterChanges->getParameterData(i);
-      if (!queue) continue;
-      const uint32_t paramId = static_cast<uint32_t>(queue->getParameterId());
-      if (paramId == HYDRA_DSP_PARAM_RESET) continue; // Momentary reset never driven by automation
-      const Steinberg::int32 numPoints = queue->getPointCount();
-      for (Steinberg::int32 p = 0; p < numPoints; ++p) {
-        Steinberg::int32 sampleOffset = 0;
-        Steinberg::Vst::ParamValue value = 0.0;
-        if (queue->getPoint(p, sampleOffset, value) == Steinberg::kResultTrue) {
-          const uint32_t safeOffset =
-              (sampleOffset > 0) ? static_cast<uint32_t>(sampleOffset) : 0u;
-          if (eventCount < kMaxSubBlockEvents) {
-            events[eventCount++] = ParameterAutomationEvent{safeOffset, paramId, value};
-          } else {
-            // Bounded overflow fallback: apply latest point immediately without allocating
-            adapter_.setParameterNormalized(paramId, value);
-          }
+  Values pending;
+  if (restore_.read(pending) && pending.generation > applied_) {
+    for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id)
+      adapter_.setParameterPlain(id, pending.params[id]);
+    adapter_.setParameterPlain(kParamIdBypass, pending.bypass);
+    adapter_.setParameterPlain(kParamIdTempoSource, pending.source);
+    applied_ = pending.generation;
+  }
+  // Merge sorted VST3 queues one timestamp at a time. Memory is bounded by
+  // the parameter catalog, independent of the number of points in a block.
+  struct Cursor {
+    Steinberg::Vst::IParamValueQueue* queue{};
+    Steinberg::int32 index{}, count{}, offset{};
+    uint32_t id{};
+    double value{};
+    void advance(Steinberg::int32 limit) {
+      while (index < count) {
+        if (queue->getPoint(index++, offset, value) == Steinberg::kResultTrue) {
+          offset = std::clamp<Steinberg::int32>(offset, 0, limit);
+          return;
         }
       }
+      queue = nullptr;
+    }
+  };
+  Cursor cursors[kCanonicalDspParamCount + 2]{};
+  size_t count = 0;
+  const auto frames = std::max<Steinberg::int32>(0, data.numSamples);
+  if (auto* changes = data.inputParameterChanges) {
+    const auto total = changes->getParameterCount();
+    for (Steinberg::int32 i = 0; i < total && count < std::size(cursors); ++i) {
+      auto* q = changes->getParameterData(i);
+      if (!q) continue;
+      const auto id = q->getParameterId();
+      if (id == HYDRA_DSP_PARAM_RESET || !findParamSpec(id)) continue;
+      Cursor& c = cursors[count++];
+      c.queue = q;
+      c.id = id;
+      c.count = q->getPointCount();
+      c.advance(frames);
     }
   }
 
@@ -195,41 +214,76 @@ Steinberg::tresult PLUGIN_API HydraProcessor::process(Steinberg::Vst::ProcessDat
   }
 
   // 4. Parameter-only flush call (numSamples == 0 or no audio buses)
-  if (data.numSamples <= 0 || data.numInputs == 0 || data.numOutputs == 0 ||
-      !data.inputs || !data.outputs) {
-    adapter_.processBlock(nullptr, nullptr, nullptr, nullptr, 0u, events, eventCount);
-    return Steinberg::kResultOk;
+  auto stereo = [](const Steinberg::Vst::AudioBusBuffers* bus) {
+    return bus && bus->numChannels >= 2 && bus->channelBuffers32 &&
+           bus->channelBuffers32[0] && bus->channelBuffers32[1];
+  };
+  const bool audio = frames && data.numInputs > 0 && data.numOutputs > 0 &&
+                     stereo(data.inputs) && stereo(data.outputs);
+  Steinberg::int32 pos = 0;
+  for (;;) {
+    auto next = frames;
+    for (size_t i = 0; i < count; ++i) {
+      auto& c = cursors[i];
+      while (c.queue && (!audio || c.offset <= pos)) {
+        adapter_.setParameterNormalized(c.id, c.value);
+        c.advance(frames);
+      }
+      if (c.queue) next = std::min(next, c.offset);
+    }
+    if (!audio || pos == frames) break;
+    auto** in = data.inputs[0].channelBuffers32;
+    auto** out = data.outputs[0].channelBuffers32;
+    adapter_.processBlock(in[0] + pos, in[1] + pos, out[0] + pos, out[1] + pos,
+                          static_cast<uint32_t>(next - pos), nullptr, 0);
+    pos = next;
   }
-
-  auto& inBus = data.inputs[0];
-  auto& outBus = data.outputs[0];
-  if (inBus.numChannels < 2 || outBus.numChannels < 2 ||
-      !inBus.channelBuffers32 || !outBus.channelBuffers32 ||
-      !inBus.channelBuffers32[0] || !inBus.channelBuffers32[1] ||
-      !outBus.channelBuffers32[0] || !outBus.channelBuffers32[1]) {
-    adapter_.processBlock(nullptr, nullptr, nullptr, nullptr, 0u, events, eventCount);
-    return Steinberg::kResultOk;
-  }
-
-  const uint32_t numFrames = static_cast<uint32_t>(data.numSamples);
-  const float* inL = inBus.channelBuffers32[0];
-  const float* inR = inBus.channelBuffers32[1];
-  float* outL = outBus.channelBuffers32[0];
-  float* outR = outBus.channelBuffers32[1];
-
-  adapter_.processBlock(inL, inR, outL, outR, numFrames, events, eventCount);
-
-  // Preserve silence flags only when fully bypassed; active tape delay/hiss/spring produces tails
-  const bool bypassed = adapter_.getParameterPlain(kParamIdBypass) >= 0.5;
-  outBus.silenceFlags = bypassed ? inBus.silenceFlags : 0u;
-
+  if (!audio) adapter_.processBlock(nullptr, nullptr, nullptr, nullptr, 0, nullptr, 0);
+  publishSnapshot();
+  if (audio) data.outputs[0].silenceFlags = 0; // Tails and bypass ramps may still be audible.
   return Steinberg::kResultOk;
+}
+
+void HydraProcessor::publishSnapshot() noexcept {
+  Values v;
+  for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id)
+    v.params[id] = adapter_.getParameterPlain(id);
+  v.bypass = adapter_.getParameterPlain(kParamIdBypass) >= 0.5;
+  v.source = static_cast<int32_t>(adapter_.getParameterPlain(kParamIdTempoSource));
+  v.generation = applied_;
+  snapshots_.publish(v);
+  tail_.store(adapter_.getTailSamples(), std::memory_order_relaxed);
+}
+
+void HydraProcessor::restoreState(const HydraPluginState& state) {
+  saved_ = state;
+  presetTag_.store(-1);
+  ++requested_;
+  if (isActive_) {
+    restore_.publish({state.dspParams, state.bypass, state.tempoSource, requested_});
+  } else {
+    adapter_.applyPluginState(state);
+    applied_ = requested_;
+    tail_.store(adapter_.getTailSamples());
+  }
 }
 
 Steinberg::tresult PLUGIN_API HydraProcessor::getState(Steinberg::IBStream* state) {
   if (!state) return Steinberg::kResultFalse;
 
-  const HydraPluginState snapshot = adapter_.capturePluginState();
+  Values v;
+  if (snapshots_.read(v) && v.generation == requested_) {
+    saved_.dspParams = v.params;
+    saved_.bypass = v.bypass;
+    saved_.tempoSource = v.source;
+  }
+  auto snapshot = saved_;
+  const int32_t tag = presetTag_.load();
+  if (tag >= 0) {
+    snapshot.presetIndex = tag / 2;
+    snapshot.presetModified = (tag & 1) != 0;
+    snapshot.presetName = getFactoryPresets()[snapshot.presetIndex].name;
+  }
   const std::vector<uint8_t> bytes = serializeStateBinary(snapshot);
   Steinberg::int32 written = 0;
   const Steinberg::tresult rc =
@@ -244,37 +298,46 @@ Steinberg::tresult PLUGIN_API HydraProcessor::setState(Steinberg::IBStream* stat
 
   std::vector<uint8_t> bytes;
   if (!readEntireStream(state, bytes)) {
-    adapter_.applyPluginState(HydraPluginState::makeDefaults());
+    restoreState(HydraPluginState::makeDefaults());
     return Steinberg::kResultFalse;
   }
   if (bytes.empty()) {
-    adapter_.applyPluginState(HydraPluginState::makeDefaults());
+    restoreState(HydraPluginState::makeDefaults());
     return Steinberg::kResultOk;
   }
 
   HydraPluginState decoded{};
   StateDecodeResult info{};
   if (!deserializeState(bytes.data(), bytes.size(), decoded, &info)) {
-    adapter_.applyPluginState(HydraPluginState::makeDefaults());
+    restoreState(HydraPluginState::makeDefaults());
     return Steinberg::kResultFalse;
   }
 
-  adapter_.applyPluginState(decoded);
+  restoreState(decoded);
   return Steinberg::kResultOk;
 }
 
 Steinberg::tresult PLUGIN_API HydraProcessor::notify(Steinberg::Vst::IMessage* message) {
   if (!message) return Steinberg::kInvalidArgument;
 
-  if (FIDStringsEqual(message->getMessageID(), kMsgResetBuffer)) {
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgPreset)) {
+    Steinberg::int64 tag = -1;
+    auto* attrs = message->getAttributes();
+    if (!attrs || attrs->getInt("tag", tag) != Steinberg::kResultOk ||
+        tag < 0 || tag / 2 >= static_cast<Steinberg::int64>(kFactoryPresetCount))
+      return Steinberg::kInvalidArgument;
+    presetTag_.store(static_cast<int32_t>(tag));
+    return Steinberg::kResultOk;
+  }
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgResetBuffer)) {
     pendingReset_.store(true, std::memory_order_release);
     return Steinberg::kResultOk;
   }
-  if (FIDStringsEqual(message->getMessageID(), kMsgTapTempo)) {
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgTapTempo)) {
     pendingTapTempo_.store(true, std::memory_order_release);
     return Steinberg::kResultOk;
   }
-  if (FIDStringsEqual(message->getMessageID(), kMsgTelemetryRequest)) {
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgTelemetryRequest)) {
     const HydraTelemetrySnapshot snap = adapter_.readTelemetry();
     if (Steinberg::IPtr<Steinberg::Vst::IMessage> reply = owned(allocateMessage())) {
       reply->setMessageID(kMsgTelemetryReply);

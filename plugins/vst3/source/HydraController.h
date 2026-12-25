@@ -57,6 +57,7 @@ class HydraController : public Steinberg::Vst::EditControllerEx1 {
   bool isPresetModified() const noexcept { return currentPresetModified_; }
 
  private:
+  void sendPresetMetadata();
   void notifyEditorsParamChanged(uint32_t paramId, double plainValue);
   void notifyEditorsBypassChanged(bool bypassed);
 

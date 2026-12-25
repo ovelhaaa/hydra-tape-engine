@@ -19,6 +19,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+BUILD_DIR="$(realpath "${BUILD_DIR}")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 [[ -z "${AUDIT_DIR}" ]] && AUDIT_DIR="${BUILD_DIR}/audit"
@@ -40,8 +41,8 @@ if [[ ! -f "${PLUGIN_SO}" ]]; then
   exit 1
 fi
 
-for f in Barlow-Regular.ttf Barlow-Medium.ttf Barlow-SemiBold.ttf Barlow-Bold.ttf \
-         IBMPlexMono-Regular.ttf IBMPlexMono-Medium.ttf IBMPlexMono-SemiBold.ttf IBMPlexMono-Bold.ttf; do
+for f in Barlow-Medium.ttf Barlow-Bold.ttf \
+         IBMPlexMono-Medium.ttf IBMPlexMono-Bold.ttf; do
   if [[ ! -f "${FONTS_DIR}/${f}" ]]; then
     echo "[HYDRA-VST3-Linux] ERROR: Missing bundled font ${FONTS_DIR}/${f}" >&2
     exit 1

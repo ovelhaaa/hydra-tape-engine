@@ -135,11 +135,11 @@ if [[ "${RUN_SMOKE}" -eq 1 ]]; then
     echo "[HYDRA-Linux-Smoke] Launching extracted package (${CASE_NAME}) from unrelated CWD (/tmp)..."
     (
       cd /tmp
-      xvfb-run -a -s "-screen 0 1920x1080x24" \
-        "${BIN_EXTRACTED}" \
-        --auto-close-ms 1400 \
-        --diag-report "${DIAG_JSON}" \
-        --screenshot "${SHOT_PNG}"
+      # GTK parses argv before VSTGUI launches the delegate.
+      HYDRA_PREVIEW_AUTO_CLOSE_MS=1400 \
+      HYDRA_PREVIEW_DIAG_REPORT="${DIAG_JSON}" \
+      HYDRA_PREVIEW_SCREENSHOT="${SHOT_PNG}" \
+        xvfb-run -a -s "-screen 0 1920x1080x24" "${BIN_EXTRACTED}"
     )
 
     python3 - "${DIAG_JSON}" "${SHOT_PNG}" "${CASE_NAME}" <<'PY'

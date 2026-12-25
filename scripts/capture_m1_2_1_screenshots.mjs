@@ -426,6 +426,17 @@ try {
     fs.rmSync(path.join(outDir, "_video_tmp"), { recursive: true, force: true });
 
     // Separated Browser Performance Metrics (Section 21: A, B, C + Idle Behavior)
+    // Load the production renderer only in the benchmark page. No resize events,
+    // editor API changes or duplicate command generation in the timed loop.
+    const { build } = await import('esbuild');
+    const rendererBundle = await build({
+      entryPoints: [path.join(ROOT, 'ui/backends/canvas/Canvas2DRenderer.ts')],
+      bundle: true,
+      format: 'iife',
+      globalName: 'HydraBenchmark',
+      write: false,
+    });
+    await page1x.addScriptTag({ content: rendererBundle.outputFiles[0].text });
     const perfReport = await page1x.evaluate(async () => {
       const percentile = (sorted, p) => {
         if (sorted.length === 0) return 0;
@@ -468,34 +479,27 @@ try {
         tsGenSamples.push(performance.now() - t0);
       }
 
-      // B & C. Separate Canvas 2D draw time vs Complete frame time (tick + command gen + Canvas 2D draw)
-      // We invoke real full-canvas repaints by triggering resize back-and-forth or measuring live RAF frames.
-      // Furthermore, to separate B (Canvas 2D rendering alone) from A (TS command generation), we measure
-      // complete frame (A+B) during forced paint vs A alone on identical frame states, and also measure real RAF cadence!
+      // B measures synchronous Canvas submission. C also includes tick and generation.
+      // Neither measures GPU completion or display refresh.
       const canvas = document.querySelector('.wh-faceplate-canvas');
-      const baseW = canvas.width;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context unavailable');
+      const renderer = new window.HydraBenchmark.Canvas2DRenderer();
+      const options = { logicalWidth: ed.state.width, logicalHeight: ed.state.height, dpr: window.devicePixelRatio || 1 };
       const completeFrameSamples = [];
       const canvas2dOnlySamples = [];
-
+      renderer.render(ctx, ed.commands, options); // Warm the renderer's color cache.
       for (let i = 0; i < 120; i++) {
         ed.state.activeTab = i % 5;
         const tFrame0 = performance.now();
         ed.tick(6000 + i * 16.6667);
-        const tGen0 = performance.now();
         ed.renderFrame();
-        const genDt = performance.now() - tGen0;
-
-        // Force WarehousePreview resizeCanvas() -> paintNow() (which calls renderFrame() + renderer.render())
-        const tPaint0 = performance.now();
-        canvas.width = baseW - (i % 2 === 0 ? 1 : 0);
-        window.dispatchEvent(new Event('resize'));
-        const paintNowDt = performance.now() - tPaint0;
-        const totalDt = genDt + Math.max(0, paintNowDt - genDt);
-        canvas2dOnlySamples.push(Math.max(0.001, paintNowDt - genDt));
-        completeFrameSamples.push(totalDt);
+        const tDraw = performance.now();
+        renderer.render(ctx, ed.commands, options);
+        const tEnd = performance.now();
+        canvas2dOnlySamples.push(tEnd - tDraw);
+        completeFrameSamples.push(tEnd - tFrame0);
       }
-      canvas.width = baseW;
-      window.dispatchEvent(new Event('resize'));
 
       // Idle behavior check: pause reels and verify zero repaints and rafActive === false over 350ms
       ed.setAnimationPaused(true);

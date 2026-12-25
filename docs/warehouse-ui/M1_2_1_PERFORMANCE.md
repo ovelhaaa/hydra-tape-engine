@@ -15,9 +15,12 @@ M1.2 baseline: 1016–1161 commands. Increase ≈ +30% (detail in reels, buttons
 | Metric | mean | p95 | max |
 |---|---|---|---|
 | A. TS command generation (200 samples) | 0.204 ms | 0.5 ms | 1.2 ms |
-| B. Canvas 2D render (120) | 3.15 ms | 7.4 ms | 10.4 ms |
-| C. Full frame (120) | 3.40 ms | 7.6 ms | 10.6 ms |
-Idle with reels paused: 0 extra paints in 350 ms, rAF inactive. (B/C split is approximate: B includes a flush of the canvas; timer resolution ≈0.1 ms.)
+| B. Canvas 2D submission (120) | pending | pending | pending |
+| C. Tick, generation and submission (120) | pending | pending | pending |
+
+The previous resize-based B/C measurements included samples with no repaint and have been withdrawn. Run the capture script with `--phase after` to regenerate them. Each sample now calls the Canvas renderer directly at a fixed backing size. These CPU timings exclude asynchronous GPU completion and display refresh.
+
+Idle with reels paused showed 0 extra paints in 350 ms with rAF inactive in the original run.
 
 ## Native C++ (GeaStack-compiled, `geastack:proof` 500-frame stress)
 Mean 89.43 µs/frame (44.7 ms / 500), 1403–1405 commands/frame. p95/max were not recorded by the harness — not measured. Desktop x86 figure; no ESP32 or plugin-host measurement.

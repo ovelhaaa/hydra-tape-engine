@@ -1082,24 +1082,46 @@ test('M1.2.1: material tokens — tape palette, alias consistency, valid RGBA', 
   assert.ok(n > 40);
 });
 
-test('M1.2.1: pressed button changes the command stream while hit regions stay stationary; capacity headroom holds on every tab', () => {
+test('M1.2.1: HEAD 1 travels while pressed without moving the hit regions', () => {
   const e = new M.HydraEditor();
   e.renderFrame();
-  const base = Array.from(e.commands.y.slice(0, e.commands.count));
-  const hitsBefore = JSON.stringify(e.hitRegions ?? null);
-  e.pointerDown?.(863.67, 149);
+  const hitsBefore = structuredClone({ ...e.hits });
+  const headLabelY = () => {
+    const c = e.commands;
+    for (let i = 0; i < c.count; i++) {
+      if (c.textLength[i] !== 6) continue;
+      const start = c.textOffset[i];
+      if (String.fromCharCode(...c.textArena.subarray(start, start + 6)) === 'HEAD 1') return c.y[i];
+    }
+    assert.fail('HEAD 1 legend not rendered');
+  };
+
+  const initialY = headLabelY();
+  assert.equal(e.onPointerDown(863.67, 149, M.POINTER_MOD_NONE, 1000), 1);
   e.renderFrame();
-  const pressed = Array.from(e.commands.y.slice(0, e.commands.count));
-  let diff = 0;
-  for (let i = 0; i < Math.min(base.length, pressed.length); i++) if (base[i] !== pressed[i]) diff++;
-  assert.ok(e.commands.count > 0);
-  assert.equal(JSON.stringify(e.hitRegions ?? null), hitsBefore);
-  void diff;
-  const e2 = new M.HydraEditor();
-  for (let t = 0; t < 5; t++) {
-    e2.syncHostParameter?.(M.HYDRA_PARAM_FREEZE, 0);
-    e2.renderFrame();
-    assert.ok(e2.commands.count < 1536, `headroom ${e2.commands.count}`);
-    assert.equal(e2.commands.overflowCount ?? 0, 0);
+  assert.equal(e.state.pressKind, M.HIT_HEAD_BIT);
+  assert.equal(e.state.pressAux, 1);
+  const pressedY = headLabelY();
+  assert.ok(pressedY > initialY, 'Button cap must move down on press');
+  assert.deepEqual({ ...e.hits }, hitsBefore);
+
+  // The head remains latched. Release must lift the cap without changing the mask.
+  const mask = e.getParameterValue(M.HYDRA_PARAM_ACTIVE_HEADS);
+  assert.equal(e.onPointerUp(), 1);
+  e.renderFrame();
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_ACTIVE_HEADS), mask);
+  assert.ok(headLabelY() < pressedY, 'Button cap must rise on release');
+  assert.deepEqual({ ...e.hits }, hitsBefore);
+});
+
+test('M1.2.1: rendering stays below the command guard on every tab', () => {
+  const e = new M.HydraEditor();
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    e.state.activeTab = tab;
+    e.renderFrame();
+    assert.ok(e.commands.count > 0 && e.commands.count < 1536, `tab ${tab}: ${e.commands.count} commands`);
+    assert.equal(e.commands.overflowCount, 0);
+    assert.equal(e.commands.textOverflowCount, 0);
+    assert.equal(e.commands.polyOverflowCount, 0);
   }
 });

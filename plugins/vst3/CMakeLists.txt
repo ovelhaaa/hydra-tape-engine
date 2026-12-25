@@ -58,7 +58,9 @@ else()
   set(VST3_SDK_ROOT "${vst3sdk_SOURCE_DIR}")
 endif()
 
-add_subdirectory("${VST3_SDK_ROOT}" "${CMAKE_BINARY_DIR}/vst3sdk" EXCLUDE_FROM_ALL)
+if(NOT TARGET sdk)
+  add_subdirectory("${VST3_SDK_ROOT}" "${CMAKE_BINARY_DIR}/vst3sdk" EXCLUDE_FROM_ALL)
+endif()
 smtg_enable_vst3_sdk()
 
 # ---------------------------------------------------------------------------
@@ -206,6 +208,7 @@ add_library(hydra_vst3_renderer STATIC
   "${HYDRA_NATIVE_UI_DIR}/vstgui/WarehouseVstguiRenderer.cpp"
 )
 target_include_directories(hydra_vst3_renderer PUBLIC
+  "${VST3_SDK_ROOT}/vstgui4"
   "${HYDRA_NATIVE_UI_DIR}/vstgui"
 )
 target_link_libraries(hydra_vst3_renderer PUBLIC

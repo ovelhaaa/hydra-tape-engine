@@ -209,3 +209,68 @@ jobs:
             artifacts/warehouse-browser/report.json
             artifacts/warehouse-browser/diagnostics.json
           if-no-files-found: warn
+
+  native_vstgui_foundation:
+    name: Native VSTGUI 4.15.1 Renderer, Preview & Offscreen Tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux VSTGUI + Xvfb build & test dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
+            libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
+            libglib2.0-dev libexpat1-dev libwayland-dev wayland-protocols \
+            libgtkmm-3.0-dev libatkmm-1.6-dev libsqlite3-dev \
+            xvfb fonts-dejavu-core
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official VSTGUI 4.15.1 (BSD 3-Clause)
+        run: |
+          git clone --depth 1 --branch vstgui4_15_1 https://github.com/steinbergmedia/vstgui.git /tmp/vstgui-4.15.1
+          test "$(git -C /tmp/vstgui-4.15.1 rev-parse HEAD)" = "5db272256172557818b6158cf0bb2c4410bddb25"
+
+      - name: Configure & build native VSTGUI renderer, preview, headless & tests
+        run: |
+          cmake -S ui/native/preview -B build-native-ui -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHYDRA_VSTGUI_DIR=/tmp/vstgui-4.15.1
+          cmake --build build-native-ui -j
+
+      - name: Run native VSTGUI unit, command, smoke & visual parity CTest suites
+        run: ctest --test-dir build-native-ui --output-on-failure --verbose
+
+      - name: Run headless offscreen renderer & 13-opcode fixture PNG capture
+        run: |
+          ./build-native-ui/bin/NativeRenderingSmokeTest --out-dir artifacts/m2-native-vstgui
+          ./build-native-ui/bin/HydraNativeHeadless --out-dir artifacts/m2-native-vstgui
+
+      - name: Smoke-test standalone desktop HydraNativePreview under Xvfb
+        run: |
+          HYDRA_PREVIEW_AUTO_CLOSE_MS=1200 xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ./build-native-ui/bin/HydraNativePreview/HydraNativePreview
+
+      - name: Upload native VSTGUI rendered PNGs & diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-native-vstgui-renders
+          path: artifacts/m2-native-vstgui
+          if-no-files-found: warn
+

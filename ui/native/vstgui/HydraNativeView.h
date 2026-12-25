@@ -61,7 +61,7 @@ class HydraNativeView : public VSTGUI::CView {
 
   void handleWindowFocusLost();
 
-  const warehouse::vstgui_backend::RenderStats& lastRenderStats() const noexcept {
+  const warehouse::vstgui_backend::RendererFrameStats& lastRenderStats() const noexcept {
     return lastRenderStats_;
   }
   uint64_t framesRendered() const noexcept { return framesRendered_; }
@@ -82,7 +82,7 @@ class HydraNativeView : public VSTGUI::CView {
   warehouse::vstgui_backend::WarehouseVstguiRenderer renderer_;
   VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> animationTimer_;
   EventCallback eventCallback_;
-  warehouse::vstgui_backend::RenderStats lastRenderStats_{};
+  warehouse::vstgui_backend::RendererFrameStats lastRenderStats_{};
   std::chrono::steady_clock::time_point startClock_;
   bool animationEnabled_ = true;
   bool windowVisible_ = true;

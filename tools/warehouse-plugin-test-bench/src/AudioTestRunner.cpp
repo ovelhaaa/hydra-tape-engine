@@ -565,27 +565,57 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     double sr;
     int32_t bs;
     std::vector<std::pair<uint32_t, double>> params;
+    bool openEditor = false;
   };
 
   std::vector<PerfCase> cases;
-  if (config.runProfile == RunProfile::Quick) {
+  if (config.fullPerfMatrix) {
+    // 1. Sample rate (44.1 / 48 / 96 kHz) x Buffer size (32..1024) matrix on Init Preset
+    for (double sr : {44100.0, 48000.0, 96000.0}) {
+      for (int32_t bs : {32, 64, 128, 256, 512, 1024}) {
+        const std::string srLbl = (sr == 44100.0) ? "44.1k" : (sr == 48000.0 ? "48k" : "96k");
+        cases.push_back({"Init Preset (" + srLbl + "/" + std::to_string(bs) + ")", sr, bs, {}, false});
+      }
+    }
+    // 2. Scenario sweep at 48 kHz / 128 samples covering all M3.3 Section 10 modes
+    cases.push_back({"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false});
+    cases.push_back({"Three Heads Active (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}}, false});
+    cases.push_back({"High Feedback 90% (48k/128)", 48000.0, 128,
+                     {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.90}}, false});
+    cases.push_back({"Reverse Mode (48k/128)", 48000.0, 128, {{23u, 1.0}, {24u, 1.0}}, false});
+    cases.push_back({"Warp Mode (48k/128)", 48000.0, 128, {{30u, 1.0}, {31u, 0.75}, {34u, 0.65}}, false});
+    cases.push_back({"Wow & Flutter Heavy (48k/128)", 48000.0, 128, {{0u, 0.9}, {1u, 0.9}, {2u, 0.5}}, false});
+    cases.push_back({"Freeze Sustain (48k/128)", 48000.0, 128,
+                     {{profile.freezeParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}, false});
+    cases.push_back({"Combined Intensive (48k/128, Editor Closed)", 48000.0, 128,
+                     {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85},
+                      {profile.pingPongParamId(), 1.0}, {23u, 1.0}, {30u, 1.0}, {25u, 1.0},
+                      {0u, 0.85}, {1u, 0.85}}, false});
+    if (config.enableGui && NativeEditorSession::isDisplayAvailable()) {
+      cases.push_back({"Init Preset (48k/128, Editor Open)", 48000.0, 128, {}, true});
+      cases.push_back({"Combined Intensive (48k/128, Editor Open)", 48000.0, 128,
+                       {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85},
+                        {profile.pingPongParamId(), 1.0}, {23u, 1.0}, {30u, 1.0}, {25u, 1.0},
+                        {0u, 0.85}, {1u, 0.85}}, true});
+    }
+  } else if (config.runProfile == RunProfile::Quick) {
     cases = {
-        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}},
-        {"Default Single-Head (48k/128)", 48000.0, 128, {}},
+        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false},
+        {"Default Single-Head (48k/128)", 48000.0, 128, {}, false},
         {"Tri-Head Vintage Tape (48k/64)", 48000.0, 64,
-         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.72}, {profile.pingPongParamId(), 1.0}}},
+         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.72}, {profile.pingPongParamId(), 1.0}}, false},
         {"Combined Heavy (96k/128)", 96000.0, 128,
-         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.8}, {profile.pingPongParamId(), 1.0}}},
+         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.8}, {profile.pingPongParamId(), 1.0}}, false},
     };
   } else {
     cases = {
-        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}},
-        {"Single-Head (44.1k/64)", 44100.0, 64, {{profile.activeHeadsParamId(), 0.0}}},
-        {"Single-Head (48k/64)", 48000.0, 64, {{profile.activeHeadsParamId(), 0.0}}},
-        {"Tri-Head Vintage (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}},
-        {"Freeze + Ping-Pong (48k/256)", 48000.0, 256, {{profile.freezeParamId(), 1.0}, {profile.pingPongParamId(), 1.0}}},
-        {"Combined Heavy (96k/128)", 96000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}},
-        {"Combined Heavy (96k/256)", 96000.0, 256, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}},
+        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false},
+        {"Single-Head (44.1k/64)", 44100.0, 64, {{profile.activeHeadsParamId(), 0.0}}, false},
+        {"Single-Head (48k/64)", 48000.0, 64, {{profile.activeHeadsParamId(), 0.0}}, false},
+        {"Tri-Head Vintage (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}, false},
+        {"Freeze + Ping-Pong (48k/256)", 48000.0, 256, {{profile.freezeParamId(), 1.0}, {profile.pingPongParamId(), 1.0}}, false},
+        {"Combined Heavy (96k/128)", 96000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}, false},
+        {"Combined Heavy (96k/256)", 96000.0, 256, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}, false},
     };
   }
 
@@ -594,6 +624,7 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
                              : (config.runProfile == RunProfile::Extended ? 1500 : 400);
   const int warmup = 32;
   std::vector<std::string> failures;
+  uint64_t totalNanInf = 0;
 
   for (const auto& pc : cases) {
     PluginInstance inst;
@@ -606,6 +637,18 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     inst.setProcessing(true);
     for (const auto& [pid, val] : pc.params) {
       inst.setHostParamNormalized(pid, val, true);
+    }
+
+    NativeEditorSession editor;
+    bool editorOpened = false;
+    if (pc.openEditor) {
+      if (editor.open(inst, err)) {
+        editorOpened = true;
+        editor.pumpEventsMs(80);
+      } else {
+        failures.push_back("Perf case '" + pc.name + "' failed opening editor: " + err);
+        continue;
+      }
     }
 
     std::vector<float> inL, inR;
@@ -624,10 +667,27 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
       inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs);
       const auto b1 = std::chrono::steady_clock::now();
       timesUs.push_back(std::chrono::duration<double, std::micro>(b1 - b0).count());
+      if ((i & 31) == 0) {
+        for (int32_t s = 0; s < pc.bs; ++s) {
+          if (!std::isfinite(outL[static_cast<size_t>(s)]) || !std::isfinite(outR[static_cast<size_t>(s)])) {
+            ++totalNanInf;
+          }
+        }
+        if (editorOpened) {
+          editor.pumpEventsMs(1);
+        }
+      }
     }
 
-    const auto rec = PerformanceMonitor::summarize(pc.name, pc.sr, pc.bs, false, 1, false, timesUs);
+    const auto rec = PerformanceMonitor::summarize(pc.name, pc.sr, pc.bs, editorOpened, 1, false, timesUs);
     report.benchmarks.push_back(rec);
+    if (editorOpened) {
+      editor.close();
+    }
+  }
+  r.metrics["perf_nan_inf_samples"] = static_cast<double>(totalNanInf);
+  if (totalNanInf > 0) {
+    failures.push_back("Detected " + std::to_string(totalNanInf) + " NaN/Inf sample(s) during performance benchmarks");
   }
 
   // Multi-instance scaling (1, 2, 4, 8 in Quick; up to 16/32 in Extended/Soak if RAM permits)

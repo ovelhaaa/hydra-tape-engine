@@ -52,6 +52,26 @@ target_include_directories(warehouse_test_bench_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${CMAKE_CURRENT_SOURCE_DIR}/profiles"
 )
+set(WAREHOUSE_HYDRA_PRODUCT_JSON "${CMAKE_CURRENT_SOURCE_DIR}/../../plugins/vst3/product.json")
+if(EXISTS "${WAREHOUSE_HYDRA_PRODUCT_JSON}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${WAREHOUSE_HYDRA_PRODUCT_JSON}")
+  file(READ "${WAREHOUSE_HYDRA_PRODUCT_JSON}" _hydra_meta_json)
+  string(JSON HYDRA_BENCH_PRODUCT_NAME GET "${_hydra_meta_json}" productName)
+  string(JSON HYDRA_BENCH_PRODUCT_FULL_NAME GET "${_hydra_meta_json}" productFullName)
+  string(JSON HYDRA_BENCH_VENDOR GET "${_hydra_meta_json}" vendor)
+  string(JSON HYDRA_BENCH_VERSION GET "${_hydra_meta_json}" productVersion)
+  string(JSON HYDRA_BENCH_SUBCATEGORIES GET "${_hydra_meta_json}" vst3SubCategories)
+  string(JSON HYDRA_BENCH_SDK_TAG GET "${_hydra_meta_json}" vst3SdkTag)
+  set(WAREHOUSE_PINNED_VST3_SDK_TAG "${HYDRA_BENCH_SDK_TAG}")
+  target_compile_definitions(warehouse_test_bench_core PUBLIC
+    HYDRA_PRODUCT_NAME="${HYDRA_BENCH_PRODUCT_NAME}"
+    HYDRA_PRODUCT_FULL_NAME="${HYDRA_BENCH_PRODUCT_FULL_NAME}"
+    HYDRA_PRODUCT_VENDOR="${HYDRA_BENCH_VENDOR}"
+    HYDRA_PRODUCT_VERSION="${HYDRA_BENCH_VERSION}"
+    HYDRA_PRODUCT_SUBCATEGORIES="${HYDRA_BENCH_SUBCATEGORIES}"
+  )
+endif()
+
 if(MSVC)
   target_compile_options(warehouse_test_bench_core PRIVATE /W4 /wd4100)
 else()

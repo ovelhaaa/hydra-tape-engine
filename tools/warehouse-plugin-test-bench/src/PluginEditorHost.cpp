@@ -450,7 +450,14 @@ bool NativeEditorSession::open(PluginInstance& instance, std::string& outError) 
   return true;
 
 #elif defined(__linux__)
-  impl_->display = XOpenDisplay(nullptr);
+  // Xvfb without -noreset momentarily resets when the last X11 client disconnects;
+  // retry briefly so rapid close/reopen cycles never flake on headless Linux.
+  for (int attempt = 0; attempt < 12 && !impl_->display; ++attempt) {
+    impl_->display = XOpenDisplay(nullptr);
+    if (!impl_->display) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+  }
   if (!impl_->display) {
     outError = "XOpenDisplay(nullptr) failed — run under xvfb-run on headless Linux";
     close();

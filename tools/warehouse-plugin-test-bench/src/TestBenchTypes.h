@@ -65,6 +65,7 @@ struct RunConfig {
   bool runPerformance = true;
   bool runOffline = true;
   bool runMultiInstance = true;
+  bool fullPerfMatrix = false;
   uint32_t seed = 0x5748504Cu; // "WHPL"
   int32_t editorCyclesOverride = -1; // -1 uses profile default (10 / 100 / 500)
 };

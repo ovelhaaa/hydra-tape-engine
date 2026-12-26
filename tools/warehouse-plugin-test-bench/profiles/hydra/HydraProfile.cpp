@@ -19,12 +19,28 @@ std::vector<std::string> listAvailableProfiles() {
   return {"hydra"};
 }
 
+#ifndef HYDRA_PRODUCT_VENDOR
+#define HYDRA_PRODUCT_VENDOR "Warehouse Plugins"
+#endif
+#ifndef HYDRA_PRODUCT_NAME
+#define HYDRA_PRODUCT_NAME "HYDRA"
+#endif
+#ifndef HYDRA_PRODUCT_FULL_NAME
+#define HYDRA_PRODUCT_FULL_NAME "HYDRA Magnetic Tape Echo"
+#endif
+#ifndef HYDRA_PRODUCT_SUBCATEGORIES
+#define HYDRA_PRODUCT_SUBCATEGORIES "Fx|Delay"
+#endif
+#ifndef HYDRA_PRODUCT_VERSION
+#define HYDRA_PRODUCT_VERSION "0.3.0-beta.1"
+#endif
+
 std::string HydraPluginProfile::profileId() const { return "hydra"; }
-std::string HydraPluginProfile::expectedManufacturer() const { return "Warehouse Plugins"; }
-std::string HydraPluginProfile::expectedProductName() const { return "HYDRA"; }
-std::string HydraPluginProfile::expectedProductFullName() const { return "HYDRA Magnetic Tape Echo"; }
-std::string HydraPluginProfile::expectedCategory() const { return "Fx|Delay"; }
-std::string HydraPluginProfile::expectedVersion() const { return "0.3.0-alpha"; }
+std::string HydraPluginProfile::expectedManufacturer() const { return HYDRA_PRODUCT_VENDOR; }
+std::string HydraPluginProfile::expectedProductName() const { return HYDRA_PRODUCT_NAME; }
+std::string HydraPluginProfile::expectedProductFullName() const { return HYDRA_PRODUCT_FULL_NAME; }
+std::string HydraPluginProfile::expectedCategory() const { return HYDRA_PRODUCT_SUBCATEGORIES; }
+std::string HydraPluginProfile::expectedVersion() const { return HYDRA_PRODUCT_VERSION; }
 
 std::array<uint32_t, 4> HydraPluginProfile::expectedProcessorFuid() const {
   return {0x5748504Cu, 0x48594452u, 0x4150524Fu, 0x43303330u};

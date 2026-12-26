@@ -90,7 +90,8 @@ void AudioTestRunner::runAudioStabilityMatrix(
     r.title = "Sample-Rate (44.1–192 kHz) & Variable Block-Size (1–4096) Stability";
 
     std::vector<double> rates = profile.requiredSampleRates();
-    for (double inv : profile.investigativeSampleRates()) {
+    const auto investigative = profile.investigativeSampleRates();
+    for (double inv : investigative) {
       rates.push_back(inv);
     }
 
@@ -106,9 +107,7 @@ void AudioTestRunner::runAudioStabilityMatrix(
 
     for (double sr : rates) {
       const bool isInvestigative =
-          std::find(profile.investigativeSampleRates().begin(),
-                    profile.investigativeSampleRates().end(), sr) !=
-          profile.investigativeSampleRates().end();
+          std::find(investigative.begin(), investigative.end(), sr) != investigative.end();
 
       PluginInstance inst;
       std::string err;

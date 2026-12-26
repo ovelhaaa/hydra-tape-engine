@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iostream>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -421,13 +422,15 @@ bool NativeEditorSession::open(PluginInstance& instance, std::string& outError) 
   wc.lpszClassName = kClassName;
   RegisterClassExW(&wc);
 
-  const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE;
+  // Overlapped windows are clamped to the CI desktop's work area.
+  // A borderless popup retains the editor's exact client size for PrintWindow.
+  const DWORD style = WS_POPUP | WS_VISIBLE;
   RECT rc{0, 0, impl_->width, impl_->height};
   AdjustWindowRectEx(&rc, style, FALSE, 0);
 
   impl_->hwnd = CreateWindowExW(
       0, kClassName, L"Warehouse Plugin Test Bench", style,
-      CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
+      0, 0, rc.right - rc.left, rc.bottom - rc.top,
       nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (!impl_->hwnd) {
     outError = "Win32 CreateWindowExW failed";
@@ -547,7 +550,7 @@ void NativeEditorSession::pumpEventsMs(int32_t milliseconds) {
   while (std::chrono::steady_clock::now() < deadline) {
 #if defined(_WIN32)
     MSG msg{};
-    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+    while (std::chrono::steady_clock::now() < deadline && PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
     }
@@ -1036,6 +1039,7 @@ void GuiTestRunner::runAll(
     const auto t0 = std::chrono::steady_clock::now();
     TestResult res;
     res.id = "gui.screenshots_and_render";
+    std::cerr << "Running " << res.id << "\n";
     res.category = "GUI & Editor";
     res.title = "Real VST3 Editor Rendering, Geometry & Deterministic Screenshots";
 
@@ -1097,6 +1101,7 @@ void GuiTestRunner::runAll(
 
     int passedShots = 0;
     for (const auto& sc : scenariosToRun) {
+      std::cerr << "Capturing " << sc.id << "\n";
       // Restore clean default state and reopen editor cleanly for deterministic state
       session.close();
       inst.loadState(defaultState, true);
@@ -1203,6 +1208,7 @@ void GuiTestRunner::runAll(
     const auto t0 = std::chrono::steady_clock::now();
     TestResult res;
     res.id = "gui.user_interaction_roundtrip";
+    std::cerr << "Running " << res.id << "\n";
     res.category = "GUI & Editor";
     res.title = "Simulated Native User Input, Gesture Lifecycle & Audio Round-Trip";
 
@@ -1359,6 +1365,7 @@ void GuiTestRunner::runAll(
     const auto t0 = std::chrono::steady_clock::now();
     TestResult res;
     res.id = "gui.lifecycle_stress";
+    std::cerr << "Running " << res.id << "\n";
     res.category = "GUI & Editor";
     res.title = "Editor Open/Close Stress, Host-Rejected Resize & Multi-Instance Windows";
 
@@ -1381,6 +1388,7 @@ void GuiTestRunner::runAll(
     inst.setProcessing(true);
 
     // 3a. Repeated open/close cycles while audio continues
+    std::cerr << "3a. Repeated open/close cycles while audio continues\n";
     std::vector<float> inL(256, 0.0f), inR(256, 0.0f), outL(256, 0.0f), outR(256, 0.0f);
     inL[0] = 0.8f;
     inR[0] = 0.8f;
@@ -1398,6 +1406,7 @@ void GuiTestRunner::runAll(
     }
 
     // 3b. Host-rejected resize verification (regression test for M3.2 applyScalePercent fix!)
+    std::cerr << "3b. Host-rejected resize verification (regression test for M3.2 applyScalePercent fix!)\n";
     {
       NativeEditorSession session;
       if (session.open(inst, err)) {
@@ -1428,6 +1437,7 @@ void GuiTestRunner::runAll(
     }
 
     // 3c. Simultaneous multi-instance editors (2 in Quick, 4 in Extended/Soak) closed out-of-order
+    std::cerr << "3c. Simultaneous multi-instance editors (2 in Quick, 4 in Extended/Soak) closed out-of-order\n";
     const int multiEditors = (config.runProfile == RunProfile::Quick) ? 2 : 4;
     std::vector<std::unique_ptr<PluginInstance>> multiInsts;
     std::vector<std::unique_ptr<NativeEditorSession>> multiSessions;

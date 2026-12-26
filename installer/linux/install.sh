@@ -30,6 +30,12 @@ PY
   fi
 fi
 
+# The manifest describes the package, it cannot redirect replacement or removal.
+if [[ "$BUNDLE_NAME" != HYDRA.vst3 || "$VENDOR_DIR_NAME" != "Warehouse Plugins" || "$PRODUCT_NAME" != HYDRA ]]; then
+  echo "[ERROR] Unexpected HYDRA package identity." >&2
+  exit 1
+fi
+
 SOURCE_BUNDLE="${SCRIPT_DIR}/${BUNDLE_NAME}"
 DEST_ROOT=""
 DRY_RUN=0
@@ -149,6 +155,19 @@ if [[ -L "${TARGET_BUNDLE}" ]]; then
   exit 1
 fi
 
+# SDK moduleinfo.json allows trailing commas. Match both immutable class IDs.
+if [[ -e "$TARGET_BUNDLE" ]]; then
+  info="$TARGET_BUNDLE/Contents/Resources/moduleinfo.json"
+  binary="$TARGET_BUNDLE/Contents/x86_64-linux/HYDRA.so"
+  if [[ ! -f "$binary" || ! -s "$binary" || ! -f "$info" ]] ||
+     [[ -n "$(find "$TARGET_BUNDLE" -type l -print -quit)" ]] ||
+     ! grep -Eq '"CID"[[:space:]]*:[[:space:]]*"5748504C485944524150524F43303330"' "$info" ||
+     ! grep -Eq '"CID"[[:space:]]*:[[:space:]]*"5748504C48594452414354524C303330"' "$info"; then
+    echo "[ERROR] Unrecognized HYDRA installation. Move it aside before continuing: $TARGET_BUNDLE" >&2
+    exit 1
+  fi
+fi
+
 # Verify package checksums if present
 if [[ "${SKIP_CHECKSUM}" -eq 0 && -f "${SCRIPT_DIR}/CHECKSUMS.sha256" ]]; then
   if command -v sha256sum >/dev/null 2>&1; then
@@ -184,11 +203,15 @@ mkdir -p "${DEST_ROOT}"
 TMP_STAGE="$(mktemp -d "${DEST_ROOT}/.${BUNDLE_NAME}.staging.XXXXXX")"
 BACKUP_OLD=""
 cleanup() {
+  if [[ -n "$BACKUP_OLD" && -d "$BACKUP_OLD" && ! -e "$TARGET_BUNDLE" && ! -L "$TARGET_BUNDLE" ]]; then
+    mv -T -- "$BACKUP_OLD" "$TARGET_BUNDLE" || echo "Restore manually from $BACKUP_OLD" >&2
+  fi
   if [[ -n "${TMP_STAGE}" && -d "${TMP_STAGE}" ]]; then
     rm -rf "${TMP_STAGE}"
   fi
 }
 trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 
 cp -a "${SOURCE_BUNDLE}/." "${TMP_STAGE}/"
 
@@ -197,18 +220,17 @@ if [[ -d "${TARGET_BUNDLE}" ]]; then
   BACKUP_OLD="$(mktemp -d "${DEST_ROOT}/.${BUNDLE_NAME}.backup.XXXXXX")"
   rmdir "${BACKUP_OLD}"
   mv "${TARGET_BUNDLE}" "${BACKUP_OLD}"
-  if mv "${TMP_STAGE}" "${TARGET_BUNDLE}"; then
+  if mv -T -- "${TMP_STAGE}" "${TARGET_BUNDLE}"; then
     TMP_STAGE=""
     rm -rf "${BACKUP_OLD}"
   else
-    # Restore previous bundle on failure
-    mv "${BACKUP_OLD}" "${TARGET_BUNDLE}" || true
-    echo "[ERROR] Failed to replace existing bundle; previous installation restored." >&2
+    # The EXIT trap restores the previous installation.
+    echo "[ERROR] Failed to replace existing bundle; attempting rollback." >&2
     exit 1
   fi
 else
   echo "[${PRODUCT_NAME}] Installing cleanly to: ${TARGET_BUNDLE}"
-  mv "${TMP_STAGE}" "${TARGET_BUNDLE}"
+  mv -T -- "${TMP_STAGE}" "${TARGET_BUNDLE}"
   TMP_STAGE=""
 fi
 

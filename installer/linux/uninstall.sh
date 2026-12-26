@@ -28,6 +28,12 @@ PY
   fi
 fi
 
+# The manifest describes the package, it cannot redirect replacement or removal.
+if [[ "$BUNDLE_NAME" != HYDRA.vst3 || "$VENDOR_DIR_NAME" != "Warehouse Plugins" || "$PRODUCT_NAME" != HYDRA ]]; then
+  echo "[ERROR] Unexpected HYDRA package identity." >&2
+  exit 1
+fi
+
 DEST_ROOT=""
 DRY_RUN=0
 
@@ -108,7 +114,7 @@ fi
 TARGET_BUNDLE="${DEST_ROOT}/${BUNDLE_NAME}"
 USER_DATA_DIR="${XDG_DATA_HOME:-${HOME:-}/.local/share}/${VENDOR_DIR_NAME}/${PRODUCT_NAME}"
 
-if [[ -L "${TARGET_BUNDLE}" ]]; then
+if [[ -L "${DEST_ROOT}" || -L "${TARGET_BUNDLE}" ]]; then
   echo "[ERROR] Refusing to remove symlinked bundle path: '${TARGET_BUNDLE}'." >&2
   exit 1
 fi
@@ -119,9 +125,17 @@ if [[ ! -e "${TARGET_BUNDLE}" ]]; then
   exit 0
 fi
 
-if [[ ! -d "${TARGET_BUNDLE}" || ! -d "${TARGET_BUNDLE}/Contents" ]]; then
-  echo "[ERROR] Target does not look like a valid VST3 bundle directory: '${TARGET_BUNDLE}'." >&2
-  exit 1
+# SDK moduleinfo.json allows trailing commas. Match both immutable class IDs.
+if [[ -e "$TARGET_BUNDLE" ]]; then
+  info="$TARGET_BUNDLE/Contents/Resources/moduleinfo.json"
+  binary="$TARGET_BUNDLE/Contents/x86_64-linux/HYDRA.so"
+  if [[ ! -f "$binary" || ! -s "$binary" || ! -f "$info" ]] ||
+     [[ -n "$(find "$TARGET_BUNDLE" -type l -print -quit)" ]] ||
+     ! grep -Eq '"CID"[[:space:]]*:[[:space:]]*"5748504C485944524150524F43303330"' "$info" ||
+     ! grep -Eq '"CID"[[:space:]]*:[[:space:]]*"5748504C48594452414354524C303330"' "$info"; then
+    echo "[ERROR] Unrecognized HYDRA installation. Move it aside before continuing: $TARGET_BUNDLE" >&2
+    exit 1
+  fi
 fi
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then

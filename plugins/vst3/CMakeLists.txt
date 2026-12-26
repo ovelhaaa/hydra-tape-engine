@@ -353,6 +353,12 @@ else()
   target_compile_options(HYDRA PRIVATE -Wall -Wextra)
   if(HYDRA_EMIT_SEPARATE_DEBUG_SYMBOLS)
     target_compile_options(HYDRA PRIVATE -g)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      # The SDK strips Release modules in POST_BUILD. Save DWARF immediately
+      # after the real link, before any of the SDK's post-build commands.
+      set_property(TARGET HYDRA PROPERTY CXX_LINKER_LAUNCHER
+        "bash;${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/link_linux_with_symbols.sh;${CMAKE_OBJCOPY};${CMAKE_BINARY_DIR}/debug_symbols/HYDRA.so.debug")
+    endif()
   endif()
 endif()
 

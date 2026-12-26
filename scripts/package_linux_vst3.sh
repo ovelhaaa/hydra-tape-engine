@@ -114,6 +114,17 @@ STAGED_SO="${STAGE_DIR}/${BUNDLE_NAME}/Contents/x86_64-linux/${PRODUCT_NAME}.so"
 
 # Separate diagnostic debug symbols if present; NEVER ship debug symbols in public packages.
 STAGED_DBG="${STAGE_DIR}/${BUNDLE_NAME}/Contents/x86_64-linux/${PRODUCT_NAME}.so.dbg"
+LINK_DEBUG="${BUILD_DIR}/debug_symbols/${PRODUCT_NAME}.so.debug"
+if [[ -f "${LINK_DEBUG}" ]]; then
+  # Reject stale sidecars, including those left by an earlier build.
+  build_id() { readelf -n "$1" | awk '/Build ID:/ {print $3}'; }
+  id="$(build_id "${STAGED_SO}")"
+  [[ -n "$id" && "$id" == "$(build_id "${LINK_DEBUG}")" ]] || {
+    echo "Linux symbols do not match the packaged binary" >&2; exit 1;
+  }
+  readelf -SW "${LINK_DEBUG}" | grep -F '.debug_info ' >/dev/null
+  cp "${LINK_DEBUG}" "${STAGED_DBG}"
+fi
 if [[ -f "${STAGED_DBG}" ]]; then
   mkdir -p "${SYMBOLS_DIR}"
   mv "${STAGED_DBG}" "${SYMBOLS_DIR}/${PRODUCT_NAME}.so.debug"
@@ -122,7 +133,7 @@ if [[ -f "${STAGED_DBG}" ]]; then
   (cd "${SYMBOLS_DIR}" && sha256sum "$(basename "${SYM_TAR}")" > "$(basename "${SYM_TAR}").sha256")
   rm -f "${SYMBOLS_DIR}/${PRODUCT_NAME}.so.debug"
   echo "[${PRODUCT_NAME}-VST3-Linux] Moved SDK debug symbols out of bundle to: ${SYM_TAR}"
-elif readelf -S "${STAGED_SO}" | grep -q '\.debug_info'; then
+elif readelf -SW "${STAGED_SO}" | grep -F '.debug_info ' >/dev/null; then
   mkdir -p "${SYMBOLS_DIR}"
   SYM_FILE="${SYMBOLS_DIR}/${PRODUCT_NAME}.so.debug"
   objcopy --only-keep-debug "${STAGED_SO}" "${SYM_FILE}"
@@ -136,7 +147,7 @@ else
   strip --strip-unneeded "${STAGED_SO}" 2>/dev/null || true
 fi
 
-if readelf -S "${STAGED_SO}" | grep -q '\.debug_info'; then
+if readelf -SW "${STAGED_SO}" | grep -F '.debug_info ' >/dev/null; then
   echo "[${PRODUCT_NAME}-VST3-Linux] ERROR: Public binary still contains .debug_info sections!" >&2
   exit 1
 fi

@@ -84,6 +84,15 @@ try {
   $uninstallLog = Join-Path $sandboxRoot "inno_uninstall.log"
   $commonInstallArgLine = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER `"/DIR=$targetBundle`" `"/SUPPORTDIR=$supportDir`" `"/LOG=$installLog`""
 
+  # A matching directory name does not establish ownership.
+  New-Item -ItemType Directory -Force -Path $targetBundle | Out-Null
+  $note = Join-Path $targetBundle "unrelated.txt"
+  Set-Content $note "keep"
+  $refusal = Start-Process -FilePath $SetupFullPath -ArgumentList $commonInstallArgLine -Wait -PassThru -NoNewWindow
+  Assert-Condition ($refusal.ExitCode -ne 0) "Setup accepted an unrelated folder"
+  Assert-Condition ((Get-Content $note) -eq "keep") "Unrelated file lost"
+  Move-Item $targetBundle (Join-Path $sandboxRoot "foreign")
+
   # 1. Clean silent installation
   Invoke-ProcessChecked -FilePath $SetupFullPath -ArgLine $commonInstallArgLine -LogFile $installLog -Label "Clean silent install"
 
@@ -121,6 +130,22 @@ try {
   Invoke-ProcessChecked -FilePath $SetupFullPath -ArgLine $commonInstallArgLine -LogFile $installLog -Label "Reinstallation (same version)"
   $hydraBundles = @(Get-ChildItem -Path $vst3VendorDir -Directory -Filter "*HYDRA*")
   Assert-Condition ($hydraBundles.Count -eq 1) "Expected exactly 1 HYDRA bundle after reinstall, found $($hydraBundles.Count)"
+
+  # Block a required documentation file after the bundle has been backed up.
+  $original = Join-Path $targetBundle "original.txt"
+  Set-Content $original "preserve"
+  $blocked = Join-Path $supportDir "QUICK_START.md"
+  Move-Item $blocked "$blocked.saved"
+  New-Item -ItemType Directory -Path $blocked | Out-Null
+  try {
+    $failed = Start-Process -FilePath $SetupFullPath -ArgumentList $commonInstallArgLine -Wait -PassThru -NoNewWindow
+    Assert-Condition ($failed.ExitCode -ne 0) "Expected update to fail on blocked file"
+    Assert-Condition ((Get-Content $original) -eq "preserve") "Original bundle not restored"
+    Assert-Condition (Select-String -Path $installLog -Pattern "Restored previous HYDRA bundle" -Quiet) "Rollback was not exercised"
+  } finally {
+    Remove-Item $blocked -Force
+    Move-Item "$blocked.saved" $blocked
+  }
 
   # 3. Simulated upgrade from previous version (obsolete file inside old HYDRA.vst3 must be cleaned up)
   $staleMarker = Join-Path $targetBundle "Contents\Resources\obsolete_v0_2_marker.txt"

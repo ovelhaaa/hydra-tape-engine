@@ -170,10 +170,16 @@ Recorded in `docs/release/THIRD_PARTY_AUDIT.md` and `THIRD_PARTY_NOTICES.md`:
 
 1. Windows installer and plugin binary are **unsigned** (SmartScreen warnings expected during beta).
 2. Linux binary targets **Ubuntu 24.04 LTS x86_64 (`GLIBC >= 2.38`, `GLIBCXX >= 3.4.32`)** and **X11/XCB**; older distros and native Wayland-only sessions (without XWayland) are unsupported/untested.
-3. Linux Release builds strip debug symbols inside Steinberg SDK's post-build step (separate Linux `.debug` symbols require `RelWithDebInfo` if symbolicated crash dumps are later desired on Linux; Windows Release emits separate `HYDRA.pdb`).
+3. Run `52012521273` produced no separate Linux symbols. The revised pipeline captures DWARF before SDK stripping, checks the binary build ID and requires the diagnostic archive.
 4. macOS (AU/VST3 Universal) is out of scope for M3.3.
 
 ---
+
+### Follow-up checks on PR #80
+
+The tables above record the original run. Its benchmarks sampled one in 32 timed blocks for NaN/Inf. The revised benchmark checks both channels and process status for every warmup, timed, sequential and parallel block outside the timed interval. See `perf_checked_blocks`, `perf_failed_blocks` and `perf_nan_inf_samples` in the new report.
+
+Both installers require the expected binary and module class IDs before replacing a bundle. Unrecognized folders must be moved aside manually. Regression tests cover foreign destinations and failed upgrades in isolated directories. If an interrupted Windows upgrade leaves a sibling `.upgrade-backup`, preserve it and inspect both directories before retrying. Presets and preferences remain outside the bundle.
 
 ## 11. Pending Manual Validation
 

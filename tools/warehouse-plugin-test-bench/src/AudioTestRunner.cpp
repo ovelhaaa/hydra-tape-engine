@@ -625,6 +625,15 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
   const int warmup = 32;
   std::vector<std::string> failures;
   uint64_t totalNanInf = 0;
+  uint64_t failedBlocks = 0;
+  uint64_t checkedBlocks = 0;
+  auto checkBlock = [&](bool ok, const std::vector<float>& left, const std::vector<float>& right) {
+    ++checkedBlocks;
+    if (!ok) ++failedBlocks;
+    for (size_t i = 0; i < left.size(); ++i) {
+      if (!std::isfinite(left[i]) || !std::isfinite(right[i])) ++totalNanInf;
+    }
+  };
 
   for (const auto& pc : cases) {
     PluginInstance inst;
@@ -657,26 +666,18 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     std::vector<float> outR(static_cast<size_t>(pc.bs), 0.0f);
 
     for (int w = 0; w < warmup; ++w) {
-      inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs);
+      checkBlock(inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs), outL, outR);
     }
 
     std::vector<double> timesUs;
     timesUs.reserve(static_cast<size_t>(iterations));
     for (int i = 0; i < iterations; ++i) {
       const auto b0 = std::chrono::steady_clock::now();
-      inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs);
+      const bool processed = inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs);
       const auto b1 = std::chrono::steady_clock::now();
       timesUs.push_back(std::chrono::duration<double, std::micro>(b1 - b0).count());
-      if ((i & 31) == 0) {
-        for (int32_t s = 0; s < pc.bs; ++s) {
-          if (!std::isfinite(outL[static_cast<size_t>(s)]) || !std::isfinite(outR[static_cast<size_t>(s)])) {
-            ++totalNanInf;
-          }
-        }
-        if (editorOpened) {
-          editor.pumpEventsMs(1);
-        }
-      }
+      checkBlock(processed, outL, outR);
+      if (editorOpened && (i & 31) == 0) editor.pumpEventsMs(1);
     }
 
     const auto rec = PerformanceMonitor::summarize(pc.name, pc.sr, pc.bs, editorOpened, 1, false, timesUs);
@@ -685,11 +686,6 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
       editor.close();
     }
   }
-  r.metrics["perf_nan_inf_samples"] = static_cast<double>(totalNanInf);
-  if (totalNanInf > 0) {
-    failures.push_back("Detected " + std::to_string(totalNanInf) + " NaN/Inf sample(s) during performance benchmarks");
-  }
-
   // Multi-instance scaling (1, 2, 4, 8 in Quick; up to 16/32 in Extended/Soak if RAM permits)
   if (config.runMultiInstance) {
     const double availRamMb = PerformanceMonitor::queryAvailableSystemRamMb();
@@ -726,19 +722,25 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
       std::vector<std::vector<float>> outLs(static_cast<size_t>(nInst), std::vector<float>(static_cast<size_t>(bs), 0.0f));
       std::vector<std::vector<float>> outRs(static_cast<size_t>(nInst), std::vector<float>(static_cast<size_t>(bs), 0.0f));
 
+      // Separate slots allow parallel workers to publish results without a shared counter.
+      std::vector<int> processed(nInst);
+      auto checkOutputs = [&] {
+        for (int i = 0; i < nInst; ++i) checkBlock(processed[i] != 0, outLs[i], outRs[i]);
+      };
       // Sequential multi-instance pass
       std::vector<double> seqTimes;
       seqTimes.reserve(static_cast<size_t>(multiIters));
       for (int it = 0; it < multiIters; ++it) {
         const auto b0 = std::chrono::steady_clock::now();
         for (int i = 0; i < nInst; ++i) {
-          insts[static_cast<size_t>(i)]->processBlock(
+          processed[i] = insts[static_cast<size_t>(i)]->processBlock(
               inL.data(), inR.data(),
               outLs[static_cast<size_t>(i)].data(),
               outRs[static_cast<size_t>(i)].data(), bs);
         }
         const auto b1 = std::chrono::steady_clock::now();
         seqTimes.push_back(std::chrono::duration<double, std::micro>(b1 - b0).count());
+        checkOutputs();
       }
       report.benchmarks.push_back(PerformanceMonitor::summarize(
           "Multi-Instance Sequential", sr, bs, false, nInst, false, seqTimes));
@@ -753,7 +755,7 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
           futs.reserve(static_cast<size_t>(nInst));
           for (int i = 0; i < nInst; ++i) {
             futs.push_back(std::async(std::launch::async, [&, i]() {
-              insts[static_cast<size_t>(i)]->processBlock(
+              processed[i] = insts[static_cast<size_t>(i)]->processBlock(
                   inL.data(), inR.data(),
                   outLs[static_cast<size_t>(i)].data(),
                   outRs[static_cast<size_t>(i)].data(), bs);
@@ -762,11 +764,20 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
           for (auto& f : futs) f.get();
           const auto b1 = std::chrono::steady_clock::now();
           parTimes.push_back(std::chrono::duration<double, std::micro>(b1 - b0).count());
+          checkOutputs();
         }
         report.benchmarks.push_back(PerformanceMonitor::summarize(
             "Multi-Instance Parallel", sr, bs, false, nInst, true, parTimes));
       }
     }
+  }
+
+  r.metrics["perf_checked_blocks"] = static_cast<double>(checkedBlocks);
+  r.metrics["perf_failed_blocks"] = static_cast<double>(failedBlocks);
+  if (failedBlocks) failures.push_back("processBlock failed on " + std::to_string(failedBlocks) + " benchmark blocks");
+  r.metrics["perf_nan_inf_samples"] = static_cast<double>(totalNanInf);
+  if (totalNanInf > 0) {
+    failures.push_back("Detected " + std::to_string(totalNanInf) + " NaN/Inf sample(s) during performance benchmarks");
   }
 
   const auto t1 = std::chrono::steady_clock::now();

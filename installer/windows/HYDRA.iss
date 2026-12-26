@@ -137,6 +137,8 @@ Type: dirifempty; Name: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductNam
 var
   PreviousInstallPath: string;
   PreviousVersion: string;
+  InstallTarget, BackupPath: string;
+  BackupActive: Boolean;
 
 function ReadPreviousInstallInfo(): Boolean;
 var
@@ -194,31 +196,83 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function SafeTree(const Path: string): Boolean;
 var
-  TargetBundle: string;
+  Entry: TFindRec;
 begin
-  if CurStep = ssInstall then
-  begin
-    TargetBundle := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
-    // On upgrade or reinstall, remove ONLY the previous HYDRA.vst3 bundle contents
-    // before copying the new version so obsolete files are never left behind.
-    // Never touch the parent Warehouse Plugins folder or %APPDATA%.
-    if (Lowercase(ExtractFileName(TargetBundle)) = Lowercase('{#BundleName}')) and DirExists(TargetBundle) then
-    begin
-      if not DelTree(TargetBundle, True, True, True) then
-      begin
-        if not WizardSilent then
-        begin
-          MsgBox(
-            'Could not replace the existing HYDRA.vst3 installation at:' + #13#10 +
-            TargetBundle + #13#10#13#10 +
-            'Please close any DAW or audio host currently using HYDRA and try again.',
-            mbError, MB_OK);
-        end;
-        RaiseException('Unable to replace locked HYDRA.vst3 bundle at ' + TargetBundle);
+  Result := False;
+  if not FindFirst(Path, Entry) then Exit;
+  try
+    if (Entry.Attributes and $400) <> 0 then Exit; // junction or symlink
+  finally
+    FindClose(Entry);
+  end;
+  if not FindFirst(Path + '\*', Entry) then Exit;
+  try
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then begin
+        if (Entry.Attributes and $400) <> 0 then Exit;
+        if (Entry.Attributes and $10) <> 0 then
+          if not SafeTree(Path + '\' + Entry.Name) then Exit;
       end;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  Result := True;
+end;
+
+function IsHydraBundle(const Path: string): Boolean;
+var
+  Info: AnsiString;
+begin
+  Result := False;
+  if not SafeTree(Path) then Exit;
+  if not FileExists(Path + '\Contents\x86_64-win\{#BundleName}') then Exit;
+  if not LoadStringFromFile(Path + '\Contents\Resources\moduleinfo.json', Info) then Exit;
+  Result := (Pos('"5748504C485944524150524F43303330"', String(Info)) > 0) and
+            (Pos('"5748504C48594452414354524C303330"', String(Info)) > 0);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then begin
+    InstallTarget := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+    BackupPath := InstallTarget + '.upgrade-backup';
+    if (Lowercase(ExtractFileName(InstallTarget)) <> Lowercase('{#BundleName}')) or
+       DirExists(BackupPath) or FileExists(BackupPath) or FileExists(InstallTarget) then
+      RaiseException('Unsafe destination or previous backup. Check ' + InstallTarget);
+    if DirExists(InstallTarget) then begin
+      if not IsHydraBundle(InstallTarget) then
+        RaiseException('Unrecognized HYDRA installation. Move it aside before continuing: ' + InstallTarget);
+      if not RenameFile(InstallTarget, BackupPath) then
+        RaiseException('Cannot back up HYDRA. Close the DAW and try again.');
+      BackupActive := True;
     end;
+  end;
+  if (CurStep = ssDone) and BackupActive then begin
+    BackupActive := False;
+    if IsHydraBundle(InstallTarget) and IsHydraBundle(BackupPath) then begin
+      if not DelTree(BackupPath, True, True, True) then Log('Backup retained at ' + BackupPath);
+    end;
+  end;
+end;
+
+procedure DeinitializeSetup();
+begin
+  // Inno has rolled back its managed files. Keep any unexpected remnants.
+  if BackupActive then begin
+    if DirExists(InstallTarget) then begin
+      if not RemoveDir(InstallTarget) then
+        if not RenameFile(InstallTarget, InstallTarget + '.incomplete') then begin
+          Log('Cannot clear target. Recover HYDRA from ' + BackupPath);
+          Exit;
+        end;
+    end;
+    if not RenameFile(BackupPath, InstallTarget) then
+      Log('Recover HYDRA from ' + BackupPath)
+    else
+      Log('Restored previous HYDRA bundle');
   end;
 end;
 

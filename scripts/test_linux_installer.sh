@@ -67,6 +67,19 @@ if [[ -e "${TARGET_BUNDLE}" ]]; then
   echo "[FAIL] --dry-run unexpectedly created ${TARGET_BUNDLE}" >&2; exit 1
 fi
 
+# A same-name folder and a lookalike plugin must survive both commands.
+mkdir -p "$TARGET_BUNDLE/Contents/Resources" "$TARGET_BUNDLE/Contents/x86_64-linux"
+echo keep > "$TARGET_BUNDLE/notes.txt"
+echo foreign > "$TARGET_BUNDLE/Contents/x86_64-linux/HYDRA.so"
+echo '{"CID":"foreign"}' > "$TARGET_BUNDLE/Contents/Resources/moduleinfo.json"
+for action in install uninstall; do
+  if HOME="$FAKE_HOME" XDG_DATA_HOME="$FAKE_XDG" bash "$EXTRACT_DIR/$action.sh"; then
+    echo "[FAIL] $action accepted an unrelated directory" >&2; exit 1
+  fi
+  grep -Fx keep "$TARGET_BUNDLE/notes.txt"
+done
+mv "$TARGET_BUNDLE" "$SANDBOX/foreign"
+
 echo "[LINUX-INSTALL-TEST] 3. Verifying clean local install (path with spaces, no root)..."
 HOME="${FAKE_HOME}" XDG_DATA_HOME="${FAKE_XDG}" bash "${EXTRACT_DIR}/install.sh"
 test -f "${TARGET_BUNDLE}/Contents/x86_64-linux/HYDRA.so"
@@ -77,6 +90,21 @@ if [[ -n "${VALIDATOR_BIN}" && -x "${VALIDATOR_BIN}" ]]; then
   echo "[LINUX-INSTALL-TEST] 4. Running Steinberg validator on installed bundle..."
   (cd /tmp && xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${VALIDATOR_BIN}" "${TARGET_BUNDLE}")
 fi
+
+# Fail only the staged rename, after the original bundle has been moved.
+mkdir "$SANDBOX/bin"
+cat > "$SANDBOX/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do [[ "$arg" == */.HYDRA.vst3.staging.* ]] && exit 1; done
+exec /bin/mv "$@"
+EOF
+chmod +x "$SANDBOX/bin/mv"
+echo original > "$TARGET_BUNDLE/rollback.txt"
+if HOME="$FAKE_HOME" XDG_DATA_HOME="$FAKE_XDG" PATH="$SANDBOX/bin:$PATH" bash "$EXTRACT_DIR/install.sh"; then
+  echo "[FAIL] Swap failure was ignored" >&2; exit 1
+fi
+grep -Fx original "$TARGET_BUNDLE/rollback.txt"
+cmp "$TARGET_BUNDLE/Contents/x86_64-linux/HYDRA.so" "$EXTRACT_DIR/HYDRA.vst3/Contents/x86_64-linux/HYDRA.so"
 
 echo "[LINUX-INSTALL-TEST] 5. Verifying idempotent reinstall & stale-file cleanup on upgrade..."
 touch "${TARGET_BUNDLE}/Contents/Resources/obsolete_marker.txt"

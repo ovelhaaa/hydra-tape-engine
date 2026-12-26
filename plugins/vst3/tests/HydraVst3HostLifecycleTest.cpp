@@ -254,6 +254,39 @@ int main() {
       check(view->checkSizeConstraint(&resized) == kResultOk, "checkSizeConstraint failed");
       check(resized.getWidth() == 960 && resized.getHeight() == 608,
             "checkSizeConstraint must enforce 1200:760 aspect ratio (960x608)");
+
+      // M3.2 regression check: rejecting IPlugFrame::resizeView must never mutate view rect
+      struct RejectingPlugFrame final : public IPlugFrame {
+        tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
+          if (FUnknownPrivate::iidEqual(iid, FUnknown::iid) ||
+              FUnknownPrivate::iidEqual(iid, IPlugFrame::iid)) {
+            *obj = static_cast<IPlugFrame*>(this);
+            return kResultOk;
+          }
+          *obj = nullptr;
+          return kNoInterface;
+        }
+        uint32 PLUGIN_API addRef() override { return 1; }
+        uint32 PLUGIN_API release() override { return 1; }
+        tresult PLUGIN_API resizeView(IPlugView*, ViewRect*) override {
+          ++rejectCount;
+          return kResultFalse;
+        }
+        int rejectCount = 0;
+      } rejectingFrame;
+
+      view->setFrame(&rejectingFrame);
+      ViewRect beforeReject{};
+      check(view->getSize(&beforeReject) == kResultOk, "getSize before reject check failed");
+      auto scaledPrefs = controller->preferences();
+      scaledPrefs.uiScalePercent = 150;
+      controller->handleEditorPreferencesChanged(scaledPrefs);
+      ViewRect afterReject{};
+      check(view->getSize(&afterReject) == kResultOk, "getSize after reject check failed");
+      check(afterReject.getWidth() == beforeReject.getWidth() &&
+                afterReject.getHeight() == beforeReject.getHeight(),
+            "Rejected resizeView must leave IPlugView geometry untouched");
+      view->setFrame(nullptr);
     }
   }
 

@@ -355,16 +355,19 @@ void HydraVst3Editor::applyScalePercent(int32_t scalePercent, bool requestHostRe
       1, static_cast<int32_t>(std::lround(static_cast<double>(targetW) / kEditorAspect)));
 
   Steinberg::ViewRect targetRect(0, 0, targetW, targetH);
-  setRect(targetRect);
   if (requestHostResize && plugFrame) {
-    plugFrame->resizeView(this, &targetRect);
+    if (plugFrame->resizeView(this, &targetRect) != Steinberg::kResultOk) {
+      // Host rejected resize request: keep existing rect & CFrame size intact to avoid clipping.
+      return;
+    }
   }
+  setRect(targetRect);
   if (frame) {
-    frame->setSize(static_cast<double>(targetW), static_cast<double>(targetH));
+    const double finalW = static_cast<double>(std::max<int32_t>(1, rect.getWidth()));
+    const double finalH = static_cast<double>(std::max<int32_t>(1, rect.getHeight()));
+    frame->setSize(finalW, finalH);
     if (nativeView_) {
-      nativeView_->setViewSize(
-          VSTGUI::CRect(0.0, 0.0, static_cast<double>(targetW), static_cast<double>(targetH)),
-          true);
+      nativeView_->setViewSize(VSTGUI::CRect(0.0, 0.0, finalW, finalH), true);
       nativeView_->invalid();
     }
   }

@@ -1,0 +1,349 @@
+name: Warehouse Plugin Test Bench (HYDRA VST3 Binary Validation)
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "m3*"]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Test Bench validation profile"
+        required: true
+        default: "extended"
+        type: choice
+        options:
+          - quick
+          - extended
+          - soak
+      sanitizer:
+        description: "Linux sanitizer build mode"
+        required: true
+        default: "none"
+        type: choice
+        options:
+          - none
+          - asan_ubsan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warehouse-test-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VST3_SDK_TAG: "v3.8.1_build_84"
+  BENCH_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'quick' }}
+  BENCH_SANITIZER: ${{ github.event_name == 'workflow_dispatch' && inputs.sanitizer || 'none' }}
+
+jobs:
+  linux-test-bench:
+    name: Linux x64 — Build HYDRA.vst3 & Run Warehouse Plugin Test Bench (Xvfb)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux VST3, VSTGUI, X11 & Xvfb dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            cmake ninja-build pkg-config clang \
+            libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
+            libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
+            libglib2.0-dev libexpat1-dev libwayland-dev wayland-protocols \
+            libgtkmm-3.0-dev libatkmm-1.6-dev libsqlite3-dev \
+            xvfb fonts-dejavu-core
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
+        run: |
+          git clone --depth 1 --branch "${VST3_SDK_TAG}" --recursive --shallow-submodules \
+            https://github.com/steinbergmedia/vst3sdk.git /tmp/vst3sdk
+          git -C /tmp/vst3sdk rev-parse HEAD
+
+      - name: Build HYDRA.vst3 & Steinberg validator from exact commit
+        run: |
+          cmake -S plugins/vst3 -B build-vst3-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHYDRA_VST3_SDK_DIR=/tmp/vst3sdk \
+            -DHYDRA_BUILD_VST3_TESTS=ON \
+            -DHYDRA_RUN_VST_VALIDATOR_POST_BUILD=OFF
+          cmake --build build-vst3-linux --target HYDRA validator HydraVst3HostLifecycleTest -j
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            ./build-vst3-linux/bin/Release/HydraVst3HostLifecycleTest
+
+      - name: Package HYDRA.vst3 cleanly
+        run: |
+          bash scripts/package_linux_vst3.sh \
+            --build-dir build-vst3-linux \
+            --out-dir artifacts/linux-pkg \
+            --audit-dir artifacts/linux-pkg-audit
+
+      - name: Build Warehouse Plugin Test Bench & run C++20 core self-test
+        run: |
+          SANITIZER_OPT="OFF"
+          if [ "${BENCH_SANITIZER}" = "asan_ubsan" ]; then
+            SANITIZER_OPT="ASAN_UBSAN"
+          fi
+          cmake -S tools/warehouse-plugin-test-bench -B build-bench-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWAREHOUSE_VST3_SDK_DIR=/tmp/vst3sdk \
+            -DWAREHOUSE_TEST_BENCH_SANITIZER="${SANITIZER_OPT}" \
+            -DWAREHOUSE_TEST_BENCH_BUILD_TESTS=ON
+          cmake --build build-bench-linux -j
+          ctest --test-dir build-bench-linux --output-on-failure --verbose
+
+      - name: Extract packaged HYDRA.vst3 into clean unrelated directory & run Test Bench under Xvfb
+        run: |
+          rm -rf /tmp/clean-hydra-extract /tmp/clean-bench-cwd /tmp/clean-bench-out
+          mkdir -p /tmp/clean-hydra-extract /tmp/clean-bench-cwd /tmp/clean-bench-out
+          tar -xzf artifacts/linux-pkg/Warehouse-HYDRA-VST3-Linux-x64.tar.gz -C /tmp/clean-hydra-extract
+          BUNDLE_PATH="$(find /tmp/clean-hydra-extract -maxdepth 4 -type d -name 'HYDRA.vst3' | head -n 1)"
+          echo "Testing extracted binary bundle: ${BUNDLE_PATH}"
+          test -d "${BUNDLE_PATH}"
+
+          # Independent Steinberg validator check on extracted bundle
+          "${GITHUB_WORKSPACE}/build-vst3-linux/bin/Release/validator" "${BUNDLE_PATH}" \
+            | tee /tmp/clean-bench-out/steinberg_validator_linux.txt
+
+          # Run Warehouse Plugin Test Bench from completely unrelated working directory
+          BENCH_BIN="${GITHUB_WORKSPACE}/build-bench-linux/warehouse-plugin-test-bench"
+          COMMIT_SHA="${GITHUB_SHA}"
+          (
+            cd /tmp/clean-bench-cwd
+            xvfb-run -a -s "-screen 0 1920x1200x24" \
+              "${BENCH_BIN}" \
+              --plugin "${BUNDLE_PATH}" \
+              --profile hydra \
+              --mode "${BENCH_PROFILE}" \
+              --git-commit "${COMMIT_SHA}" \
+              --sdk-version "${VST3_SDK_TAG}" \
+              --out /tmp/clean-bench-out
+          )
+
+      - name: Stage Linux Test Bench outputs
+        if: always()
+        run: |
+          mkdir -p artifacts/test-bench-linux
+          cp -r /tmp/clean-bench-out/* artifacts/test-bench-linux/ || true
+
+      - name: Upload Warehouse-HYDRA-TestBench-Linux
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-TestBench-Linux
+          path: artifacts/test-bench-linux
+          if-no-files-found: warn
+
+  windows-test-bench:
+    name: Windows x64 — Build HYDRA.vst3 & Run Warehouse Plugin Test Bench
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Activate Visual Studio 2022 x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Verify clang-cl & Ninja
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
+            $llvmBin = "C:\Program Files\LLVM\bin"
+            if (Test-Path (Join-Path $llvmBin "clang-cl.exe")) {
+              "$llvmBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              $env:PATH = "$llvmBin;$env:PATH"
+            }
+          }
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          clang-cl --version
+          ninja --version
+
+      - name: Install root Warehouse UI dependencies
+        run: npm ci
+
+      - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch "$env:VST3_SDK_TAG" --recursive --shallow-submodules `
+            https://github.com/steinbergmedia/vst3sdk.git C:\vst3sdk
+          git -C C:\vst3sdk rev-parse HEAD
+
+      - name: Build & package Windows x64 HYDRA.vst3 from exact commit
+        shell: pwsh
+        run: |
+          pwsh -File scripts/windows/build_vst3.ps1 `
+            -BuildDir build-vst3-win `
+            -Vst3SdkDir C:\vst3sdk `
+            -BuildType Release
+          pwsh -File scripts/windows/package_windows_vst3.ps1 `
+            -BuildDir build-vst3-win `
+            -OutDir artifacts\win-pkg `
+            -BuildType Release
+
+      - name: Build Warehouse Plugin Test Bench (clang-cl + /MT) & run C++20 self-test
+        shell: pwsh
+        run: |
+          cmake -S tools/warehouse-plugin-test-bench -B build-bench-win -G Ninja `
+            -DCMAKE_C_COMPILER=clang-cl `
+            -DCMAKE_CXX_COMPILER=clang-cl `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DWAREHOUSE_VST3_SDK_DIR=C:\vst3sdk `
+            -DWAREHOUSE_TEST_BENCH_BUILD_TESTS=ON
+          cmake --build build-bench-win
+          ctest --test-dir build-bench-win --output-on-failure --verbose
+
+      - name: Extract packaged HYDRA.vst3 into clean directory & run Test Bench
+        shell: pwsh
+        run: |
+          $extractDir = "C:\clean-hydra-extract"
+          $cwdDir = "C:\clean-bench-cwd"
+          $outDir = "C:\clean-bench-out"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $extractDir, $cwdDir, $outDir
+          New-Item -ItemType Directory -Force -Path $extractDir, $cwdDir, $outDir | Out-Null
+
+          Expand-Archive -Path "artifacts\win-pkg\Warehouse-HYDRA-VST3-Windows-x64.zip" -DestinationPath $extractDir -Force
+          $bundle = Get-ChildItem -Path $extractDir -Directory -Recurse -Filter "HYDRA.vst3" | Select-Object -First 1
+          if (-not $bundle) { throw "Extracted HYDRA.vst3 not found" }
+          Write-Host "Testing extracted Windows bundle: $($bundle.FullName)"
+
+          $validator = Join-Path $env:GITHUB_WORKSPACE "build-vst3-win\bin\Release\validator.exe"
+          & $validator $bundle.FullName | Tee-Object -FilePath (Join-Path $outDir "steinberg_validator_windows.txt")
+          if ($LASTEXITCODE -ne 0) { throw "Steinberg validator failed on Windows bundle" }
+
+          $benchBin = Join-Path $env:GITHUB_WORKSPACE "build-bench-win\warehouse-plugin-test-bench.exe"
+          Push-Location $cwdDir
+          try {
+            & $benchBin `
+              --plugin $bundle.FullName `
+              --profile hydra `
+              --mode $env:BENCH_PROFILE `
+              --git-commit $env:GITHUB_SHA `
+              --sdk-version $env:VST3_SDK_TAG `
+              --out $outDir
+            $benchExit = $LASTEXITCODE
+          } finally {
+            Pop-Location
+          }
+          if ($benchExit -ne 0) { throw "Warehouse Plugin Test Bench reported FAIL (exit=$benchExit)" }
+
+      - name: Stage Windows Test Bench outputs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts\test-bench-win | Out-Null
+          if (Test-Path C:\clean-bench-out) {
+            Copy-Item -Recurse -Force C:\clean-bench-out\* artifacts\test-bench-win\
+          }
+
+      - name: Upload Warehouse-HYDRA-TestBench-Windows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-TestBench-Windows
+          path: artifacts/test-bench-win
+          if-no-files-found: warn
+
+  consolidate-test-bench-artifacts:
+    name: Consolidate Reports, Screenshots, Audio & Performance Artifacts
+    needs: [linux-test-bench, windows-test-bench]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Download Linux & Windows Test Bench outputs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Warehouse-HYDRA-TestBench-*
+          path: artifacts/raw
+
+      - name: Organize consolidated Reports, Screenshots, Audio & Performance bundles
+        run: |
+          mkdir -p \
+            artifacts/reports/linux artifacts/reports/windows \
+            artifacts/screenshots/linux artifacts/screenshots/windows artifacts/screenshots/cross-platform-diff \
+            artifacts/audio/linux artifacts/audio/windows \
+            artifacts/performance/linux artifacts/performance/windows
+
+          for plat_pair in "linux:Warehouse-HYDRA-TestBench-Linux" "windows:Warehouse-HYDRA-TestBench-Windows"; do
+            plat="${plat_pair%%:*}"
+            dir="artifacts/raw/${plat_pair##*:}"
+            if [ -d "${dir}" ]; then
+              cp "${dir}"/report.* "${dir}"/steinberg_validator_*.txt "artifacts/reports/${plat}/" 2>/dev/null || true
+              cp "${dir}"/report.json "artifacts/performance/${plat}/" 2>/dev/null || true
+              if [ -d "${dir}/screenshots" ]; then
+                cp -r "${dir}/screenshots/"* "artifacts/screenshots/${plat}/" 2>/dev/null || true
+              fi
+              if [ -d "${dir}/audio" ]; then
+                cp -r "${dir}/audio/"* "artifacts/audio/${plat}/" 2>/dev/null || true
+              fi
+            fi
+          done
+
+          # Cross-platform Linux vs Windows VST3 screenshot diff if both captured PNGs
+          if ls artifacts/screenshots/linux/*.png >/dev/null 2>&1 && ls artifacts/screenshots/windows/*.png >/dev/null 2>&1; then
+            python3 scripts/run_test_bench_visual_parity.py \
+              --ref-dir artifacts/screenshots/windows \
+              --cand-dir artifacts/screenshots/linux \
+              --out-dir artifacts/screenshots/cross-platform-diff || true
+          fi
+
+      - name: Upload Warehouse-HYDRA-TestBench-Reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-TestBench-Reports
+          path: artifacts/reports
+          if-no-files-found: warn
+
+      - name: Upload Warehouse-HYDRA-TestBench-Screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-TestBench-Screenshots
+          path: artifacts/screenshots
+          if-no-files-found: warn
+
+      - name: Upload Warehouse-HYDRA-TestBench-Audio
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-TestBench-Audio
+          path: artifacts/audio
+          if-no-files-found: warn
+
+      - name: Upload Warehouse-HYDRA-TestBench-Performance
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warehouse-HYDRA-TestBench-Performance
+          path: artifacts/performance
+          if-no-files-found: warn

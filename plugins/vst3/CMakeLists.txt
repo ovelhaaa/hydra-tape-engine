@@ -11,7 +11,63 @@ if(WIN32 AND HYDRA_MSVC_STATIC_RUNTIME)
   set(SMTG_USE_STATIC_CRT ON CACHE BOOL "Use static CRT in Steinberg VST3 SDK" FORCE)
 endif()
 
-project(HYDRA_VST3 VERSION 0.3.0 LANGUAGES C CXX)
+set(HYDRA_PRODUCT_JSON "${CMAKE_CURRENT_SOURCE_DIR}/product.json")
+if(NOT EXISTS "${HYDRA_PRODUCT_JSON}")
+  message(FATAL_ERROR "Missing centralized product metadata file: ${HYDRA_PRODUCT_JSON}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${HYDRA_PRODUCT_JSON}")
+file(READ "${HYDRA_PRODUCT_JSON}" HYDRA_PRODUCT_JSON_TEXT)
+
+string(JSON HYDRA_META_PRODUCT_ID GET "${HYDRA_PRODUCT_JSON_TEXT}" productId)
+string(JSON HYDRA_META_PRODUCT_NAME GET "${HYDRA_PRODUCT_JSON_TEXT}" productName)
+string(JSON HYDRA_META_PRODUCT_FULL_NAME GET "${HYDRA_PRODUCT_JSON_TEXT}" productFullName)
+string(JSON HYDRA_META_SUBTITLE GET "${HYDRA_PRODUCT_JSON_TEXT}" subtitle)
+string(JSON HYDRA_META_VENDOR_NAME GET "${HYDRA_PRODUCT_JSON_TEXT}" vendor)
+string(JSON HYDRA_META_VENDOR_URL GET "${HYDRA_PRODUCT_JSON_TEXT}" vendorUrl)
+string(JSON HYDRA_META_VENDOR_EMAIL GET "${HYDRA_PRODUCT_JSON_TEXT}" vendorEmail)
+string(JSON HYDRA_META_COPYRIGHT GET "${HYDRA_PRODUCT_JSON_TEXT}" copyright)
+string(JSON HYDRA_META_PRODUCT_VERSION GET "${HYDRA_PRODUCT_JSON_TEXT}" productVersion)
+string(JSON HYDRA_META_VERSION_MAJOR GET "${HYDRA_PRODUCT_JSON_TEXT}" versionMajor)
+string(JSON HYDRA_META_VERSION_MINOR GET "${HYDRA_PRODUCT_JSON_TEXT}" versionMinor)
+string(JSON HYDRA_META_VERSION_PATCH GET "${HYDRA_PRODUCT_JSON_TEXT}" versionPatch)
+string(JSON HYDRA_META_RELEASE_CHANNEL GET "${HYDRA_PRODUCT_JSON_TEXT}" releaseChannel)
+string(JSON HYDRA_META_BUILD_NUMBER GET "${HYDRA_PRODUCT_JSON_TEXT}" buildNumber)
+string(JSON HYDRA_META_IS_PRERELEASE GET "${HYDRA_PRODUCT_JSON_TEXT}" isPrerelease)
+string(JSON HYDRA_META_PLUGIN_FORMAT GET "${HYDRA_PRODUCT_JSON_TEXT}" pluginFormat)
+string(JSON HYDRA_META_VST3_SUBCATEGORIES GET "${HYDRA_PRODUCT_JSON_TEXT}" vst3SubCategories)
+string(JSON HYDRA_META_BUNDLE_NAME GET "${HYDRA_PRODUCT_JSON_TEXT}" bundleName)
+string(JSON HYDRA_META_CONTROLLER_NAME GET "${HYDRA_PRODUCT_JSON_TEXT}" controllerName)
+string(JSON HYDRA_META_STATE_FORMAT_VERSION GET "${HYDRA_PRODUCT_JSON_TEXT}" stateFormatVersion)
+string(JSON HYDRA_META_PRESET_FORMAT_VERSION GET "${HYDRA_PRODUCT_JSON_TEXT}" presetFormatVersion)
+string(JSON HYDRA_META_VST3_SDK_TAG GET "${HYDRA_PRODUCT_JSON_TEXT}" vst3SdkTag)
+
+if(HYDRA_META_IS_PRERELEASE)
+  set(HYDRA_RC_PRERELEASE_DEBUG_FLAG " | VS_FF_PRERELEASE")
+  set(HYDRA_RC_PRERELEASE_RELEASE_FLAG "VS_FF_PRERELEASE")
+else()
+  set(HYDRA_RC_PRERELEASE_DEBUG_FLAG "")
+  set(HYDRA_RC_PRERELEASE_RELEASE_FLAG "0x0L")
+endif()
+
+project(HYDRA_VST3
+  VERSION "${HYDRA_META_VERSION_MAJOR}.${HYDRA_META_VERSION_MINOR}.${HYDRA_META_VERSION_PATCH}"
+  LANGUAGES C CXX
+)
+
+set(HYDRA_GENERATED_METADATA_DIR "${CMAKE_BINARY_DIR}/generated_metadata")
+file(MAKE_DIRECTORY "${HYDRA_GENERATED_METADATA_DIR}")
+set(HYDRA_PRODUCT_METADATA_H "${HYDRA_GENERATED_METADATA_DIR}/HydraProductMetadata.h")
+set(HYDRA_GENERATED_RC "${HYDRA_GENERATED_METADATA_DIR}/HydraVst3.rc")
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/HydraProductMetadata.h.in"
+  "${HYDRA_PRODUCT_METADATA_H}"
+  @ONLY
+)
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/HydraVst3.rc.in"
+  "${HYDRA_GENERATED_RC}"
+  @ONLY
+)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,10 +81,11 @@ set(HYDRA_FONTS_SRC_DIR "${HYDRA_NATIVE_UI_DIR}/resources/fonts")
 option(HYDRA_GENERATE_GEASTACK_UI "Generate GeaStack C++20 UI sources during build" ON)
 option(HYDRA_BUILD_VST3_TESTS "Build native VST3 CTest verification suites" ON)
 option(HYDRA_RUN_VST_VALIDATOR_POST_BUILD "Run Steinberg validator automatically after building HYDRA.vst3" OFF)
-set(HYDRA_VST3_SDK_DIR "" CACHE PATH "Path to local Steinberg VST3 SDK checkout (pinned tag v3.8.1_build_84)")
+option(HYDRA_EMIT_SEPARATE_DEBUG_SYMBOLS "Emit separate diagnostic debug symbols outside the public VST3 bundle" OFF)
+set(HYDRA_VST3_SDK_DIR "" CACHE PATH "Path to local Steinberg VST3 SDK checkout (pinned tag ${HYDRA_META_VST3_SDK_TAG})")
 
-# Pinned official Steinberg VST3 SDK release (bundles VSTGUI 4.15.1 matching M2.1)
-set(HYDRA_PINNED_VST3_SDK_TAG "v3.8.1_build_84")
+# Pinned official Steinberg VST3 SDK release (from product.json)
+set(HYDRA_PINNED_VST3_SDK_TAG "${HYDRA_META_VST3_SDK_TAG}")
 
 # Disable SDK examples & host-machine symlinking so CI/builds remain hermetically isolated
 set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -110,6 +167,7 @@ add_library(hydra_vst3_core STATIC
 )
 target_include_directories(hydra_vst3_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/source"
+  "${HYDRA_GENERATED_METADATA_DIR}"
 )
 target_link_libraries(hydra_vst3_core PUBLIC hydra_vst3_dsp_core)
 if(MSVC)
@@ -267,13 +325,14 @@ set(HYDRA_VST3_SOURCES
   source/HydraPluginFactory.cpp
 )
 if(WIN32)
-  list(APPEND HYDRA_VST3_SOURCES resources/HydraVst3.rc)
+  list(APPEND HYDRA_VST3_SOURCES "${HYDRA_GENERATED_RC}")
 endif()
 
 smtg_add_vst3plugin(HYDRA ${HYDRA_VST3_SOURCES})
 
 target_include_directories(HYDRA PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/source"
+  "${HYDRA_GENERATED_METADATA_DIR}"
 )
 target_link_libraries(HYDRA PRIVATE
   sdk
@@ -285,8 +344,16 @@ target_link_libraries(HYDRA PRIVATE
 if(WIN32)
   target_compile_definitions(HYDRA PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_compile_options(HYDRA PRIVATE /W4 /wd4100)
+  if(HYDRA_EMIT_SEPARATE_DEBUG_SYMBOLS)
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/debug_symbols")
+    target_compile_options(HYDRA PRIVATE /Zi)
+    target_link_options(HYDRA PRIVATE /DEBUG "/PDB:${CMAKE_BINARY_DIR}/debug_symbols/HYDRA.pdb")
+  endif()
 else()
   target_compile_options(HYDRA PRIVATE -Wall -Wextra)
+  if(HYDRA_EMIT_SEPARATE_DEBUG_SYMBOLS)
+    target_compile_options(HYDRA PRIVATE -g)
+  endif()
 endif()
 
 # Stage bundled OFL fonts & license notices inside HYDRA.vst3/Contents/Resources/
@@ -299,6 +366,7 @@ set(HYDRA_BUNDLE_FONT_FILES
 set(HYDRA_BUNDLE_LICENSE_FILES
   "${HYDRA_FONTS_SRC_DIR}/OFL-Barlow.txt"
   "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlex.txt"
+  "${HYDRA_NATIVE_UI_DIR}/resources/licenses/VSTGUI-LICENSE.txt"
 )
 
 add_custom_command(TARGET HYDRA POST_BUILD
@@ -320,6 +388,24 @@ add_custom_command(TARGET HYDRA POST_BUILD
 # ---------------------------------------------------------------------------
 if(HYDRA_BUILD_VST3_TESTS)
   enable_testing()
+
+  add_executable(HydraVst3MetadataTest
+    tests/HydraVst3MetadataTest.cpp
+  )
+  target_link_libraries(HydraVst3MetadataTest PRIVATE hydra_vst3_core)
+  target_compile_definitions(HydraVst3MetadataTest PRIVATE
+    HYDRA_PRODUCT_JSON_PATH="${HYDRA_PRODUCT_JSON}"
+  )
+  add_test(NAME HydraVst3MetadataTest COMMAND HydraVst3MetadataTest)
+
+  add_executable(HydraVst3CompatibilityTest
+    tests/HydraVst3CompatibilityTest.cpp
+  )
+  target_link_libraries(HydraVst3CompatibilityTest PRIVATE hydra_vst3_core)
+  target_compile_definitions(HydraVst3CompatibilityTest PRIVATE
+    HYDRA_COMPAT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+  )
+  add_test(NAME HydraVst3CompatibilityTest COMMAND HydraVst3CompatibilityTest)
 
   add_executable(HydraVst3ParamContractTest
     tests/HydraVst3ParamContractTest.cpp
@@ -361,6 +447,7 @@ if(HYDRA_BUILD_VST3_TESTS)
   )
   target_include_directories(HydraVst3HostLifecycleTest PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
+    "${HYDRA_GENERATED_METADATA_DIR}"
   )
   target_link_libraries(HydraVst3HostLifecycleTest PRIVATE
     vstgui_support

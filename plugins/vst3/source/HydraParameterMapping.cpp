@@ -10,6 +10,7 @@
  */
 
 #include "HydraParameterMapping.h"
+#include "HydraPluginIds.h"
 
 #include <algorithm>
 #include <cctype>
@@ -510,9 +511,9 @@ const std::array<HydraFactoryPresetSpec, kFactoryPresetCount>& getFactoryPresets
 std::string buildParameterMappingReportJson() {
   std::ostringstream os;
   os << "{\n";
-  os << "  \"product\": \"HYDRA\",\n";
-  os << "  \"manufacturer\": \"Warehouse Plugins\",\n";
-  os << "  \"pluginVersion\": \"0.3.0-alpha\",\n";
+  os << "  \"product\": \"" << escapeJson(kProductName) << "\",\n";
+  os << "  \"manufacturer\": \"" << escapeJson(kVendorName) << "\",\n";
+  os << "  \"pluginVersion\": \"" << escapeJson(kProductVersion) << "\",\n";
   os << "  \"canonicalDspParamCount\": " << kCanonicalDspParamCount << ",\n";
   os << "  \"totalCatalogEntries\": " << kTotalCatalogParamCount << ",\n";
   os << "  \"exposedVst3ParameterCount\": 39,\n";

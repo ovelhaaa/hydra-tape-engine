@@ -169,6 +169,7 @@ int main(int argc, char** argv) {
 
   double baseRssMb = PerformanceMonitor::queryProcessRssMb();
   auto recordMemory = [&](const std::string& phase) {
+    std::cerr << "Bench phase " << phase << "\n";
     const double cur = PerformanceMonitor::queryProcessRssMb();
     MemorySample s;
     s.phase = phase;
@@ -293,5 +294,5 @@ int main(int argc, char** argv) {
             << "  Reports: " << (outDir / "report.html").string() << "\n"
             << "==========================================================\n";
 
-  return (failCount > 0) ? 1 : 0;
+  return (failCount > 0 || (config.enableGui && report.screenshots.empty())) ? 1 : 0;
 }

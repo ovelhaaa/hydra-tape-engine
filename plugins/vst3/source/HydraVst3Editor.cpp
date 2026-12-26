@@ -15,6 +15,9 @@
 #if defined(__linux__)
 #include "pluginterfaces/gui/iplugview.h"
 #include "vstgui/lib/platform/platform_x11.h"
+#include "vstgui/lib/platform/linux/linuxfactory.h"
+#include "vstgui/lib/platform/linux/x11platform.h"
+#include <cairo/cairo-xcb.h>
 #include <vector>
 #endif
 
@@ -98,7 +101,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::IRunLoop, public VSTGUI::At
         Steinberg::kResultOk) {
       return false;
     }
-    eventHandlers_.push_back({handler, std::move(bridge)});
+    eventHandlers_.push_back({handler, std::move(bridge), fd});
     return true;
   }
 
@@ -121,7 +124,7 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::IRunLoop, public VSTGUI::At
         Steinberg::kResultOk) {
       return false;
     }
-    timerHandlers_.push_back({handler, std::move(bridge)});
+    timerHandlers_.push_back({handler, std::move(bridge), interval});
     return true;
   }
 
@@ -135,6 +138,21 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::IRunLoop, public VSTGUI::At
       }
     }
     return false;
+  }
+
+  // The X11 connection is shared by all editors in this module. Hosts may
+  // provide a separate IRunLoop per frame and close the first frame early.
+  void moveTo(Steinberg::Linux::IRunLoop* next) {
+    if (next == hostLoop_.get()) return;
+    for (auto& e : eventHandlers_) {
+      hostLoop_->unregisterEventHandler(e.bridge);
+      next->registerEventHandler(e.bridge, e.fd);
+    }
+    for (auto& t : timerHandlers_) {
+      hostLoop_->unregisterTimer(t.bridge);
+      next->registerTimer(t.bridge, t.interval);
+    }
+    hostLoop_ = next;
   }
 
  private:
@@ -171,16 +189,71 @@ class HostLinuxRunLoopAdapter final : public VSTGUI::IRunLoop, public VSTGUI::At
   struct EventEntry {
     VSTGUI::IEventHandler* target;
     Steinberg::IPtr<EventBridge> bridge;
+    int fd;
   };
   struct TimerEntry {
     VSTGUI::ITimerHandler* target;
     Steinberg::IPtr<TimerBridge> bridge;
+    uint64_t interval;
   };
 
   Steinberg::IPtr<Steinberg::Linux::IRunLoop> hostLoop_;
   std::vector<EventEntry> eventHandlers_;
   std::vector<TimerEntry> timerHandlers_;
 };
+
+// Used only on the GUI thread. Leave a preinstalled factory loop untouched.
+struct LinuxEditors {
+  VSTGUI::SharedPointer<HostLinuxRunLoopAdapter> adapter;
+  std::vector<std::pair<HydraVst3Editor*, Steinberg::IPtr<Steinberg::Linux::IRunLoop>>> frames;
+};
+LinuxEditors linuxEditors;
+
+// Cairo caches devices by XCB connection address. Finish the device after
+// the last frame drops its surfaces but before VSTGUI disconnects XCB.
+// A temporary surface on the root drawable retrieves the same device
+// without drawing to the desktop or touching any other X connection.
+void closeLinuxFrame(VSTGUI::CFrame* frame) {
+  using Loop = VSTGUI::X11::RunLoop;
+  if (linuxEditors.frames.size() != 1) {
+    frame->close();
+    return;
+  }
+  Loop::init(); // hold one connection reference across frame destruction
+  frame->close();
+  auto* conn = Loop::instance().getXcbConnection();
+  auto roots = xcb_setup_roots_iterator(xcb_get_setup(conn));
+  if (roots.rem) {
+    auto* screen = roots.data;
+    for (auto d = xcb_screen_allowed_depths_iterator(screen); d.rem; xcb_depth_next(&d)) {
+      for (auto v = xcb_depth_visuals_iterator(d.data); v.rem; xcb_visualtype_next(&v)) {
+        if (v.data->visual_id != screen->root_visual) continue;
+        auto* surface = cairo_xcb_surface_create(conn, screen->root, v.data, 1, 1);
+        if (auto* device = cairo_surface_get_device(surface)) cairo_device_finish(device);
+        cairo_surface_destroy(surface);
+        Loop::exit();
+        return;
+      }
+    }
+  }
+  Loop::exit();
+}
+
+void releaseLinuxLoop(HydraVst3Editor* editor) {
+  auto& state = linuxEditors;
+  const auto it = std::find_if(state.frames.begin(), state.frames.end(),
+      [editor](const auto& entry) { return entry.first == editor; });
+  if (it == state.frames.end()) return;
+  state.frames.erase(it);
+  if (!state.frames.empty()) {
+    state.adapter->moveTo(state.frames.front().second.get());
+    return;
+  }
+  auto* factory = VSTGUI::getPlatformFactory().asLinuxFactory();
+  if (factory && factory->getRunLoop().get() == state.adapter.get())
+    factory->setRunLoop(nullptr);
+  state.adapter = nullptr;
+}
 #endif
 
 } // namespace
@@ -231,18 +304,30 @@ bool PLUGIN_API HydraVst3Editor::open(
   VSTGUI::IPlatformFrameConfig* platformConfig = nullptr;
 #if defined(__linux__)
   VSTGUI::X11::FrameConfig x11Config{};
-  if (plugFrame) {
-    Steinberg::FUnknownPtr<Steinberg::Linux::IRunLoop> hostRunLoop(plugFrame);
-    if (hostRunLoop) {
-      x11Config.runLoop = VSTGUI::makeOwned<HostLinuxRunLoopAdapter>(hostRunLoop);
-      platformConfig = &x11Config;
-    }
+  // VSTGUI 4.15 initializes X11 before consulting FrameConfig. Install the
+  // loop first, so XCB can register its file descriptor during frame->open.
+  const auto* factory = VSTGUI::getPlatformFactory().asLinuxFactory();
+  Steinberg::FUnknownPtr<Steinberg::Linux::IRunLoop> hostRunLoop(plugFrame);
+  if (!factory || (!hostRunLoop && (!factory->getRunLoop() || linuxEditors.adapter))) {
+    frame->forget();
+    frame = nullptr;
+    return false;
   }
+  if (!factory->getRunLoop()) {
+    linuxEditors.adapter = VSTGUI::makeOwned<HostLinuxRunLoopAdapter>(hostRunLoop);
+    factory->setRunLoop(linuxEditors.adapter);
+  }
+  if (linuxEditors.adapter) linuxEditors.frames.emplace_back(this, hostRunLoop);
+  x11Config.runLoop = factory->getRunLoop();
+  platformConfig = &x11Config;
 #endif
 
   if (!frame->open(parent, platformType, platformConfig)) {
     frame->forget();
     frame = nullptr;
+#if defined(__linux__)
+    releaseLinuxLoop(this);
+#endif
     return false;
   }
 
@@ -259,8 +344,15 @@ bool PLUGIN_API HydraVst3Editor::open(
       nativeView_->forget();
       nativeView_ = nullptr;
     }
+#if defined(__linux__)
+    closeLinuxFrame(frame);
+#else
     frame->close();
+#endif
     frame = nullptr;
+#if defined(__linux__)
+    releaseLinuxLoop(this);
+#endif
     return false;
   }
 
@@ -309,8 +401,15 @@ void PLUGIN_API HydraVst3Editor::close() {
   if (frame) {
     VSTGUI::CFrame* oldFrame = frame;
     frame = nullptr;
+#if defined(__linux__)
+    closeLinuxFrame(oldFrame);
+#else
     oldFrame->close();
+#endif
   }
+#if defined(__linux__)
+  releaseLinuxLoop(this);
+#endif
 }
 
 Steinberg::tresult PLUGIN_API HydraVst3Editor::canResize() {

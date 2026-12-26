@@ -97,6 +97,7 @@ endif()
 # Layer 3: Native VST3 Binary Test Bench Executable
 # ---------------------------------------------------------------------------
 set(TEST_BENCH_HOST_SOURCES
+  "${VST3_SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
   src/HostApplication.h
   src/HostApplication.cpp
   src/ComponentHandler.h
@@ -117,7 +118,10 @@ set(TEST_BENCH_HOST_SOURCES
 )
 
 if(WIN32)
-  list(APPEND TEST_BENCH_HOST_SOURCES resources/testbench.manifest)
+  list(APPEND TEST_BENCH_HOST_SOURCES resources/testbench.manifest
+    "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp")
+elseif(UNIX AND NOT APPLE)
+  list(APPEND TEST_BENCH_HOST_SOURCES "${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_linux.cpp")
 endif()
 
 add_executable(warehouse-plugin-test-bench ${TEST_BENCH_HOST_SOURCES})
@@ -132,7 +136,7 @@ target_link_libraries(warehouse-plugin-test-bench PRIVATE
 
 if(WIN32)
   target_compile_definitions(warehouse-plugin-test-bench PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-  target_link_libraries(warehouse-plugin-test-bench PRIVATE user32 gdi32 ole32 psapi)
+  target_link_libraries(warehouse-plugin-test-bench PRIVATE user32 gdi32 ole32 psapi shell32 shlwapi uuid)
   target_compile_options(warehouse-plugin-test-bench PRIVATE /W4 /wd4100)
 elseif(UNIX AND NOT APPLE)
   find_package(X11 REQUIRED)

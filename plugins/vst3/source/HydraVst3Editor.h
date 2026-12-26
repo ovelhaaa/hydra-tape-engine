@@ -59,6 +59,8 @@ class HydraVst3Editor : public Steinberg::Vst::VSTGUIEditor {
       double reverseRequestedMs,
       double reverseEffectiveMs);
 
+  void applyScalePercent(int32_t scalePercent, bool requestHostResize);
+
  private:
   // Scoped to one editor attachment. Selectors can finish after close/reopen.
   std::shared_ptr<int> dialogLifetime_;
@@ -66,7 +68,6 @@ class HydraVst3Editor : public Steinberg::Vst::VSTGUIEditor {
   void handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev);
   void endActiveGestureIfAny();
   void syncAllFromController();
-  void applyScalePercent(int32_t scalePercent, bool requestHostResize);
   void openImportPresetDialog();
   void openExportPresetDialog(const std::string& suggestedName);
   std::array<double, kCanonicalDspParamCount> readEditorPlainParams() const;

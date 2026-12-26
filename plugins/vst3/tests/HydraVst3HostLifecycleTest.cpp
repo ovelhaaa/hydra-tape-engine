@@ -278,9 +278,10 @@ int main() {
       view->setFrame(&rejectingFrame);
       ViewRect beforeReject{};
       check(view->getSize(&beforeReject) == kResultOk, "getSize before reject check failed");
-      auto scaledPrefs = controller->preferences();
-      scaledPrefs.uiScalePercent = 150;
-      controller->handleEditorPreferencesChanged(scaledPrefs);
+      auto* editor = dynamic_cast<HydraVst3Editor*>(view.get());
+      check(editor != nullptr, "Expected concrete HYDRA editor");
+      if (editor) editor->applyScalePercent(beforeReject.getWidth() == 1800 ? 100 : 150, true);
+      check(rejectingFrame.rejectCount == 1, "Expected one resizeView rejection");
       ViewRect afterReject{};
       check(view->getSize(&afterReject) == kResultOk, "getSize after reject check failed");
       check(afterReject.getWidth() == beforeReject.getWidth() &&

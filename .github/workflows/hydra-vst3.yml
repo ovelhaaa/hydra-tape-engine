@@ -43,7 +43,10 @@ jobs:
             xvfb fonts-dejavu-core
 
       - name: Install root Warehouse UI dependencies
-        run: npm ci
+        run: |
+          node scripts/check_platform_lock.mjs
+          npm ci
+          node scripts/check_product_metadata.mjs
 
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
         run: |
@@ -60,14 +63,15 @@ jobs:
             -DHYDRA_RUN_VST_VALIDATOR_POST_BUILD=OFF
           cmake --build build-vst3-linux \
             --target HYDRA validator \
+            HydraVst3MetadataTest HydraVst3CompatibilityTest \
             HydraVst3ParamContractTest HydraVst3StateCodecTest \
             HydraVst3DspEquivalenceTest HydraVst3TempoSyncTest \
             HydraVst3UserPresetStoreTest HydraVst3HostLifecycleTest -j
 
-      - name: Run all 6 native VST3 CTest suites
+      - name: Run all native VST3 CTest suites
         run: |
           mkdir -p artifacts/linux-validation
-          xvfb-run -a -s "-screen 0 1920x1080x24" \
+          xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" \
             ctest --test-dir build-vst3-linux --output-on-failure --verbose
           ./build-vst3-linux/bin/Release/HydraVst3ParamContractTest \
             --out-json artifacts/linux-validation/vst3_parameter_mapping_report.json
@@ -85,8 +89,8 @@ jobs:
         with:
           name: Warehouse-HYDRA-VST3-Linux-x64
           path: |
-            artifacts/linux-vst3/Warehouse-HYDRA-VST3-Linux-x64.tar.gz
-            artifacts/linux-vst3/Warehouse-HYDRA-VST3-Linux-x64.tar.gz.sha256
+            artifacts/linux-vst3/Warehouse-HYDRA-*-Linux-x64.tar.gz
+            artifacts/linux-vst3/Warehouse-HYDRA-*-Linux-x64.tar.gz.sha256
           if-no-files-found: error
 
       - name: Upload internal Linux VST3 validation logs
@@ -168,8 +172,8 @@ jobs:
         with:
           name: Warehouse-HYDRA-VST3-Windows-x64
           path: |
-            artifacts/windows-vst3/Warehouse-HYDRA-VST3-Windows-x64.zip
-            artifacts/windows-vst3/Warehouse-HYDRA-VST3-Windows-x64.zip.sha256
+            artifacts/windows-vst3/Warehouse-HYDRA-*-Windows-x64.zip
+            artifacts/windows-vst3/Warehouse-HYDRA-*-Windows-x64.zip.sha256
           if-no-files-found: error
 
       - name: Upload internal Windows VST3 validation logs

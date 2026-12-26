@@ -16,6 +16,8 @@
 #include "pluginterfaces/gui/iplugview.h"
 #include "vstgui/lib/platform/platform_x11.h"
 #include "vstgui/lib/platform/linux/linuxfactory.h"
+#include "vstgui/lib/platform/linux/x11platform.h"
+#include <cairo/cairo-xcb.h>
 #include <vector>
 #endif
 
@@ -207,6 +209,36 @@ struct LinuxEditors {
 };
 LinuxEditors linuxEditors;
 
+// Cairo caches devices by XCB connection address. Finish the device after
+// the last frame drops its surfaces but before VSTGUI disconnects XCB.
+// A temporary surface on the root drawable retrieves the same device
+// without drawing to the desktop or touching any other X connection.
+void closeLinuxFrame(VSTGUI::CFrame* frame) {
+  using Loop = VSTGUI::X11::RunLoop;
+  if (linuxEditors.frames.size() != 1) {
+    frame->close();
+    return;
+  }
+  Loop::init(); // hold one connection reference across frame destruction
+  frame->close();
+  auto* conn = Loop::instance().getXcbConnection();
+  auto roots = xcb_setup_roots_iterator(xcb_get_setup(conn));
+  if (roots.rem) {
+    auto* screen = roots.data;
+    for (auto d = xcb_screen_allowed_depths_iterator(screen); d.rem; xcb_depth_next(&d)) {
+      for (auto v = xcb_depth_visuals_iterator(d.data); v.rem; xcb_visualtype_next(&v)) {
+        if (v.data->visual_id != screen->root_visual) continue;
+        auto* surface = cairo_xcb_surface_create(conn, screen->root, v.data, 1, 1);
+        if (auto* device = cairo_surface_get_device(surface)) cairo_device_finish(device);
+        cairo_surface_destroy(surface);
+        Loop::exit();
+        return;
+      }
+    }
+  }
+  Loop::exit();
+}
+
 void releaseLinuxLoop(HydraVst3Editor* editor) {
   auto& state = linuxEditors;
   const auto it = std::find_if(state.frames.begin(), state.frames.end(),
@@ -312,7 +344,11 @@ bool PLUGIN_API HydraVst3Editor::open(
       nativeView_->forget();
       nativeView_ = nullptr;
     }
+#if defined(__linux__)
+    closeLinuxFrame(frame);
+#else
     frame->close();
+#endif
     frame = nullptr;
 #if defined(__linux__)
     releaseLinuxLoop(this);
@@ -365,7 +401,11 @@ void PLUGIN_API HydraVst3Editor::close() {
   if (frame) {
     VSTGUI::CFrame* oldFrame = frame;
     frame = nullptr;
+#if defined(__linux__)
+    closeLinuxFrame(oldFrame);
+#else
     oldFrame->close();
+#endif
   }
 #if defined(__linux__)
   releaseLinuxLoop(this);

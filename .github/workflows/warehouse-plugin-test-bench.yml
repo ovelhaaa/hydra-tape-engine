@@ -57,7 +57,7 @@ jobs:
       - name: Install Linux VST3, VSTGUI, X11 & Xvfb dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y \
-            gdb cmake ninja-build pkg-config clang \
+            cmake ninja-build pkg-config clang \
             libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
             libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
@@ -127,7 +127,7 @@ jobs:
           (
             cd /tmp/clean-bench-cwd
             xvfb-run -a -s "-screen 0 1920x1200x24" \
-              gdb -q -batch -return-child-result -ex run -ex 'thread apply all bt' --args "${BENCH_BIN}" \
+              "${BENCH_BIN}" \
               --plugin "${BUNDLE_PATH}" \
               --profile hydra \
               --mode "${BENCH_PROFILE}" \

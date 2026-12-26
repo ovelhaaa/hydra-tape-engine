@@ -483,6 +483,25 @@ bool NativeEditorSession::open(PluginInstance& instance, std::string& outError) 
     return false;
   }
   impl_->open = true;
+  // XEmbed clients wait for their container to notify and map them.
+  pumpEventsMs(30);
+  const auto child = impl_->targetInputWindow();
+  if (!child || child == impl_->parentWindow) {
+    outError = "XEmbed client window missing";
+    close();
+    return false;
+  }
+  XEvent notify{};
+  notify.xclient.type = ClientMessage;
+  notify.xclient.window = child;
+  notify.xclient.message_type = XInternAtom(impl_->display, "_XEMBED", False);
+  notify.xclient.format = 32;
+  notify.xclient.data.l[0] = CurrentTime;
+  notify.xclient.data.l[1] = 0; // XEMBED_EMBEDDED_NOTIFY
+  notify.xclient.data.l[3] = impl_->parentWindow;
+  XSendEvent(impl_->display, child, False, NoEventMask, &notify);
+  XMapRaised(impl_->display, child);
+  XSync(impl_->display, False);
   pumpEventsMs(180);
   return true;
 #else

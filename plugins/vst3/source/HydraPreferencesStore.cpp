@@ -5,6 +5,7 @@
 #include "HydraPreferencesStore.h"
 #include "HydraUserPresetStore.h"
 
+#include "HydraAtomicFile.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -122,31 +123,7 @@ bool HydraPreferencesStore::save(const HydraUserPreferences& prefs) const {
   os << "}\n";
   const std::string content = os.str();
 
-  const auto tmpPath = filePath_.parent_path() / (filePath_.filename().string() + ".tmp");
-  {
-    std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) return false;
-    out.write(content.data(), static_cast<std::streamsize>(content.size()));
-    out.flush();
-    if (!out.good()) {
-      out.close();
-      std::filesystem::remove(tmpPath, ec);
-      return false;
-    }
-  }
-
-  std::filesystem::rename(tmpPath, filePath_, ec);
-  if (ec) {
-    std::error_code rmEc;
-    std::filesystem::remove(filePath_, rmEc);
-    ec.clear();
-    std::filesystem::rename(tmpPath, filePath_, ec);
-    if (ec) {
-      std::filesystem::remove(tmpPath, rmEc);
-      return false;
-    }
-  }
-  return true;
+  return files::write(filePath_, content);
 }
 
 } // namespace hydra::vst3

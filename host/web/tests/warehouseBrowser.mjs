@@ -657,7 +657,7 @@ async function main() {
           polyOverflowCount: ed.commands.polyOverflowCount,
           centerRgb: [px[0], px[1], px[2]],
           probes: {
-            oldBuggyPresetNext: probe({ x: 892, y: 41 }),
+            presetDisplay: probe({ x: 892, y: 41 }),
             presetPrev: probe(coords.presetPrev),
             presetNext: probe(coords.presetNext),
             delayEngage: probe(coords.delayEngage),
@@ -683,8 +683,8 @@ async function main() {
       assert.equal(mountCheck.overflowCount, 0);
       assert.equal(mountCheck.textOverflowCount, 0);
       assert.equal(mountCheck.polyOverflowCount, 0);
-      // Confirm old buggy (892, 41) really does not hit preset next, while authoritative (932, 45) hits HIT_PRESET_NEXT (6)
-      assert.equal(mountCheck.probes.oldBuggyPresetNext.found, 0);
+      // The label now opens the browser. Only the arrows should step presets.
+      assert.equal(mountCheck.probes.presetDisplay.kind, L.HIT_PRESET_DISPLAY);
       assert.equal(mountCheck.probes.presetPrev.kind, L.HIT_PRESET_PREV);
       assert.equal(mountCheck.probes.presetNext.kind, L.HIT_PRESET_NEXT);
       assert.equal(mountCheck.probes.delayEngage.kind, L.HIT_TOGGLE);
@@ -1204,7 +1204,7 @@ async function main() {
 
       // Import the previously exported JSON via the real WebHostControls file input
       const fileInput = page.locator(
-        '#warehouseHostRoot input[type="file"][accept=".json,application/json"]'
+        '#warehouseHostRoot .wh-host-bar input[type="file"][accept=".json,application/json"]'
       );
       await fileInput.setInputFiles(tmpJsonPath);
       await page.waitForTimeout(100);

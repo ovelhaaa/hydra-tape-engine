@@ -319,7 +319,14 @@ export class WebPresetStore {
     engineParams: Record<string, number>,
     overwriteIndex: number
   ): { index: number; record?: WebUserPresetRecord; status: string } {
-    const isOverwrite = overwriteIndex >= 0 && overwriteIndex < this.presets.length;
+    const isOverwrite = overwriteIndex >= 0;
+    if (isOverwrite) {
+      const matches = this.presets.filter((entry) => entry.name === name);
+      if (matches.length !== 1) {
+        return { index: -1, status: "PRESET CHANGED - USE SAVE AS" };
+      }
+      overwriteIndex = this.presets.indexOf(matches[0]);
+    }
     if (!isOverwrite && this.presets.length >= HYDRA_MAX_USER_PRESETS) {
       return { index: -1, status: 'USER BANK FULL (64)' };
     }

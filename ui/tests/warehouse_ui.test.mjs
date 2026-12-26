@@ -1334,6 +1334,13 @@ test('M3.1: Preset Browser overlay, Settings/Scale overlay, and WebPresetStore C
   const s2 = store.savePreset('Warm Plate', { ...DEFAULT_CONTROL_STATE, delayTimeMs: 620 }, -1);
   assert.equal(s2.record.name, 'Warm Plate (2)');
 
+  const earlier = store.savePreset('Alpha', DEFAULT_CONTROL_STATE, -1);
+  assert.equal(earlier.index, 0);
+  const updated = store.savePreset('Warm Plate', DEFAULT_CONTROL_STATE, s1.index);
+  assert.equal(updated.index, 1);
+  assert.equal(store.getPreset(0).name, 'Alpha');
+  assert.equal(store.savePreset('Missing', DEFAULT_CONTROL_STATE, 0).index, -1);
+
   const json = M.serializePortablePresetJson(s1.record);
   assert.ok(!json.includes('"ab"') && !json.includes('"vst3"') && !json.includes('"reset"'));
 

@@ -6,6 +6,7 @@
 #include "HydraController.h"
 #include "HydraPreferencesStore.h"
 #include "HydraUserPresetStore.h"
+#include "HydraAtomicFile.h"
 #include "WarehouseVstguiPlatform.h"
 
 #include "vstgui/lib/cfileselector.h"
@@ -203,6 +204,7 @@ HydraVst3Editor::HydraVst3Editor(HydraController* controller)
 }
 
 HydraVst3Editor::~HydraVst3Editor() {
+  dialogLifetime_.reset();
   if (hydraController_) {
     hydraController_->unregisterEditor(this);
   }
@@ -220,6 +222,7 @@ bool PLUGIN_API HydraVst3Editor::open(
       1, static_cast<int32_t>(std::lround(static_cast<double>(width) / kEditorAspect)));
   const VSTGUI::CRect frameRect(0.0, 0.0, static_cast<double>(width), static_cast<double>(height));
 
+  dialogLifetime_ = std::make_shared<int>(0);
   frame = new VSTGUI::CFrame(frameRect, this);
   if (!frame) {
     return false;
@@ -285,6 +288,7 @@ bool PLUGIN_API HydraVst3Editor::open(
 }
 
 void PLUGIN_API HydraVst3Editor::close() {
+  dialogLifetime_.reset();
   if (telemetryTimer_) {
     telemetryTimer_->stop();
     telemetryTimer_ = nullptr;
@@ -489,20 +493,20 @@ void HydraVst3Editor::openImportPresetDialog() {
   selector->setDefaultExtension(VSTGUI::CFileExtension("HYDRA Preset JSON", "json"));
   selector->addFileExtension(VSTGUI::CFileExtension("HYDRA Preset JSON", "json"));
 
-  const std::string initialDir = HydraUserPresetStore::defaultPresetDirectory().string();
+  const std::string initialDir = files::utf8(HydraUserPresetStore::defaultPresetDirectory());
   if (!initialDir.empty()) {
     selector->setInitialDirectory(initialDir.c_str());
   }
 
-  selector->run([this](VSTGUI::CNewFileSelector* fs) {
-    if (!fs || fs->getNumSelectedFiles() == 0 || !hydraController_ || !nativeView_) return;
+  selector->run([this, lifetime = std::weak_ptr<int>(dialogLifetime_)](VSTGUI::CNewFileSelector* fs) {
+    if (lifetime.expired() || !fs || fs->getNumSelectedFiles() == 0 || !hydraController_ || !nativeView_) return;
     const VSTGUI::UTF8StringPtr selected = fs->getSelectedFile(0);
     if (!selected || selected[0] == '\0') return;
 
     HydraSoundPreset imported{};
     std::string status;
     const int32_t idx =
-        hydraController_->importUserPresetFromFile(std::filesystem::path(selected), imported, &status);
+        hydraController_->importUserPresetFromFile(files::fromUtf8(selected), imported, &status);
     if (idx >= 0) {
       nativeView_->editor().applyUserPreset(imported.dspParams, idx, imported.name, true, true);
       // Drain events queued by applyUserPreset (APPLY_PARAM_BATCH + AB_STATE_CHANGED)
@@ -530,18 +534,18 @@ void HydraVst3Editor::openExportPresetDialog(const std::string& suggestedName) {
   const std::string safeStem = HydraUserPresetStore::sanitizeFilenameStem(suggestedName);
   selector->setDefaultSaveName((safeStem + ".json").c_str());
 
-  const std::string initialDir = HydraUserPresetStore::defaultPresetDirectory().string();
+  const std::string initialDir = files::utf8(HydraUserPresetStore::defaultPresetDirectory());
   if (!initialDir.empty()) {
     selector->setInitialDirectory(initialDir.c_str());
   }
 
   const auto snapshotValues = readEditorPlainParams();
-  selector->run([this, suggestedName, snapshotValues](VSTGUI::CNewFileSelector* fs) {
-    if (!fs || fs->getNumSelectedFiles() == 0 || !hydraController_ || !nativeView_) return;
+  selector->run([this, lifetime = std::weak_ptr<int>(dialogLifetime_), suggestedName, snapshotValues](VSTGUI::CNewFileSelector* fs) {
+    if (lifetime.expired() || !fs || fs->getNumSelectedFiles() == 0 || !hydraController_ || !nativeView_) return;
     const VSTGUI::UTF8StringPtr selected = fs->getSelectedFile(0);
     if (!selected || selected[0] == '\0') return;
 
-    std::filesystem::path dest(selected);
+    auto dest = files::fromUtf8(selected);
     if (dest.extension().empty()) {
       dest += ".json";
     }

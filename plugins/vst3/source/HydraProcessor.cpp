@@ -285,6 +285,12 @@ Steinberg::tresult PLUGIN_API HydraProcessor::getState(Steinberg::IBStream* stat
     snapshot.presetModified = (tag & 1) != 0;
     snapshot.presetName = getFactoryPresets()[snapshot.presetIndex].name;
   }
+  // Host automation can arrive after the controller last sent A/B metadata.
+  // Preserve the inactive sound and use the actual audio values for the active one.
+  if (snapshot.hasAbState) {
+    auto& ab = snapshot.abState;
+    (ab.activeSlot == 0 ? ab.slotAParams : ab.slotBParams) = snapshot.dspParams;
+  }
   const std::vector<uint8_t> bytes = serializeStateBinary(snapshot);
   Steinberg::int32 written = 0;
   const Steinberg::tresult rc =

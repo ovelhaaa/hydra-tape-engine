@@ -59,6 +59,37 @@ int main() {
   const auto prefsFile = tmp.dir / "preferences.json";
   std::filesystem::create_directories(ioDir);
 
+  {
+    HydraUserPresetStore library(tmp.dir / "sorted");
+    auto p = HydraSoundPreset::makeDefaults();
+    std::string err;
+    p.name = "Zebra";
+    const auto oldIndex = library.savePreset(p, -1, &err);
+    p.name = "Alpha";
+    check(library.savePreset(p, -1, &err) == 0, "Reorder the library before saving");
+    p.name = "Zebra";
+    check(library.savePreset(p, oldIndex, &err) == 1, "Stale slot must resolve by name");
+    check(library.entries().size() == 2 && library.entries()[0].name == "Alpha",
+          "Overwriting a reordered preset must preserve its neighbour");
+    check(library.deletePreset(1, &err), "Delete the active sound");
+    check(library.savePreset(p, oldIndex, &err) < 0, "Missing preset requires Save As");
+
+    const auto unicode = ioDir / std::filesystem::path(u8"Ação teste.json");
+    check(library.exportToFile(p, unicode, &err), "Export Unicode path");
+    HydraSoundPreset imported{};
+    check(library.importFromFile(unicode, imported, &err) >= 0, "Import Unicode path");
+
+    // The old fallback removed an empty destination directory after rename failed.
+    const auto blocked = ioDir / "blocked.json";
+    std::filesystem::create_directory(blocked);
+    check(!library.exportToFile(p, blocked, &err) && std::filesystem::is_directory(blocked),
+          "Failed replacement must leave the original destination intact");
+    std::ofstream(ioDir / "safe.json.tmp") << "other writer";
+    check(library.exportToFile(p, ioDir / "safe.json", &err) &&
+          std::filesystem::file_size(ioDir / "safe.json.tmp") == 12,
+          "Independent writers must not truncate a common temporary path");
+  }
+
   // 1. Filename sanitization & path traversal defense
   {
     const std::string trav = HydraUserPresetStore::sanitizeFilenameStem("../../etc/passwd");

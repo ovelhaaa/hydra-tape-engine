@@ -20,6 +20,10 @@ if [[ -z "${TAR_PATH}" || ! -f "${TAR_PATH}" ]]; then
   echo "[LINUX-INSTALL-TEST] ERROR: --tar <path/to/Warehouse-HYDRA-...-Linux-x64.tar.gz> is required." >&2
   exit 2
 fi
+TAR_PATH="$(realpath "${TAR_PATH}")"
+if [[ -n "${VALIDATOR_BIN}" ]]; then
+  VALIDATOR_BIN="$(realpath "${VALIDATOR_BIN}")"
+fi
 
 SANDBOX="$(mktemp -d "/tmp/HYDRA Linux Install Sandbox XXXXXX")"
 trap 'rm -rf "${SANDBOX}"' EXIT

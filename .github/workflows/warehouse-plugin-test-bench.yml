@@ -234,7 +234,8 @@ jobs:
           if (-not $bundle) { throw "Extracted HYDRA.vst3 not found" }
           Write-Host "Testing extracted Windows bundle: $($bundle.FullName)"
 
-          $validator = Join-Path $env:GITHUB_WORKSPACE "build-vst3-win\bin\Release\validator.exe"
+          $validator = (Get-ChildItem build-vst3-win -Recurse -File -Filter validator.exe | Select-Object -First 1).FullName
+          if (-not $validator) { throw "Missing Steinberg validator" }
           & $validator $bundle.FullName | Tee-Object -FilePath (Join-Path $outDir "steinberg_validator_windows.txt")
           if ($LASTEXITCODE -ne 0) { throw "Steinberg validator failed on Windows bundle" }
 

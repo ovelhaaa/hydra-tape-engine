@@ -15,3 +15,13 @@
 A variante de feedback C é experimental/opt-in e teve validação física própria; não presuma que esteja incorporada ao modo padrão. Nenhuma melhoria sonora deve ser promovida por superioridade teórica sem comparação auditiva com a baseline aprovada.
 
 Em tarefas explicitamente **somente de auditoria ou documentação**, não edite código e não crie mudanças fora do escopo solicitado.
+
+## Warehouse Plugins — editor, VST3 e bancada
+
+- Antes de editar, confira a branch, o diff e os workflows afetados. Preserve mudanças locais do usuário. Trabalhe em uma branch de PR e deixe o merge para o mantenedor.
+- Use Node 22 e `npm ci`. Sem mudança de dependências, preserve o lockfile. Para regenerá-lo, use um checkout limpo sem node_modules e valide com `node scripts/check_platform_lock.mjs`. Preserve os binários opcionais de todas as plataformas.
+- Mudou o layout ou os controles? Rode `node scripts/hydra_bench_points.mjs`, revise o diff e execute novamente com `--check`. Derive os pontos do hit-test real. Faça alvos ausentes falharem explicitamente.
+- Para C++/VST3, siga o SDK e os flags do workflow. Compile e linke executável, testes e plugin. Confira os caminhos produzidos, execute CTest e validator e teste o pacote extraído em diretório limpo no Windows e no Linux.
+- Verifique cada ação pelo efeito esperado. Confira ID, gesto completo, valor e resposta de áudio. Antes de afirmar que uma rejeição foi tratada, prove que o host recebeu o pedido. Confira tamanho e conteúdo das capturas.
+- Preserve o DSP aprovado, IDs, formato de estado e preferências do usuário. Isole configurações e saídas da bancada. Não desative testes ou relaxe tolerâncias para obter CI verde.
+- Informe comandos, commit, resultados e limitações. Separe execução local, CI e testes manuais em DAW. Um teste bloqueado ou pulado continua pendente.

@@ -57,7 +57,7 @@ jobs:
       - name: Install Linux VST3, VSTGUI, X11 & Xvfb dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y \
-            cmake ninja-build pkg-config clang \
+            gdb cmake ninja-build pkg-config clang \
             libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
             libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libcairo2-dev libpango1.0-dev libfontconfig1-dev libfreetype6-dev \
@@ -66,7 +66,9 @@ jobs:
             xvfb fonts-dejavu-core
 
       - name: Install root Warehouse UI dependencies
-        run: npm ci
+        run: node scripts/check_platform_lock.mjs
+      - run: npm ci
+      - run: node scripts/hydra_bench_points.mjs --check
 
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
         run: |
@@ -121,11 +123,11 @@ jobs:
 
           # Run Warehouse Plugin Test Bench from completely unrelated working directory
           BENCH_BIN="${GITHUB_WORKSPACE}/build-bench-linux/warehouse-plugin-test-bench"
-          COMMIT_SHA="${GITHUB_SHA}"
+          COMMIT_SHA="$(git rev-parse HEAD)"
           (
             cd /tmp/clean-bench-cwd
             xvfb-run -a -s "-screen 0 1920x1200x24" \
-              "${BENCH_BIN}" \
+              gdb -q -batch -return-child-result -ex run -ex 'thread apply all bt' --args "${BENCH_BIN}" \
               --plugin "${BUNDLE_PATH}" \
               --profile hydra \
               --mode "${BENCH_PROFILE}" \
@@ -187,7 +189,9 @@ jobs:
           ninja --version
 
       - name: Install root Warehouse UI dependencies
-        run: npm ci
+        run: node scripts/check_platform_lock.mjs
+      - run: npm ci
+      - run: node scripts/hydra_bench_points.mjs --check
 
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
         shell: pwsh
@@ -203,6 +207,7 @@ jobs:
             -BuildDir build-vst3-win `
             -Vst3SdkDir C:\vst3sdk `
             -BuildType Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pwsh -File scripts/windows/package_windows_vst3.ps1 `
             -BuildDir build-vst3-win `
             -OutDir artifacts\win-pkg `
@@ -217,7 +222,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             -DWAREHOUSE_VST3_SDK_DIR=C:\vst3sdk `
             -DWAREHOUSE_TEST_BENCH_BUILD_TESTS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-bench-win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build-bench-win --output-on-failure --verbose
 
       - name: Extract packaged HYDRA.vst3 into clean directory & run Test Bench
@@ -246,7 +253,7 @@ jobs:
               --plugin $bundle.FullName `
               --profile hydra `
               --mode $env:BENCH_PROFILE `
-              --git-commit $env:GITHUB_SHA `
+              --git-commit "${{ github.event.pull_request.head.sha || github.sha }}" `
               --sdk-version $env:VST3_SDK_TAG `
               --out $outDir
             $benchExit = $LASTEXITCODE

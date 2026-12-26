@@ -114,55 +114,10 @@ std::vector<int32_t> HydraPluginProfile::supportedScalePercents() const {
 }
 
 UiPoint HydraPluginProfile::uiPoint(const std::string& targetName) const {
-  // Logical coordinates derived directly from ui/hydra/editor/HydraLayout.ts (1200x760)
   static const std::unordered_map<std::string, UiPoint> kPoints = {
-      {"ab_slot_a", {483.0, 35.0}},
-      {"ab_slot_b", {515.0, 35.0}},
-      {"ab_copy", {556.0, 35.0}},
-      {"undo", {495.5, 55.0}},
-      {"redo", {552.5, 55.0}},
-      {"settings", {607.0, 45.0}},
-      {"preset_prev", {650.0, 45.0}},
-      {"preset_display", {791.0, 45.0}},
-      {"preset_next", {932.0, 45.0}},
-      {"echo_engage", {1012.0, 45.0}},
-      {"bypass", {1122.0, 45.0}},
-
-      // Performance panel knobs (PERF_PANEL_X=16, Y=370, W=666, inner pad=20, 5 columns)
-      {"knob_time", {98.6, 484.0}},
-      {"knob_time_value", {98.6, 540.0}},
-      {"knob_feedback", {223.8, 484.0}},
-      {"knob_echo_level", {349.0, 484.0}},
-      {"knob_drive", {474.2, 484.0}},
-      {"knob_mix", {599.4, 484.0}},
-      {"mix_lock", {634.0, 392.0}},
-
-      // Heads & Tempo panel (HEAD_PANEL_X=16, Y=586, W=666, H=160)
-      {"head_1", {72.0, 678.0}},
-      {"head_2", {156.0, 678.0}},
-      {"head_3", {240.0, 678.0}},
-      {"ping_pong", {335.0, 678.0}},
-      {"freeze", {418.0, 678.0}},
-      {"tempo_lock", {634.0, 608.0}},
-      {"tap_button", {616.0, 678.0}},
-
-      // Character tabs (CHAR_PANEL_X=694, Y=370, W=490, innerX=712, innerW=454, tabY=410..442)
-      {"tab_echo", {757.4, 426.0}},
-      {"tab_tape", {848.2, 426.0}},
-      {"tab_reverse", {939.0, 426.0}},
-      {"tab_warp", {1029.8, 426.0}},
-      {"tab_spring", {1120.6, 426.0}},
-
-      // Settings overlay scale options (SETTINGS_MENU_X=526, Y=70, W=260)
-      {"scale_75", {560.0, 128.0}},
-      {"scale_90", {600.0, 128.0}},
-      {"scale_100", {640.0, 128.0}},
-      {"scale_110", {680.0, 128.0}},
-      {"scale_125", {720.0, 128.0}},
-      {"scale_150", {760.0, 128.0}},
+#include "HydraHitPoints.inc"
   };
-  auto it = kPoints.find(targetName);
-  return (it != kPoints.end()) ? it->second : UiPoint{600.0, 380.0};
+  return kPoints.at(targetName);
 }
 
 std::vector<UiRectRegion> HydraPluginProfile::visualAuditRegions() const {

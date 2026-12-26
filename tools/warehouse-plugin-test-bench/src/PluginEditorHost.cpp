@@ -1112,7 +1112,7 @@ void GuiTestRunner::runAll(
 
       const double scale = static_cast<double>(session.width()) /
                            static_cast<double>(std::max<int32_t>(1, profile.defaultEditorWidth()));
-      if (sc.targetScalePercent != 100) {
+      if (session.width() != profile.defaultEditorWidth() * sc.targetScalePercent / 100) {
         const auto settingsPt = profile.uiPoint("settings");
         const auto scalePt = profile.uiPoint("scale_" + std::to_string(sc.targetScalePercent));
         session.clickAt(settingsPt.x, settingsPt.y, scale);
@@ -1120,7 +1120,7 @@ void GuiTestRunner::runAll(
         session.pumpEventsMs(100);
       }
       for (const auto& pt : sc.clickSequence) {
-        session.clickAt(pt.x, pt.y, scale);
+        session.clickAt(pt.x, pt.y, sc.targetScalePercent / 100.0);
       }
       if (!sc.typeText.empty()) {
         session.typeText(sc.typeText);
@@ -1160,7 +1160,12 @@ void GuiTestRunner::runAll(
               captured, profile,
               (sc.id == "01_default_editor" || !defaultImg.valid()) ? nullptr : &defaultImg,
               shot);
-          if (!shot.nonBlank || !shot.hasExpectedPalette) {
+          if (captured.width != profile.defaultEditorWidth() * sc.targetScalePercent / 100 ||
+              captured.height != profile.defaultEditorHeight() * sc.targetScalePercent / 100) {
+            shot.status = TestStatus::Fail;
+            failures.push_back("Wrong dimensions for " + sc.id + ": " +
+                std::to_string(captured.width) + "x" + std::to_string(captured.height));
+          } else if (!shot.nonBlank || !shot.hasExpectedPalette) {
             failures.push_back("Screenshot " + sc.filename + " failed visual content check (" + shot.notes + ")");
           } else {
             ++passedShots;
@@ -1221,43 +1226,79 @@ void GuiTestRunner::runAll(
       return;
     }
 
+    const double factor = double(session.width()) / profile.defaultEditorWidth();
     auto* handler = inst.componentHandler();
     handler->resetLog();
 
+    auto probe = [&]() {
+      std::vector<float> signal(256, 0.25f), left(256), right(256);
+      for (int block = 0; block < 8; ++block) {
+        if (!inst.processBlock(signal.data(), signal.data(), left.data(), right.data(), 256)) {
+          failures.push_back("MIX probe process() failed");
+          break;
+        }
+      }
+      return left;
+    };
+    const auto baseline = probe();
     // Drag MIX knob upward -> expect beginEdit/performEdit/endEdit on mix param
     const auto mixPt = profile.uiPoint("knob_mix");
     const double mixBefore = inst.getControllerParamNormalized(profile.mixParamId());
-    session.dragFromTo(mixPt.x, mixPt.y, mixPt.x, mixPt.y - 60.0, false, 8);
+    session.dragFromTo(mixPt.x, mixPt.y, mixPt.x, mixPt.y - 60.0, false, 8, factor);
     const double mixAfterDrag = inst.getControllerParamNormalized(profile.mixParamId());
+
+    bool editing = false, changed = false, ended = false;
+    for (const auto& ev : handler->snapshotEvents()) {
+      if (ev.paramId != profile.mixParamId()) continue;
+      if (ev.kind == HandlerEventKind::BeginEdit) editing = true;
+      if (editing && ev.kind == HandlerEventKind::PerformEdit &&
+          std::abs(ev.valueNormalized - mixBefore) > 1e-5) changed = true;
+      if (ev.kind == HandlerEventKind::EndEdit) {
+        ended = editing && changed;
+        editing = false;
+      }
+    }
+    if (!ended || editing || !(mixAfterDrag > mixBefore + 1e-5))
+      failures.push_back("MIX drag did not complete a value-changing MIX gesture");
+    const auto edited = probe();
+    double delta = 0;
+    for (size_t i = 0; i < edited.size(); ++i)
+      delta += std::abs(edited[i] - baseline[i]) / edited.size();
+    res.metrics["mix_audio_delta"] = delta;
+    if (!std::isfinite(delta) || delta < 1e-5)
+      failures.push_back("MIX drag did not produce a measurable audio change");
 
     // Shift fine drag on FEEDBACK knob
     const auto fbPt = profile.uiPoint("knob_feedback");
-    session.dragFromTo(fbPt.x, fbPt.y, fbPt.x, fbPt.y - 40.0, true, 8);
+    session.dragFromTo(fbPt.x, fbPt.y, fbPt.x, fbPt.y - 40.0, true, 8, factor);
 
     // Mouse wheel on ECHO TIME knob
     const auto timePt = profile.uiPoint("knob_time");
-    session.wheelAt(timePt.x, timePt.y, 2);
+    session.wheelAt(timePt.x, timePt.y, 2, factor);
 
     // Double-click MIX knob -> reset to default
-    session.doubleClickAt(mixPt.x, mixPt.y);
+    session.doubleClickAt(mixPt.x, mixPt.y, factor);
     const double mixAfterReset = inst.getControllerParamNormalized(profile.mixParamId());
 
+    if (!(std::abs(mixAfterReset - mixBefore) < 1e-5))
+      failures.push_back("Double-click did not reset MIX to its initial default");
+
     // Toggle Freeze, Ping-Pong, Head 2, Echo Engage
-    session.clickAt(profile.uiPoint("freeze").x, profile.uiPoint("freeze").y);
-    session.clickAt(profile.uiPoint("ping_pong").x, profile.uiPoint("ping_pong").y);
-    session.clickAt(profile.uiPoint("head_2").x, profile.uiPoint("head_2").y);
-    session.clickAt(profile.uiPoint("echo_engage").x, profile.uiPoint("echo_engage").y);
+    session.clickAt(profile.uiPoint("freeze").x, profile.uiPoint("freeze").y, factor);
+    session.clickAt(profile.uiPoint("ping_pong").x, profile.uiPoint("ping_pong").y, factor);
+    session.clickAt(profile.uiPoint("head_2").x, profile.uiPoint("head_2").y, factor);
+    session.clickAt(profile.uiPoint("echo_engage").x, profile.uiPoint("echo_engage").y, factor);
 
     // A/B slot toggle + Copy
-    session.clickAt(profile.uiPoint("ab_slot_b").x, profile.uiPoint("ab_slot_b").y);
-    session.clickAt(profile.uiPoint("ab_copy").x, profile.uiPoint("ab_copy").y);
+    session.clickAt(profile.uiPoint("ab_slot_b").x, profile.uiPoint("ab_slot_b").y, factor);
+    session.clickAt(profile.uiPoint("ab_copy").x, profile.uiPoint("ab_copy").y, factor);
 
     // Undo / Redo clicks
-    session.clickAt(profile.uiPoint("undo").x, profile.uiPoint("undo").y);
-    session.clickAt(profile.uiPoint("redo").x, profile.uiPoint("redo").y);
+    session.clickAt(profile.uiPoint("undo").x, profile.uiPoint("undo").y, factor);
+    session.clickAt(profile.uiPoint("redo").x, profile.uiPoint("redo").y, factor);
 
     // Numeric entry + Escape cancellation
-    session.clickAt(profile.uiPoint("knob_time_value").x, profile.uiPoint("knob_time_value").y);
+    session.clickAt(profile.uiPoint("knob_time_value").x, profile.uiPoint("knob_time_value").y, factor);
     session.typeText("375");
     session.pressKeyEscape();
 
@@ -1362,9 +1403,12 @@ void GuiTestRunner::runAll(
       if (session.open(inst, err)) {
         const int32_t beforeW = session.width();
         const int32_t beforeH = session.height();
+        const double factor = double(beforeW) / profile.defaultEditorWidth();
+        const int requests = session.hostResizeRequestCount();
         session.setRejectHostResize(true);
-        session.clickAt(profile.uiPoint("settings").x, profile.uiPoint("settings").y);
-        session.clickAt(profile.uiPoint("scale_150").x, profile.uiPoint("scale_150").y);
+        session.clickAt(profile.uiPoint("settings").x, profile.uiPoint("settings").y, factor);
+        const auto target = profile.uiPoint(factor == 1.5 ? "scale_100" : "scale_150");
+        session.clickAt(target.x, target.y, factor);
         session.pumpEventsMs(80);
         Steinberg::ViewRect afterRect{};
         if (session.view() && session.view()->getSize(&afterRect) == Steinberg::kResultOk) {
@@ -1374,11 +1418,13 @@ void GuiTestRunner::runAll(
                                std::to_string(afterRect.getHeight()) + " vs " +
                                std::to_string(beforeW) + "x" + std::to_string(beforeH) + ")");
           }
-        }
+        } else failures.push_back("Failed to read geometry after rejection");
+        if (session.hostResizeRequestCount() <= requests)
+          failures.push_back("Host received no resize request to reject");
         res.details.push_back("Host-rejected resize requests observed: " +
                               std::to_string(session.hostResizeRequestCount()));
         session.close();
-      }
+      } else failures.push_back("Resize test open failed: " + err);
     }
 
     // 3c. Simultaneous multi-instance editors (2 in Quick, 4 in Extended/Soak) closed out-of-order

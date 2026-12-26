@@ -174,7 +174,7 @@ int main() {
   TestBenchReport report;
   report.env.pluginName = "HYDRA";
   report.env.manufacturer = "Warehouse Plugins";
-  report.env.pluginVersion = "0.3.0-alpha";
+  report.env.pluginVersion = hydra->expectedVersion();
   report.env.platform = PerformanceMonitor::detectPlatformString();
   report.env.compiler = PerformanceMonitor::detectCompilerString();
   report.env.runProfile = "quick";

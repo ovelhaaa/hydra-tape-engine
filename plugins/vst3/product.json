@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "productId": "hydra",
+  "productName": "HYDRA",
+  "productFullName": "HYDRA Magnetic Tape Echo",
+  "subtitle": "Magnetic Tape Echo",
+  "vendor": "Warehouse Plugins",
+  "vendorSlug": "Warehouse",
+  "vendorUrl": "https://github.com/ovelhaaa/hydra-tape-engine",
+  "vendorEmail": "mailto:plugins@warehouseplugins.audio",
+  "copyright": "Copyright (c) Warehouse Plugins",
+  "productVersion": "0.3.0-beta.1",
+  "versionMajor": 0,
+  "versionMinor": 3,
+  "versionPatch": 0,
+  "releaseChannel": "beta",
+  "buildNumber": 1,
+  "isPrerelease": true,
+  "pluginFormat": "VST3",
+  "vst3SubCategories": "Fx|Delay",
+  "bundleName": "HYDRA.vst3",
+  "controllerName": "HYDRA Controller",
+  "supportedArchitectures": [
+    "x64"
+  ],
+  "supportedPlatforms": [
+    "Windows-x64",
+    "Linux-x64"
+  ],
+  "vst3Ids": {
+    "processorFuid": [
+      "0x5748504C",
+      "0x48594452",
+      "0x4150524F",
+      "0x43303330"
+    ],
+    "controllerFuid": [
+      "0x5748504C",
+      "0x48594452",
+      "0x41435452",
+      "0x4C303330"
+    ]
+  },
+  "stateFormatVersion": 1,
+  "presetFormatVersion": 2,
+  "preferencesFormatVersion": 1,
+  "vst3SdkTag": "v3.8.1_build_84",
+  "installPaths": {
+    "windowsVst3Dir": "C:\\Program Files\\Common Files\\VST3\\Warehouse Plugins",
+    "windowsBundleSubdir": "Warehouse Plugins\\HYDRA.vst3",
+    "linuxDefaultVst3Dir": "~/.vst3/Warehouse Plugins",
+    "windowsAppDataSubdir": "Warehouse Plugins\\HYDRA",
+    "linuxAppDataSubdir": "Warehouse Plugins/HYDRA"
+  },
+  "windowsInstaller": {
+    "appId": "{E4A1B3C2-7D8E-4F9A-B1C2-3D4E5F6A7B8C}",
+    "displayName": "Warehouse Plugins HYDRA",
+    "publisher": "Warehouse Plugins",
+    "minimumWindowsVersion": "10.0"
+  }
+}

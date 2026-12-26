@@ -68,6 +68,7 @@ jobs:
       - name: Install root Warehouse UI dependencies
         run: node scripts/check_platform_lock.mjs
       - run: npm ci
+      - run: node scripts/check_product_metadata.mjs
       - run: node scripts/hydra_bench_points.mjs --check
 
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
@@ -84,7 +85,7 @@ jobs:
             -DHYDRA_BUILD_VST3_TESTS=ON \
             -DHYDRA_RUN_VST_VALIDATOR_POST_BUILD=OFF
           cmake --build build-vst3-linux --target HYDRA validator HydraVst3HostLifecycleTest -j
-          xvfb-run -a -s "-screen 0 1920x1080x24" \
+          xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" \
             ./build-vst3-linux/bin/Release/HydraVst3HostLifecycleTest
 
       - name: Package HYDRA.vst3 cleanly
@@ -112,7 +113,8 @@ jobs:
         run: |
           rm -rf /tmp/clean-hydra-extract /tmp/clean-bench-cwd /tmp/clean-bench-out
           mkdir -p /tmp/clean-hydra-extract /tmp/clean-bench-cwd /tmp/clean-bench-out
-          tar -xzf artifacts/linux-pkg/Warehouse-HYDRA-VST3-Linux-x64.tar.gz -C /tmp/clean-hydra-extract
+          LINUX_TAR="$(ls artifacts/linux-pkg/Warehouse-HYDRA-*-Linux-x64.tar.gz | head -n 1)"
+          tar -xzf "${LINUX_TAR}" -C /tmp/clean-hydra-extract
           BUNDLE_PATH="$(find /tmp/clean-hydra-extract -maxdepth 4 -type d -name 'HYDRA.vst3' | head -n 1)"
           echo "Testing extracted binary bundle: ${BUNDLE_PATH}"
           test -d "${BUNDLE_PATH}"
@@ -126,7 +128,7 @@ jobs:
           COMMIT_SHA="$(git rev-parse HEAD)"
           (
             cd /tmp/clean-bench-cwd
-            xvfb-run -a -s "-screen 0 1920x1200x24" \
+            xvfb-run -a -s "-screen 0 1920x1200x24 -noreset" \
               "${BENCH_BIN}" \
               --plugin "${BUNDLE_PATH}" \
               --profile hydra \
@@ -191,6 +193,7 @@ jobs:
       - name: Install root Warehouse UI dependencies
         run: node scripts/check_platform_lock.mjs
       - run: npm ci
+      - run: node scripts/check_product_metadata.mjs
       - run: node scripts/hydra_bench_points.mjs --check
 
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
@@ -236,7 +239,9 @@ jobs:
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $extractDir, $cwdDir, $outDir
           New-Item -ItemType Directory -Force -Path $extractDir, $cwdDir, $outDir | Out-Null
 
-          Expand-Archive -Path "artifacts\win-pkg\Warehouse-HYDRA-VST3-Windows-x64.zip" -DestinationPath $extractDir -Force
+          $winZip = (Get-ChildItem -Path "artifacts\win-pkg" -File -Filter "Warehouse-HYDRA-*-Windows-x64.zip" | Select-Object -First 1).FullName
+          if (-not $winZip) { throw "Versioned Windows distribution ZIP not found in artifacts\win-pkg" }
+          Expand-Archive -Path $winZip -DestinationPath $extractDir -Force
           $bundle = Get-ChildItem -Path $extractDir -Directory -Recurse -Filter "HYDRA.vst3" | Select-Object -First 1
           if (-not $bundle) { throw "Extracted HYDRA.vst3 not found" }
           Write-Host "Testing extracted Windows bundle: $($bundle.FullName)"

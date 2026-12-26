@@ -50,6 +50,7 @@ void printUsage() {
       << "  --out <dir>            Output directory for reports, screenshots, audio\n"
       << "  --no-gui               Skip native GUI editor suite\n"
       << "  --no-perf              Skip performance & multi-instance suite\n"
+      << "  --perf-matrix          Run full SR (44.1/48/96k) x BS (32..1024) + scenario + GUI-open perf matrix\n"
       << "  --git-commit <sha>     Record git commit SHA in reports\n"
       << "  --sdk-version <tag>    Record Steinberg VST3 SDK version in reports\n"
       << "  --seed <uint32>        Deterministic PRNG seed\n"
@@ -97,6 +98,8 @@ int main(int argc, char** argv) {
     } else if (arg == "--no-perf") {
       config.runPerformance = false;
       config.runMultiInstance = false;
+    } else if (arg == "--perf-matrix") {
+      config.fullPerfMatrix = true;
     } else if (arg == "--git-commit") {
       if (!nextVal(config.gitCommit)) return 2;
     } else if (arg == "--sdk-version") {

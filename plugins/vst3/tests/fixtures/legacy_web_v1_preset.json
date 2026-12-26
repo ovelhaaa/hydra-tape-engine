@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Legacy Web v1 Tri-Head",
+  "params": {
+    "delayActive": 1,
+    "delayTimeMs": 390,
+    "feedback": 52,
+    "dryWet": 45,
+    "head1": true,
+    "head2": false,
+    "head3": true,
+    "tone": 44,
+    "drive": 55,
+    "pingPong": 1
+  }
+}

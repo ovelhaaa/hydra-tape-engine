@@ -5,11 +5,13 @@
  * Product:      HYDRA
  * Description:  Magnetic Tape Echo
  * Format:       VST3 (Fx | Delay)
- * Version:      0.3.0-alpha
+ * Metadata:     Generated from plugins/vst3/product.json
  */
 
 #ifndef HYDRA_VST3_PLUGIN_IDS_H
 #define HYDRA_VST3_PLUGIN_IDS_H
+
+#include "HydraProductMetadata.h"
 
 #include <cstdint>
 
@@ -27,20 +29,23 @@ inline constexpr uint32_t kHydraControllerUID_1 = 0x48594452u; // "HYDR"
 inline constexpr uint32_t kHydraControllerUID_2 = 0x41435452u; // "ACTR"
 inline constexpr uint32_t kHydraControllerUID_3 = 0x4C303330u; // "L030"
 
-inline constexpr const char* kVendorName = "Warehouse Plugins";
-inline constexpr const char* kVendorUrl = "https://github.com/ovelhaaa/hydra-tape-engine";
-inline constexpr const char* kVendorEmail = "mailto:plugins@warehouseplugins.audio";
+inline constexpr const char* kVendorName = HYDRA_META_VENDOR_NAME;
+inline constexpr const char* kVendorUrl = HYDRA_META_VENDOR_URL;
+inline constexpr const char* kVendorEmail = HYDRA_META_VENDOR_EMAIL;
 
-inline constexpr const char* kProductName = "HYDRA";
-inline constexpr const char* kProductFullName = "HYDRA Magnetic Tape Echo";
-inline constexpr const char* kProductVersion = "0.3.0-alpha";
-inline constexpr const char* kProductSubCategories = "Fx|Delay";
-inline constexpr const char* kProductCopyright = "Copyright (c) Warehouse Plugins";
+inline constexpr const char* kProductName = HYDRA_META_PRODUCT_NAME;
+inline constexpr const char* kProductFullName = HYDRA_META_PRODUCT_FULL_NAME;
+inline constexpr const char* kProductSubtitle = HYDRA_META_SUBTITLE;
+inline constexpr const char* kProductVersion = HYDRA_META_PRODUCT_VERSION;
+inline constexpr const char* kReleaseChannel = HYDRA_META_RELEASE_CHANNEL;
+inline constexpr const char* kControllerName = HYDRA_META_CONTROLLER_NAME;
+inline constexpr const char* kProductSubCategories = HYDRA_META_VST3_SUBCATEGORIES;
+inline constexpr const char* kProductCopyright = HYDRA_META_COPYRIGHT;
 
-inline constexpr int kVersionMajor = 0;
-inline constexpr int kVersionMinor = 3;
-inline constexpr int kVersionPatch = 0;
-inline constexpr int kVersionBuild = 0;
+inline constexpr int kVersionMajor = HYDRA_META_VERSION_MAJOR;
+inline constexpr int kVersionMinor = HYDRA_META_VERSION_MINOR;
+inline constexpr int kVersionPatch = HYDRA_META_VERSION_PATCH;
+inline constexpr int kVersionBuild = HYDRA_META_BUILD_NUMBER;
 
 // VST3 IMessage identifiers between EditController and AudioEffect
 inline constexpr const char* kMsgPreset = "HydraPreset";

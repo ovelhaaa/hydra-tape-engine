@@ -129,7 +129,7 @@ export function serializePortablePresetJson(record: WebUserPresetRecord): string
   payload.metadata = {
     manufacturer: 'Warehouse Plugins',
     product: 'HYDRA',
-    pluginVersion: '0.3.0-alpha',
+    pluginVersion: '0.3.0-beta.1',
     source: 'hydra-web',
   };
   return JSON.stringify(payload, null, 2);

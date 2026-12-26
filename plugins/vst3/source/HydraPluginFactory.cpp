@@ -44,7 +44,7 @@ BEGIN_FACTORY_DEF(
       INLINE_UID_FROM_FUID(hydra::vst3::kHydraControllerFuid),
       Steinberg::PClassInfo::kManyInstances,
       kVstComponentControllerClass,
-      "HYDRA Controller",
+      hydra::vst3::kControllerName,
       0,
       "",
       hydra::vst3::kProductVersion,

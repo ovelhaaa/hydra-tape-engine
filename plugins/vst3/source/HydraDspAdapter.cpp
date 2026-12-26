@@ -65,6 +65,10 @@ bool HydraDspAdapter::prepare(double sampleRate, uint32_t maxBlockSize) {
 
   lastHostPlaying_ = false;
   lastHostBeatPos_ = -1.0;
+  hasLastAppliedHostBpm_ = false;
+  lastHostTempoValid_ = false;
+  hasObservedHostBpm_ = false;
+  manualBpmOverride_ = false;
   hasProcessedAudio_ = false;
   applyAllParamsToDsp();
   publishTelemetryLockedFree();
@@ -85,6 +89,8 @@ void HydraDspAdapter::applyAllParamsToDsp() noexcept {
     const float v = static_cast<float>(state_.dspParams[id]);
     hydra_dsp_set_parameter(handle_, static_cast<hydra_dsp_param_id>(id), v);
   }
+  hydra_dsp_transport_set_bpm(
+      handle_, static_cast<float>(state_.dspParams[HYDRA_DSP_PARAM_BPM]));
   const uint32_t src = (state_.tempoSource == 1) ? 1u : 0u;
   hydra_dsp_set_tempo_source(handle_, src);
   hydra_dsp_commit(handle_);
@@ -94,6 +100,10 @@ void HydraDspAdapter::applyPluginState(const HydraPluginState& state) {
   state_ = state;
   state_.dspParams[HYDRA_DSP_PARAM_RESET] = 0.0;
   bypassWetGain_ = state_.bypass ? 0.0f : 1.0f;
+  hasLastAppliedHostBpm_ = false;
+  lastHostTempoValid_ = false;
+  hasObservedHostBpm_ = false;
+  manualBpmOverride_ = false;
   if (handle_ && !hasProcessedAudio_) {
     // Non-RT path before first audio block (e.g., DAW setState after setupProcessing):
     // recreate the canonical DSP instance cleanly so RNG seeds, delay smoothing,
@@ -141,7 +151,15 @@ bool HydraDspAdapter::setParameterPlain(uint32_t paramId, double plainValue) noe
     return true;
   }
   if (paramId == kParamIdTempoSource) {
-    state_.tempoSource = static_cast<int32_t>(std::lround(sanitized));
+    const int32_t nextSource = static_cast<int32_t>(std::lround(sanitized));
+    const bool returningToHost = (nextSource == 0 && state_.tempoSource != 0);
+    state_.tempoSource = nextSource;
+    if (nextSource == 1) {
+      hasLastAppliedHostBpm_ = false;
+    } else if (returningToHost) {
+      hasLastAppliedHostBpm_ = false;
+      manualBpmOverride_ = false;
+    }
     if (handle_) {
       const uint32_t src = (state_.tempoSource == 1) ? 1u : 0u;
       hydra_dsp_set_tempo_source(handle_, src);
@@ -150,11 +168,20 @@ bool HydraDspAdapter::setParameterPlain(uint32_t paramId, double plainValue) noe
   }
   if (paramId < kCanonicalDspParamCount) {
     state_.dspParams[paramId] = sanitized;
+    if (paramId == HYDRA_DSP_PARAM_BPM) {
+      if (state_.tempoSource == 0) {
+        manualBpmOverride_ = true;
+        hasLastAppliedHostBpm_ = false;
+      }
+    }
     if (handle_) {
       hydra_dsp_set_parameter(
           handle_,
           static_cast<hydra_dsp_param_id>(paramId),
           static_cast<float>(sanitized));
+      if (paramId == HYDRA_DSP_PARAM_BPM) {
+        hydra_dsp_transport_set_bpm(handle_, static_cast<float>(sanitized));
+      }
     }
     return true;
   }
@@ -172,6 +199,7 @@ void HydraDspAdapter::triggerResetBuffer() noexcept {
   if (!handle_) return;
   // TapeCore::reset() clears delay/reverb buffers AND resets manualBpm=120 / tempoSource=Internal.
   // Immediately re-apply the cached parameter snapshot so user knobs and BPM remain intact.
+  hasLastAppliedHostBpm_ = false;
   hydra_dsp_reset(handle_);
   applyAllParamsToDsp();
   publishTelemetryLockedFree();
@@ -188,13 +216,22 @@ void HydraDspAdapter::triggerTapTempo() noexcept {
   hydra_dsp_tap_tempo_state tap{};
   if (hydra_dsp_tap_tempo_get_state(handle_, &tap) == 0 && tap.applied_bpm >= 30.0f &&
       tap.applied_bpm <= 300.0f) {
-    state_.dspParams[HYDRA_DSP_PARAM_BPM] = static_cast<double>(tap.applied_bpm);
+    if (state_.tempoSource == 0) {
+      state_.dspParams[HYDRA_DSP_PARAM_BPM] = static_cast<double>(tap.applied_bpm);
+      manualBpmOverride_ = true;
+      hasLastAppliedHostBpm_ = false;
+    }
   }
   publishTelemetryLockedFree();
 }
 
 void HydraDspAdapter::syncHostTransport(const HostTransportState& transport) noexcept {
-  if (!handle_ || !transport.valid) return;
+  if (!handle_) return;
+  if (!transport.valid) {
+    lastHostTempoValid_ = false;
+    hasLastAppliedHostBpm_ = false;
+    return;
+  }
 
   if (transport.timeSigValid && transport.timeSigNumerator > 0u &&
       transport.timeSigDenominator > 0u) {
@@ -202,14 +239,40 @@ void HydraDspAdapter::syncHostTransport(const HostTransportState& transport) noe
         handle_, transport.timeSigNumerator, transport.timeSigDenominator);
   }
 
-  // Only adopt host DAW tempo when Tempo Source is Host/Manual (0)
-  if (state_.tempoSource == 0 && transport.tempoValid && std::isfinite(transport.tempoBpm)) {
+  const bool hostTempoNowValid =
+      transport.tempoValid && std::isfinite(transport.tempoBpm) && transport.tempoBpm > 0.0;
+  if (!hostTempoNowValid) {
+    lastHostTempoValid_ = false;
+    hasLastAppliedHostBpm_ = false;
+  } else {
     const double clampedBpm = std::clamp(transport.tempoBpm, 30.0, 300.0);
-    if (std::fabs(clampedBpm - lastAppliedHostBpm_) >= 1e-4) {
-      lastAppliedHostBpm_ = clampedBpm;
-      state_.dspParams[HYDRA_DSP_PARAM_BPM] = clampedBpm;
-      hydra_dsp_set_parameter(handle_, HYDRA_DSP_PARAM_BPM, static_cast<float>(clampedBpm));
-      hydra_dsp_transport_set_bpm(handle_, static_cast<float>(clampedBpm));
+    const bool hostTempoBecameValid = !lastHostTempoValid_;
+    const bool hostBpmChanged =
+        !hasObservedHostBpm_ || (std::fabs(clampedBpm - lastObservedHostBpm_) >= 1e-4);
+
+    lastHostTempoValid_ = true;
+    lastObservedHostBpm_ = clampedBpm;
+    hasObservedHostBpm_ = true;
+
+    // Only adopt host DAW tempo when Tempo Source is Host/Manual (0)
+    if (state_.tempoSource == 0) {
+      if (hostTempoBecameValid || hostBpmChanged) {
+        manualBpmOverride_ = false;
+      }
+      const bool needsApply =
+          !manualBpmOverride_ &&
+          (!hasLastAppliedHostBpm_ ||
+           std::fabs(clampedBpm - lastAppliedHostBpm_) >= 1e-4 ||
+           std::fabs(state_.dspParams[HYDRA_DSP_PARAM_BPM] - clampedBpm) >= 1e-4);
+      if (needsApply) {
+        lastAppliedHostBpm_ = clampedBpm;
+        hasLastAppliedHostBpm_ = true;
+        state_.dspParams[HYDRA_DSP_PARAM_BPM] = clampedBpm;
+        hydra_dsp_set_parameter(handle_, HYDRA_DSP_PARAM_BPM, static_cast<float>(clampedBpm));
+        hydra_dsp_transport_set_bpm(handle_, static_cast<float>(clampedBpm));
+      }
+    } else {
+      hasLastAppliedHostBpm_ = false;
     }
   }
 
@@ -323,8 +386,10 @@ void HydraDspAdapter::processBlock(
   if (!events || eventCount == 0u) {
     processChunkNoEvents(inL, inR, outL, outR, numFrames);
     if (lastHostPlaying_ && lastHostBeatPos_ >= 0.0 && sampleRate_ > 0.0) {
-      const double bpm = std::clamp(state_.dspParams[HYDRA_DSP_PARAM_BPM], 30.0, 300.0);
-      lastHostBeatPos_ += (static_cast<double>(numFrames) / sampleRate_) * (bpm / 60.0);
+      const double hostBpm = lastHostTempoValid_
+                                 ? lastObservedHostBpm_
+                                 : std::clamp(state_.dspParams[HYDRA_DSP_PARAM_BPM], 30.0, 300.0);
+      lastHostBeatPos_ += (static_cast<double>(numFrames) / sampleRate_) * (hostBpm / 60.0);
     }
     publishTelemetryLockedFree();
     return;
@@ -382,8 +447,10 @@ void HydraDspAdapter::processBlock(
   }
 
   if (lastHostPlaying_ && lastHostBeatPos_ >= 0.0 && sampleRate_ > 0.0) {
-    const double bpm = std::clamp(state_.dspParams[HYDRA_DSP_PARAM_BPM], 30.0, 300.0);
-    lastHostBeatPos_ += (static_cast<double>(numFrames) / sampleRate_) * (bpm / 60.0);
+    const double hostBpm = lastHostTempoValid_
+                               ? lastObservedHostBpm_
+                               : std::clamp(state_.dspParams[HYDRA_DSP_PARAM_BPM], 30.0, 300.0);
+    lastHostBeatPos_ += (static_cast<double>(numFrames) / sampleRate_) * (hostBpm / 60.0);
   }
   publishTelemetryLockedFree();
 }

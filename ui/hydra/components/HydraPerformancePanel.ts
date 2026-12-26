@@ -23,12 +23,15 @@ import {
 } from '../../warehouse/theme/WarehouseTheme';
 import {
   HIT_KNOB,
+  HIT_KNOB_VALUE,
+  HIT_LOCK_MIX,
   PERF_PANEL_H,
   PERF_PANEL_W,
   PERF_PANEL_X,
   PERF_PANEL_Y,
 } from '../editor/HydraLayout';
 import { HydraEditorState } from '../model/HydraEditorState';
+import { drawCompactLockBadge } from './HydraWorkflowOverlays';
 import {
   formatHydraParamValue,
   getHydraParamDescriptor,
@@ -67,6 +70,11 @@ function drawBoundKnob(
   const fine = dragging && state.dragFine !== 0;
 
   hits.addCircle(HIT_KNOB, paramId, 0, cx, cy, radius + 12);
+  const isLarge = radius >= 26;
+  const isMedium = !isLarge && radius >= 18;
+  const valueY = cy + radius + (isLarge ? 23.0 : isMedium ? 19.0 : 17.5);
+  const packedCenter = ((Math.round(cx) & 0xfff) << 12) | (Math.round(valueY - 4) & 0xfff);
+  hits.addRect(HIT_KNOB_VALUE, paramId, packedCenter, cx - 32, valueY - 12, 64, 17);
   drawRotaryKnob(
     cmd,
     cx,
@@ -143,6 +151,20 @@ export function drawHydraPerformancePanel(
       isTone,
       isTone ? 0.5 : -1.0
     );
+    if (pid === HYDRA_PARAM_DRY_WET) {
+      drawCompactLockBadge(
+        cmd,
+        hits,
+        state,
+        HIT_LOCK_MIX,
+        cx + 18,
+        row1Cy - WH_KNOB_HERO_R - 31,
+        44,
+        15,
+        state.mixLock !== 0,
+        'LOCK'
+      );
+    }
   }
 
   // Engraved hairline dividing primary performance row from tape mechanics sub-plate

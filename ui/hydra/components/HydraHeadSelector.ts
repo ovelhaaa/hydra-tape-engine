@@ -34,10 +34,13 @@ import {
   HEAD_CONSOLE_X,
   HEAD_CONSOLE_Y,
   HIT_HEAD_BIT,
+  HIT_KNOB_VALUE,
+  HIT_LOCK_TEMPO,
   HIT_TAP_BUTTON,
   HIT_TOGGLE,
 } from '../editor/HydraLayout';
 import { HydraEditorState } from '../model/HydraEditorState';
+import { drawCompactLockBadge } from './HydraWorkflowOverlays';
 import { formatHeadMaskLabel, isHeadActive } from '../model/HydraParamCatalog';
 import {
   HYDRA_HEAD_BIT_1,
@@ -140,6 +143,18 @@ export function drawHydraHeadConsole(
   const tapFlashing = state.hostTimeMs < state.tapFlashUntilMs;
 
   cmd.drawText('TEMPO', innerX, y + 150, 9.2, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  drawCompactLockBadge(
+    cmd,
+    hits,
+    state,
+    HIT_LOCK_TEMPO,
+    innerX + 48,
+    y + 139,
+    44,
+    15,
+    state.tempoLock !== 0,
+    'LOCK'
+  );
   if (state.tapStatus === 2) {
     cmd.drawText('TAP LOCKED', innerX + innerW, y + 150, 8.2, WH_OLIVE, TEXT_ALIGN_RIGHT, 1, 1);
   } else if (state.tapStatus === 1) {
@@ -151,6 +166,10 @@ export function drawHydraHeadConsole(
   const dispW = 216;
   const tapBtnX = innerX + dispW + 10;
   const tapBtnW = innerW - dispW - 10;
+
+  const bpmCenterPacked =
+    ((Math.round(innerX + dispW * 0.5) & 0xfff) << 12) | (Math.round(tempoRowY + tempoRowH * 0.5) & 0xfff);
+  hits.addRect(HIT_KNOB_VALUE, HYDRA_PARAM_BPM, bpmCenterPacked, innerX, tempoRowY, dispW, tempoRowH);
 
   drawNumericDisplay(
     cmd,

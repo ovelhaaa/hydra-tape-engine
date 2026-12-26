@@ -43,6 +43,19 @@ inline constexpr int32_t kPointerModAlt = 2;
 inline constexpr int32_t kPointerModDoubleClick = 4;
 inline constexpr int32_t kPointerModRightOrCtrl = 8;
 
+// Portable keyboard codes & modifiers matching PointerState.ts
+inline constexpr int32_t kKeyModNone = 0;
+inline constexpr int32_t kKeyModShift = 1;
+inline constexpr int32_t kKeyModCtrl = 2;
+inline constexpr int32_t kKeyModAlt = 4;
+inline constexpr int32_t kKeyModMeta = 8;
+
+inline constexpr int32_t kKeyBackspace = 8;
+inline constexpr int32_t kKeyTab = 9;
+inline constexpr int32_t kKeyEnter = 13;
+inline constexpr int32_t kKeyEscape = 27;
+inline constexpr int32_t kKeyDelete = 127;
+
 // UI event types matching ui/warehouse/core/UiEvents.ts
 inline constexpr int32_t kUiEventNone = 0;
 inline constexpr int32_t kUiEventBeginParamEdit = 1;
@@ -53,10 +66,23 @@ inline constexpr int32_t kUiEventResetParamDefault = 5;
 inline constexpr int32_t kUiEventTriggerTapTempo = 6;
 inline constexpr int32_t kUiEventSelectPreset = 7;
 inline constexpr int32_t kUiEventToggleBypass = 8;
+inline constexpr int32_t kUiEventApplyParamBatch = 9;
+inline constexpr int32_t kUiEventAbStateChanged = 10;
+inline constexpr int32_t kUiEventPresetSave = 11;
+inline constexpr int32_t kUiEventPresetSaveAs = 12;
+inline constexpr int32_t kUiEventPresetLoadUser = 13;
+inline constexpr int32_t kUiEventPresetRename = 14;
+inline constexpr int32_t kUiEventPresetDelete = 15;
+inline constexpr int32_t kUiEventPresetImport = 16;
+inline constexpr int32_t kUiEventPresetExport = 17;
+inline constexpr int32_t kUiEventSetUiScale = 18;
+inline constexpr int32_t kUiEventPrefsChanged = 19;
+inline constexpr int32_t kUiEventSelectUserPreset = 20;
 
 struct WarehouseUiEvent {
   int32_t type = kUiEventNone;
   int32_t idA = 0;
+  int32_t idB = 0;
   double valA = 0.0;
 };
 

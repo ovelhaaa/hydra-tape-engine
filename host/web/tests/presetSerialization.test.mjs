@@ -107,3 +107,26 @@ test('accurately serializes and deserializes Accidental Warp V1.1 parameters', (
   assert.equal(imported.controlState.warpStereo, 0.75);
   assert.equal(imported.controlState.warpFeedback, 80);
 });
+
+test('M3.1: optional metadata round-trips while stripping ab/vst3/reset and rejecting >256 KiB', () => {
+  const exported = serializePreset(
+    { delayTimeMs: 515, feedback: 60, reset: 1 },
+    { name: 'Studio Swell', category: 'Ambient', author: 'Warehouse', description: 'Soft magnetic bloom' }
+  );
+  assert.ok(!exported.includes('"reset"'));
+  assert.ok(!exported.includes('"ab"'));
+  assert.ok(!exported.includes('"vst3"'));
+
+  const imported = deserializePresetFromText(exported);
+  assert.equal(imported.preset.category, 'Ambient');
+  assert.equal(imported.preset.author, 'Warehouse');
+  assert.equal(imported.preset.description, 'Soft magnetic bloom');
+  assert.equal(imported.controlState.delayTimeMs, 515);
+  assert.equal(imported.controlState.reset, undefined);
+
+  assert.throws(
+    () => deserializePresetFromText(' '.repeat(260 * 1024)),
+    /256 KiB|JSON malformado/
+  );
+});
+

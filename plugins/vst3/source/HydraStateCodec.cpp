@@ -76,6 +76,22 @@ std::string formatJsonNumber(double value) {
   return s;
 }
 
+std::string trimAndClampText(const std::string& s, size_t maxLen) {
+  size_t start = 0;
+  while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) ++start;
+  size_t end = s.size();
+  while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+  std::string out;
+  out.reserve(std::min(maxLen, end - start));
+  for (size_t i = start; i < end && out.size() < maxLen; ++i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c >= 0x20u) {
+      out.push_back(static_cast<char>(c));
+    }
+  }
+  return out;
+}
+
 // Minimal, bounded, exception-free JSON DOM for safe untrusted state chunk parsing.
 struct JsonValue {
   enum class Type : uint8_t { Null, Bool, Number, String, Array, Object };
@@ -320,6 +336,140 @@ class JsonParser {
   size_t pos_ = 0;
 };
 
+void writeParamsObject(
+    std::ostringstream& os,
+    const std::array<double, kCanonicalDspParamCount>& params,
+    const char* indent) {
+  const auto& specs = getAllParamSpecs();
+  bool first = true;
+  for (uint32_t i = 0; i < kCanonicalDspParamCount; ++i) {
+    const auto& spec = specs[i];
+    if (!spec.persistInState) continue; // Skips ID 29 (reset)
+    if (!first) os << ",\n";
+    first = false;
+    const double sanitized = sanitizePlainValue(spec, params[i]);
+    os << indent << "\"" << spec.jsonKey << "\": " << formatJsonNumber(sanitized);
+  }
+}
+
+void parseParamsDictionary(
+    const JsonValue& paramsObj,
+    std::array<double, kCanonicalDspParamCount>& outParams,
+    bool* outBypass,
+    int32_t* outTempoSource,
+    size_t& appliedCount,
+    size_t& ignoredCount) {
+  bool hasLegacyHeads = false;
+  int legacyHeadMask = 0;
+
+  for (const auto& kv : paramsObj.objVal) {
+    const std::string& key = kv.first;
+    const JsonValue& val = kv.second;
+
+    if (key == "reset") {
+      // Explicit contract: momentary reset is NEVER restored from persisted state.
+      continue;
+    }
+    if (key == "head1" || key == "head2" || key == "head3") {
+      bool enabled = false;
+      if (val.asBool(enabled)) {
+        hasLegacyHeads = true;
+        if (enabled) {
+          if (key == "head1") legacyHeadMask |= 1;
+          else if (key == "head2") legacyHeadMask |= 2;
+          else if (key == "head3") legacyHeadMask |= 4;
+        }
+      }
+      continue;
+    }
+
+    const HydraParamSpec* spec = findParamSpecByKey(key);
+    if (!spec) {
+      ++ignoredCount;
+      continue;
+    }
+    if (!spec->persistInState) {
+      continue;
+    }
+
+    double num = 0.0;
+    if (!val.asNumber(num)) {
+      continue;
+    }
+
+    if (spec->id < kCanonicalDspParamCount) {
+      outParams[spec->id] = sanitizePlainValue(*spec, num);
+      ++appliedCount;
+    } else if (spec->id == kParamIdBypass && outBypass) {
+      *outBypass = (sanitizePlainValue(*spec, num) >= 0.5);
+      ++appliedCount;
+    } else if (spec->id == kParamIdTempoSource && outTempoSource) {
+      *outTempoSource = static_cast<int32_t>(std::lround(sanitizePlainValue(*spec, num)));
+      ++appliedCount;
+    }
+  }
+
+  if (hasLegacyHeads && !paramsObj.find("activeHeads")) {
+    const auto* headSpec = findParamSpec(HYDRA_DSP_PARAM_ACTIVE_HEADS);
+    if (headSpec) {
+      outParams[HYDRA_DSP_PARAM_ACTIVE_HEADS] =
+          sanitizePlainValue(*headSpec, static_cast<double>(legacyHeadMask == 0 ? 4 : legacyHeadMask));
+      ++appliedCount;
+    }
+  }
+
+  outParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+}
+
+void parseAbSlotJson(
+    const JsonValue& slotObj,
+    const std::array<double, kCanonicalDspParamCount>& fallbackParams,
+    std::array<double, kCanonicalDspParamCount>& outParams,
+    int32_t& outPresetIndex,
+    bool& outIsUser,
+    bool& outModified,
+    std::string& outPresetName) {
+  outParams = fallbackParams;
+  outParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+
+  if (const auto* paramsNode = slotObj.find("engineParams");
+      paramsNode && paramsNode->type == JsonValue::Type::Object) {
+    size_t applied = 0;
+    size_t ignored = 0;
+    parseParamsDictionary(*paramsNode, outParams, nullptr, nullptr, applied, ignored);
+  }
+  if (const auto* piNode = slotObj.find("presetIndex")) {
+    double pi = 0.0;
+    if (piNode->asNumber(pi)) {
+      outPresetIndex = std::clamp<int32_t>(
+          static_cast<int32_t>(std::lround(pi)), 0, kMaxUserPresetCount - 1);
+    }
+  }
+  if (const auto* iuNode = slotObj.find("presetIsUser")) {
+    bool iu = false;
+    if (iuNode->asBool(iu)) {
+      outIsUser = iu;
+    }
+  }
+  if (!outIsUser) {
+    outPresetIndex = std::clamp<int32_t>(
+        outPresetIndex, 0, static_cast<int32_t>(kFactoryPresetCount - 1));
+  }
+  if (const auto* pmNode = slotObj.find("presetModified")) {
+    bool pm = false;
+    if (pmNode->asBool(pm)) {
+      outModified = pm;
+    }
+  }
+  if (const auto* nameNode = slotObj.find("presetName");
+      nameNode && nameNode->type == JsonValue::Type::String) {
+    const std::string clean = trimAndClampText(nameNode->strVal, 64);
+    if (!clean.empty()) {
+      outPresetName = clean;
+    }
+  }
+}
+
 bool decodeJsonDocument(
     const char* jsonBytes,
     size_t jsonSize,
@@ -355,8 +505,11 @@ bool decodeJsonDocument(
   }
 
   if (const auto* nameNode = root.find("name");
-      nameNode && nameNode->type == JsonValue::Type::String && !nameNode->strVal.empty()) {
-    outState.presetName = nameNode->strVal.substr(0, 64);
+      nameNode && nameNode->type == JsonValue::Type::String) {
+    const std::string clean = trimAndClampText(nameNode->strVal, 64);
+    if (!clean.empty()) {
+      outState.presetName = clean;
+    }
   }
 
   // Locate parameter dictionary: v2 uses "engineParams", v1 legacy presets may use "params" or root.
@@ -368,66 +521,15 @@ bool decodeJsonDocument(
     paramsObj = &root;
   }
 
-  // Legacy v1 head1/head2/head3 migration support (matches presetSerialization.js)
-  bool hasLegacyHeads = false;
-  int legacyHeadMask = 0;
-  for (const auto& kv : paramsObj->objVal) {
-    const std::string& key = kv.first;
-    const JsonValue& val = kv.second;
+  parseParamsDictionary(
+      *paramsObj,
+      outState.dspParams,
+      &outState.bypass,
+      &outState.tempoSource,
+      result.appliedParamCount,
+      result.ignoredUnknownKeys);
 
-    if (key == "reset") {
-      // Explicit contract: momentary reset is NEVER restored from persisted state.
-      continue;
-    }
-    if (key == "head1" || key == "head2" || key == "head3") {
-      bool enabled = false;
-      if (val.asBool(enabled)) {
-        hasLegacyHeads = true;
-        if (enabled) {
-          if (key == "head1") legacyHeadMask |= 1;
-          else if (key == "head2") legacyHeadMask |= 2;
-          else if (key == "head3") legacyHeadMask |= 4;
-        }
-      }
-      continue;
-    }
-
-    const HydraParamSpec* spec = findParamSpecByKey(key);
-    if (!spec) {
-      ++result.ignoredUnknownKeys;
-      continue;
-    }
-    if (!spec->persistInState) {
-      continue;
-    }
-
-    double num = 0.0;
-    if (!val.asNumber(num)) {
-      continue;
-    }
-
-    if (spec->id < kCanonicalDspParamCount) {
-      outState.dspParams[spec->id] = sanitizePlainValue(*spec, num);
-      ++result.appliedParamCount;
-    } else if (spec->id == kParamIdBypass) {
-      outState.bypass = (sanitizePlainValue(*spec, num) >= 0.5);
-      ++result.appliedParamCount;
-    } else if (spec->id == kParamIdTempoSource) {
-      outState.tempoSource = static_cast<int32_t>(std::lround(sanitizePlainValue(*spec, num)));
-      ++result.appliedParamCount;
-    }
-  }
-
-  if (hasLegacyHeads && !paramsObj->find("activeHeads")) {
-    const auto* headSpec = findParamSpec(HYDRA_DSP_PARAM_ACTIVE_HEADS);
-    if (headSpec) {
-      outState.dspParams[HYDRA_DSP_PARAM_ACTIVE_HEADS] =
-          sanitizePlainValue(*headSpec, static_cast<double>(legacyHeadMask == 0 ? 4 : legacyHeadMask));
-      ++result.appliedParamCount;
-    }
-  }
-
-  // Optional VST3-specific metadata block (bypass, tempoSource, presetIndex, presetModified)
+  // Optional VST3-specific metadata block (bypass, tempoSource, presetIndex, presetIsUser, presetModified)
   if (const auto* vst3Obj = root.find("vst3"); vst3Obj && vst3Obj->type == JsonValue::Type::Object) {
     if (const auto* bNode = vst3Obj->find("bypass")) {
       bool b = false;
@@ -444,13 +546,21 @@ bool decodeJsonDocument(
         }
       }
     }
+    if (const auto* iuNode = vst3Obj->find("presetIsUser")) {
+      bool iu = false;
+      if (iuNode->asBool(iu)) {
+        outState.presetIsUser = iu;
+      }
+    }
     if (const auto* piNode = vst3Obj->find("presetIndex")) {
       double pi = 0.0;
       if (piNode->asNumber(pi)) {
+        const int32_t maxIdx =
+            outState.presetIsUser ? (kMaxUserPresetCount - 1) : static_cast<int32_t>(kFactoryPresetCount - 1);
         outState.presetIndex = std::clamp<int32_t>(
             static_cast<int32_t>(std::lround(pi)),
             0,
-            static_cast<int32_t>(kFactoryPresetCount - 1));
+            maxIdx);
       }
     }
     if (const auto* pmNode = vst3Obj->find("presetModified")) {
@@ -458,6 +568,44 @@ bool decodeJsonDocument(
       if (pmNode->asBool(pm)) {
         outState.presetModified = pm;
       }
+    }
+  }
+
+  // Optional M3.1 A/B comparison state (absent in M3.0 chunks -> hasAbState remains false)
+  if (const auto* abObj = root.find("ab"); abObj && abObj->type == JsonValue::Type::Object) {
+    outState.hasAbState = true;
+    outState.abState = HydraAbSlotState::makeDefaults();
+    if (const auto* activeNode = abObj->find("activeSlot")) {
+      double a = 0.0;
+      if (activeNode->asNumber(a)) {
+        outState.abState.activeSlot = (std::lround(a) == 1) ? 1 : 0;
+      }
+    }
+    if (const auto* slotAObj = abObj->find("slotA");
+        slotAObj && slotAObj->type == JsonValue::Type::Object) {
+      parseAbSlotJson(
+          *slotAObj,
+          outState.dspParams,
+          outState.abState.slotAParams,
+          outState.abState.slotAPresetIndex,
+          outState.abState.slotAIsUser,
+          outState.abState.slotAModified,
+          outState.abState.slotAPresetName);
+    } else {
+      outState.abState.slotAParams = outState.dspParams;
+    }
+    if (const auto* slotBObj = abObj->find("slotB");
+        slotBObj && slotBObj->type == JsonValue::Type::Object) {
+      parseAbSlotJson(
+          *slotBObj,
+          outState.dspParams,
+          outState.abState.slotBParams,
+          outState.abState.slotBPresetIndex,
+          outState.abState.slotBIsUser,
+          outState.abState.slotBModified,
+          outState.abState.slotBPresetName);
+    } else {
+      outState.abState.slotBParams = outState.dspParams;
     }
   }
 
@@ -471,6 +619,75 @@ bool decodeJsonDocument(
 
 } // namespace
 
+HydraAbSlotState HydraAbSlotState::makeDefaults() {
+  HydraAbSlotState ab{};
+  const auto& specs = getAllParamSpecs();
+  for (uint32_t i = 0; i < kCanonicalDspParamCount; ++i) {
+    ab.slotAParams[i] = specs[i].defaultValue;
+    ab.slotBParams[i] = specs[i].defaultValue;
+  }
+  ab.slotAParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+  ab.slotBParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+  ab.activeSlot = 0;
+  ab.slotAPresetIndex = 0;
+  ab.slotAIsUser = false;
+  ab.slotAModified = false;
+  ab.slotAPresetName = getFactoryPresets()[0].name;
+  ab.slotBPresetIndex = 0;
+  ab.slotBIsUser = false;
+  ab.slotBModified = false;
+  ab.slotBPresetName = getFactoryPresets()[0].name;
+  return ab;
+}
+
+bool HydraAbSlotState::equals(const HydraAbSlotState& other, double epsilon) const noexcept {
+  if (activeSlot != other.activeSlot ||
+      slotAPresetIndex != other.slotAPresetIndex ||
+      slotAIsUser != other.slotAIsUser ||
+      slotAModified != other.slotAModified ||
+      slotAPresetName != other.slotAPresetName ||
+      slotBPresetIndex != other.slotBPresetIndex ||
+      slotBIsUser != other.slotBIsUser ||
+      slotBModified != other.slotBModified ||
+      slotBPresetName != other.slotBPresetName) {
+    return false;
+  }
+  for (uint32_t i = 0; i < kCanonicalDspParamCount; ++i) {
+    if (i == HYDRA_DSP_PARAM_RESET) continue;
+    if (std::fabs(slotAParams[i] - other.slotAParams[i]) > epsilon) return false;
+    if (std::fabs(slotBParams[i] - other.slotBParams[i]) > epsilon) return false;
+  }
+  return true;
+}
+
+HydraSoundPreset HydraSoundPreset::makeDefaults() {
+  HydraSoundPreset p{};
+  const auto& specs = getAllParamSpecs();
+  for (uint32_t i = 0; i < kCanonicalDspParamCount; ++i) {
+    p.dspParams[i] = specs[i].defaultValue;
+  }
+  p.dspParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+  p.name = getFactoryPresets()[0].name;
+  p.category = "User";
+  p.author.clear();
+  p.description.clear();
+  return p;
+}
+
+bool HydraSoundPreset::equals(const HydraSoundPreset& other, double epsilon) const noexcept {
+  if (name != other.name ||
+      category != other.category ||
+      author != other.author ||
+      description != other.description) {
+    return false;
+  }
+  for (uint32_t i = 0; i < kCanonicalDspParamCount; ++i) {
+    if (i == HYDRA_DSP_PARAM_RESET) continue;
+    if (std::fabs(dspParams[i] - other.dspParams[i]) > epsilon) return false;
+  }
+  return true;
+}
+
 HydraPluginState HydraPluginState::makeDefaults() {
   HydraPluginState s{};
   const auto& specs = getAllParamSpecs();
@@ -481,8 +698,11 @@ HydraPluginState HydraPluginState::makeDefaults() {
   s.bypass = false;
   s.tempoSource = 0;
   s.presetIndex = 0;
+  s.presetIsUser = false;
   s.presetModified = false;
   s.presetName = getFactoryPresets()[0].name;
+  s.hasAbState = false;
+  s.abState = HydraAbSlotState::makeDefaults();
   return s;
 }
 
@@ -491,11 +711,19 @@ bool HydraPluginState::equals(const HydraPluginState& other, double epsilon) con
     if (i == HYDRA_DSP_PARAM_RESET) continue;
     if (std::fabs(dspParams[i] - other.dspParams[i]) > epsilon) return false;
   }
-  return bypass == other.bypass &&
-         tempoSource == other.tempoSource &&
-         presetIndex == other.presetIndex &&
-         presetModified == other.presetModified &&
-         presetName == other.presetName;
+  if (bypass != other.bypass ||
+      tempoSource != other.tempoSource ||
+      presetIndex != other.presetIndex ||
+      presetIsUser != other.presetIsUser ||
+      presetModified != other.presetModified ||
+      presetName != other.presetName ||
+      hasAbState != other.hasAbState) {
+    return false;
+  }
+  if (hasAbState && !abState.equals(other.abState, epsilon)) {
+    return false;
+  }
+  return true;
 }
 
 uint32_t computeCrc32(const uint8_t* data, size_t size) noexcept {
@@ -512,31 +740,48 @@ uint32_t computeCrc32(const uint8_t* data, size_t size) noexcept {
 }
 
 std::string serializeStateJson(const HydraPluginState& state) {
-  const auto& specs = getAllParamSpecs();
+  const int32_t maxIdx = state.presetIsUser
+      ? (kMaxUserPresetCount - 1)
+      : static_cast<int32_t>(kFactoryPresetCount - 1);
+
   std::ostringstream os;
   os << "{\n";
   os << "  \"version\": " << kStatePresetSchemaVersion << ",\n";
   os << "  \"name\": \"" << escapeJsonString(state.presetName) << "\",\n";
   os << "  \"engineParams\": {\n";
-
-  bool first = true;
-  for (uint32_t i = 0; i < kCanonicalDspParamCount; ++i) {
-    const auto& spec = specs[i];
-    if (!spec.persistInState) continue; // Skips ID 29 (reset)
-    if (!first) os << ",\n";
-    first = false;
-    const double sanitized = sanitizePlainValue(spec, state.dspParams[i]);
-    os << "    \"" << spec.jsonKey << "\": " << formatJsonNumber(sanitized);
-  }
+  writeParamsObject(os, state.dspParams, "    ");
   os << "\n  },\n";
   os << "  \"vst3\": {\n";
   os << "    \"bypass\": " << (state.bypass ? "true" : "false") << ",\n";
   os << "    \"tempoSource\": " << std::clamp<int32_t>(state.tempoSource, 0, 1) << ",\n";
-  os << "    \"presetIndex\": "
-     << std::clamp<int32_t>(state.presetIndex, 0, static_cast<int32_t>(kFactoryPresetCount - 1))
-     << ",\n";
+  os << "    \"presetIndex\": " << std::clamp<int32_t>(state.presetIndex, 0, maxIdx) << ",\n";
+  os << "    \"presetIsUser\": " << (state.presetIsUser ? "true" : "false") << ",\n";
   os << "    \"presetModified\": " << (state.presetModified ? "true" : "false") << "\n";
   os << "  },\n";
+  if (state.hasAbState) {
+    const auto& ab = state.abState;
+    os << "  \"ab\": {\n";
+    os << "    \"activeSlot\": " << (ab.activeSlot == 1 ? 1 : 0) << ",\n";
+    os << "    \"slotA\": {\n";
+    os << "      \"presetIndex\": " << std::max<int32_t>(0, ab.slotAPresetIndex) << ",\n";
+    os << "      \"presetIsUser\": " << (ab.slotAIsUser ? "true" : "false") << ",\n";
+    os << "      \"presetModified\": " << (ab.slotAModified ? "true" : "false") << ",\n";
+    os << "      \"presetName\": \"" << escapeJsonString(ab.slotAPresetName) << "\",\n";
+    os << "      \"engineParams\": {\n";
+    writeParamsObject(os, ab.slotAParams, "        ");
+    os << "\n      }\n";
+    os << "    },\n";
+    os << "    \"slotB\": {\n";
+    os << "      \"presetIndex\": " << std::max<int32_t>(0, ab.slotBPresetIndex) << ",\n";
+    os << "      \"presetIsUser\": " << (ab.slotBIsUser ? "true" : "false") << ",\n";
+    os << "      \"presetModified\": " << (ab.slotBModified ? "true" : "false") << ",\n";
+    os << "      \"presetName\": \"" << escapeJsonString(ab.slotBPresetName) << "\",\n";
+    os << "      \"engineParams\": {\n";
+    writeParamsObject(os, ab.slotBParams, "        ");
+    os << "\n      }\n";
+    os << "    }\n";
+    os << "  },\n";
+  }
   os << "  \"metadata\": {\n";
   os << "    \"manufacturer\": \"" << kVendorName << "\",\n";
   os << "    \"product\": \"" << kProductName << "\",\n";
@@ -662,6 +907,140 @@ bool deserializeStateJson(
       jsonText.size(),
       outState,
       outResult);
+}
+
+std::string serializeSoundPresetJson(const HydraSoundPreset& preset) {
+  const std::string cleanName = trimAndClampText(preset.name, 64);
+  const std::string cleanCategory = trimAndClampText(preset.category, 32);
+  const std::string cleanAuthor = trimAndClampText(preset.author, 64);
+  const std::string cleanDesc = trimAndClampText(preset.description, 256);
+
+  std::ostringstream os;
+  os << "{\n";
+  os << "  \"version\": " << kStatePresetSchemaVersion << ",\n";
+  os << "  \"name\": \"" << escapeJsonString(cleanName.empty() ? "User Preset" : cleanName) << "\",\n";
+  os << "  \"category\": \"" << escapeJsonString(cleanCategory.empty() ? "User" : cleanCategory) << "\",\n";
+  if (!cleanAuthor.empty()) {
+    os << "  \"author\": \"" << escapeJsonString(cleanAuthor) << "\",\n";
+  }
+  if (!cleanDesc.empty()) {
+    os << "  \"description\": \"" << escapeJsonString(cleanDesc) << "\",\n";
+  }
+  os << "  \"engineParams\": {\n";
+  writeParamsObject(os, preset.dspParams, "    ");
+  os << "\n  },\n";
+  os << "  \"metadata\": {\n";
+  os << "    \"manufacturer\": \"" << kVendorName << "\",\n";
+  os << "    \"product\": \"" << kProductName << "\",\n";
+  os << "    \"pluginVersion\": \"" << kProductVersion << "\"\n";
+  os << "  }\n";
+  os << "}\n";
+  return os.str();
+}
+
+bool deserializeSoundPresetJson(
+    const std::string& jsonText,
+    HydraSoundPreset& outPreset,
+    StateDecodeResult* outResult) {
+  StateDecodeResult res{};
+  outPreset = HydraSoundPreset::makeDefaults();
+
+  if (jsonText.empty()) {
+    res.status = StateDecodeStatus::ErrorEmpty;
+    res.message = "Empty preset JSON";
+    if (outResult) *outResult = res;
+    return false;
+  }
+  if (jsonText.size() > kMaxStatePayloadBytes) {
+    res.status = StateDecodeStatus::ErrorOversized;
+    res.message = "Preset JSON exceeds maximum allowed size";
+    if (outResult) *outResult = res;
+    return false;
+  }
+
+  JsonValue root;
+  JsonParser parser(jsonText.data(), jsonText.size());
+  if (!parser.parseRoot(root) || root.type != JsonValue::Type::Object) {
+    res.status = StateDecodeStatus::ErrorInvalidJson;
+    res.message = "Malformed preset JSON";
+    if (outResult) *outResult = res;
+    return false;
+  }
+
+  // Validate schema version when present (accept v1 legacy and v2 canonical; reject invalid/future)
+  if (const auto* ver = root.find("version")) {
+    double v = 0.0;
+    if (!ver->asNumber(v)) {
+      res.status = StateDecodeStatus::ErrorUnsupportedVersion;
+      res.message = "Non-numeric preset version";
+      if (outResult) *outResult = res;
+      return false;
+    }
+    const int32_t verInt = static_cast<int32_t>(std::lround(v));
+    res.presetSchemaVersion = verInt;
+    if (verInt < 1 || verInt > static_cast<int32_t>(kStatePresetSchemaVersion)) {
+      res.status = StateDecodeStatus::ErrorUnsupportedVersion;
+      res.message = "Unsupported preset schema version";
+      if (outResult) *outResult = res;
+      return false;
+    }
+  } else {
+    res.presetSchemaVersion = 1;
+  }
+
+  if (const auto* nameNode = root.find("name");
+      nameNode && nameNode->type == JsonValue::Type::String) {
+    const std::string clean = trimAndClampText(nameNode->strVal, 64);
+    if (!clean.empty()) {
+      outPreset.name = clean;
+    }
+  }
+  if (const auto* catNode = root.find("category");
+      catNode && catNode->type == JsonValue::Type::String) {
+    const std::string clean = trimAndClampText(catNode->strVal, 32);
+    if (!clean.empty()) {
+      outPreset.category = clean;
+    }
+  }
+  if (const auto* authorNode = root.find("author");
+      authorNode && authorNode->type == JsonValue::Type::String) {
+    outPreset.author = trimAndClampText(authorNode->strVal, 64);
+  }
+  if (const auto* descNode = root.find("description");
+      descNode && descNode->type == JsonValue::Type::String) {
+    outPreset.description = trimAndClampText(descNode->strVal, 256);
+  }
+
+  const JsonValue* paramsObj = root.find("engineParams");
+  if (!paramsObj || paramsObj->type != JsonValue::Type::Object) {
+    paramsObj = root.find("params");
+  }
+  if (!paramsObj || paramsObj->type != JsonValue::Type::Object) {
+    paramsObj = &root;
+  }
+
+  // Strictly parse ONLY sound parameters (bypass, tempoSource, ab, vst3, reset are ignored)
+  parseParamsDictionary(
+      *paramsObj,
+      outPreset.dspParams,
+      nullptr,
+      nullptr,
+      res.appliedParamCount,
+      res.ignoredUnknownKeys);
+
+  if (res.appliedParamCount == 0u) {
+    res.status = StateDecodeStatus::ErrorInvalidJson;
+    res.message = "Preset JSON contains zero recognized HYDRA parameters";
+    outPreset = HydraSoundPreset::makeDefaults();
+    if (outResult) *outResult = res;
+    return false;
+  }
+
+  outPreset.dspParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+  res.status = StateDecodeStatus::OkRawJson;
+  res.message = "OK";
+  if (outResult) *outResult = res;
+  return true;
 }
 
 } // namespace hydra::vst3

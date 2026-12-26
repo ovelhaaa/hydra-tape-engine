@@ -150,23 +150,39 @@ function buildFxChainFromState(state) {
   ];
 }
 
+export const MAX_PRESET_JSON_BYTES = 256 * 1024;
+
+function sanitizeOptionalString(value, maxLen) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/[\u0000-\u001F\u007F]/g, '').slice(0, maxLen);
+}
+
 export function buildPresetFromControlState(
   controlState,
-  { name = 'Hydra Preset', metadata = {}, fillDefaults = false } = {}
+  { name = 'Hydra Preset', category = '', author = '', description = '', metadata = {}, fillDefaults = false } = {}
 ) {
   const state = fillDefaults
     ? sanitizeControlState(controlState)
     : sanitizeProvidedControlState(controlState);
   const preset = {
     version: CURRENT_PRESET_VERSION,
-    name,
-    // Flat parameter store maps directly to all C API configurations.
-    engineParams: { ...state },
-    metadata: {
-      createdAt: new Date().toISOString(),
-      source: 'hydra-web',
-      ...metadata
-    }
+    name: sanitizeOptionalString(name, 64) || 'Hydra Preset',
+  };
+
+  const cleanCategory = sanitizeOptionalString(category, 32);
+  const cleanAuthor = sanitizeOptionalString(author, 64);
+  const cleanDesc = sanitizeOptionalString(description, 256);
+  if (cleanCategory) preset.category = cleanCategory;
+  if (cleanAuthor) preset.author = cleanAuthor;
+  if (cleanDesc) preset.description = cleanDesc;
+
+  // Flat parameter store maps directly to all C API configurations.
+  // Project-only state (`ab`, `vst3`, `reset`) is never included in sound presets.
+  preset.engineParams = { ...state };
+  preset.metadata = {
+    createdAt: new Date().toISOString(),
+    source: 'hydra-web',
+    ...metadata
   };
 
   if (fillDefaults) {
@@ -201,6 +217,9 @@ function migrateV1ToV2(v1Preset) {
   const meta = isObject(v1Preset.metadata) ? v1Preset.metadata : {};
   return buildPresetFromControlState(migratedControl, {
     name: typeof v1Preset.name === 'string' && v1Preset.name.trim() ? v1Preset.name : 'Migrated Preset',
+    category: typeof v1Preset.category === 'string' ? v1Preset.category : '',
+    author: typeof v1Preset.author === 'string' ? v1Preset.author : '',
+    description: typeof v1Preset.description === 'string' ? v1Preset.description : '',
     fillDefaults: true,
     metadata: {
       ...meta,
@@ -225,6 +244,13 @@ function ensureValidV2Shape(preset) {
 }
 
 export function deserializePresetFromText(text) {
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('Preset inválido: JSON malformado.');
+  }
+  if (text.length > MAX_PRESET_JSON_BYTES) {
+    throw new Error('Invalid preset: file exceeds 256 KiB safety limit.');
+  }
+
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -272,6 +298,9 @@ export function deserializePresetFromText(text) {
   return {
     preset: buildPresetFromControlState(controlState, {
       name: v2Preset.name,
+      category: typeof v2Preset.category === 'string' ? v2Preset.category : '',
+      author: typeof v2Preset.author === 'string' ? v2Preset.author : '',
+      description: typeof v2Preset.description === 'string' ? v2Preset.description : '',
       fillDefaults,
       metadata: isObject(v2Preset.metadata) ? v2Preset.metadata : {}
     }),

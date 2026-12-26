@@ -20,6 +20,20 @@ export const UI_EVENT_TRIGGER_TAP_TEMPO = 6;
 export const UI_EVENT_SELECT_PRESET = 7;
 export const UI_EVENT_TOGGLE_BYPASS = 8;
 
+// M3.1 Professional Workflow & Preset Management Events (9..20)
+export const UI_EVENT_APPLY_PARAM_BATCH = 9;
+export const UI_EVENT_AB_STATE_CHANGED = 10;
+export const UI_EVENT_PRESET_SAVE = 11;
+export const UI_EVENT_PRESET_SAVE_AS = 12;
+export const UI_EVENT_PRESET_LOAD_USER = 13;
+export const UI_EVENT_PRESET_RENAME = 14;
+export const UI_EVENT_PRESET_DELETE = 15;
+export const UI_EVENT_PRESET_IMPORT = 16;
+export const UI_EVENT_PRESET_EXPORT = 17;
+export const UI_EVENT_SET_UI_SCALE = 18;
+export const UI_EVENT_PREFS_CHANGED = 19;
+export const UI_EVENT_SELECT_USER_PRESET = 20;
+
 export const MAX_UI_EVENTS = 256;
 
 export class UiEventQueue {
@@ -79,5 +93,25 @@ export class UiEventQueue {
 
   public pushToggleBypass(bypassEnabled: number): void {
     this.push(UI_EVENT_TOGGLE_BYPASS, 0, 0, bypassEnabled !== 0 ? 1.0 : 0.0);
+  }
+
+  public pushApplyParamBatch(reasonCode: number): void {
+    this.push(UI_EVENT_APPLY_PARAM_BATCH, reasonCode, 0, 0.0);
+  }
+
+  public pushAbStateChanged(activeSlot: number, actionKind: number): void {
+    this.push(UI_EVENT_AB_STATE_CHANGED, activeSlot, actionKind, 0.0);
+  }
+
+  public pushPresetAction(eventType: number, userIndex: number): void {
+    this.push(eventType, userIndex, 0, 0.0);
+  }
+
+  public pushSetUiScale(scalePercent: number): void {
+    this.push(UI_EVENT_SET_UI_SCALE, scalePercent, 0, scalePercent);
+  }
+
+  public pushPrefsChanged(flagsMask: number, scalePercent: number): void {
+    this.push(UI_EVENT_PREFS_CHANGED, flagsMask, 0, scalePercent);
   }
 }

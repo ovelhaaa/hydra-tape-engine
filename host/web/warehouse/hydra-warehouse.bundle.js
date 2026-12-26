@@ -471,35 +471,28 @@ var WH_KNOB_MINI_R = 16;
 
 // ui/warehouse/controls/PresetHeader.ts
 function drawStepperKey(cmd, x, y, w, h, glyph, hovered, pressed) {
-  cmd.drawLine(x, y - 0.8, x + w, y - 0.8, 0.9, WH_ALUMINUM_SHADOW);
-  cmd.drawLine(x, y + h + 0.9, x + w, y + h + 0.9, 0.95, WH_BEVEL_LIGHT);
-  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CAVITY_INNER);
-  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 0.95, WH_CAVITY_BEZEL);
-  const travelY = pressed ? 1.5 : 0;
-  const sideH = pressed ? 0.7 : 2.2;
-  const cx = x + 1.8;
-  const cy = y + 1.8 + travelY;
-  const cw = w - 3.6;
-  const faceH = h - 3.6 - 2.2 - 0.6;
-  cmd.fillRoundedRect(cx, cy, cw, faceH + sideH, 1.5, WH_GRAPHITE_SIDEWALL);
-  cmd.fillRoundedRect(cx, cy, cw, faceH, 1.5, hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP);
-  cmd.drawLine(cx + 1, cy + 0.8, cx + cw - 1, cy + 0.8, 0.85, WH_GRAPHITE_CAP_HI);
-  if (hovered) {
-    cmd.strokeRoundedRect(cx, cy, cw, faceH, 1.5, 0.85, WH_ORANGE);
-  }
-  cmd.drawText(glyph, x + w * 0.5, cy + faceH * 0.5 + 3.8, 10.5, WH_INK_LIGHT, TEXT_ALIGN_CENTER, 1, 1);
+  const travelY = pressed ? 1.2 : 0;
+  const ky = y + travelY;
+  const kh = h - travelY;
+  cmd.fillRoundedRect(x, ky, w, kh, WH_RADIUS_CONTROL, hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP);
+  cmd.strokeRoundedRect(
+    x,
+    ky,
+    w,
+    kh,
+    WH_RADIUS_CONTROL,
+    hovered ? 1.05 : 0.95,
+    hovered ? WH_ORANGE : WH_CAVITY_BEZEL
+  );
+  cmd.drawText(glyph, x + w * 0.5, ky + kh * 0.5 + 3.8, 10.5, WH_INK_LIGHT, TEXT_ALIGN_CENTER, 1, 1);
 }
-function drawPresetHeader(cmd, x, y, w, h, presetIndex, presetCount, presetName, modified, hoverPrev, hoverNext, pressPrev = false, pressNext = false) {
+function drawPresetHeader(cmd, x, y, w, h, presetIndex, presetCount, presetName, modified, hoverPrev, hoverNext, pressPrev = false, pressNext = false, hoverDisplay = false, browserOpen = false) {
   const stepW = 28;
   const displayX = x + stepW + 4;
   const displayW = w - (stepW + 4) * 2;
   const nextX = x + w - stepW;
   drawStepperKey(cmd, x, y, stepW, h, "<", hoverPrev, pressPrev);
-  cmd.drawLine(displayX, y - 0.8, displayX + displayW, y - 0.8, 0.9, WH_ALUMINUM_SHADOW);
-  cmd.drawLine(displayX, y + h + 0.9, displayX + displayW, y + h + 0.9, 1, WH_BEVEL_LIGHT);
   cmd.fillRoundedRect(displayX, y, displayW, h, WH_RADIUS_CONTROL, WH_CHARCOAL);
-  cmd.fillRect(displayX + 1, y + 1, displayW - 2, 3.2, WH_CHARCOAL_DEEP);
-  cmd.fillRect(displayX + 1, y + 1, 2.2, h - 2, WH_CHARCOAL_DEEP);
   cmd.drawLine(displayX + 3, y + 4.8, displayX + displayW - 4, y + 4.8, 0.7, WH_DARK_BORDER);
   cmd.strokeRoundedRect(
     displayX,
@@ -507,24 +500,35 @@ function drawPresetHeader(cmd, x, y, w, h, presetIndex, presetCount, presetName,
     displayW,
     h,
     WH_RADIUS_CONTROL,
-    modified ? 1.3 : 1,
-    modified ? WH_AMBER : WH_CAVITY_BEZEL
+    browserOpen || modified || hoverDisplay ? 1.25 : 1,
+    browserOpen || hoverDisplay ? WH_ORANGE : modified ? WH_AMBER : WH_CAVITY_BEZEL
   );
   const slotNum = presetIndex + 1;
   const slotTag = (slotNum < 10 ? "0" : "") + String(slotNum) + "/" + (presetCount < 10 ? "0" : "") + String(presetCount);
   cmd.drawText(slotTag, displayX + 10, y + h * 0.5 + 3.5, 9, WH_ORANGE, TEXT_ALIGN_LEFT, 1, 1);
-  const displayName = modified ? presetName + " *" : presetName;
+  const maxChars = 19;
+  const trimmedName = presetName.length > maxChars ? presetName.slice(0, maxChars - 2) + ".." : presetName;
+  const displayName = modified ? trimmedName + " *" : trimmedName;
   cmd.drawText(
     displayName,
     displayX + 52,
     y + h * 0.5 + 3.8,
-    10.5,
+    10.2,
     modified ? WH_AMBER : WH_INK_LIGHT,
     TEXT_ALIGN_LEFT,
     1,
     0
   );
-  cmd.drawText("PRESET", displayX + displayW - 9, y + h * 0.5 + 3, 7.2, WH_INK_LIGHT_MUTED, TEXT_ALIGN_RIGHT, 1, 1);
+  cmd.drawText(
+    browserOpen ? "^" : "v",
+    displayX + displayW - 10,
+    y + h * 0.5 + 3.2,
+    8.2,
+    browserOpen || hoverDisplay ? WH_ORANGE : WH_INK_LIGHT_MUTED,
+    TEXT_ALIGN_RIGHT,
+    1,
+    1
+  );
   drawStepperKey(cmd, nextX, y, stepW, h, ">", hoverNext, pressNext);
 }
 
@@ -769,6 +773,18 @@ var UI_EVENT_RESET_PARAM_DEFAULT = 5;
 var UI_EVENT_TRIGGER_TAP_TEMPO = 6;
 var UI_EVENT_SELECT_PRESET = 7;
 var UI_EVENT_TOGGLE_BYPASS = 8;
+var UI_EVENT_APPLY_PARAM_BATCH = 9;
+var UI_EVENT_AB_STATE_CHANGED = 10;
+var UI_EVENT_PRESET_SAVE = 11;
+var UI_EVENT_PRESET_SAVE_AS = 12;
+var UI_EVENT_PRESET_LOAD_USER = 13;
+var UI_EVENT_PRESET_RENAME = 14;
+var UI_EVENT_PRESET_DELETE = 15;
+var UI_EVENT_PRESET_IMPORT = 16;
+var UI_EVENT_PRESET_EXPORT = 17;
+var UI_EVENT_SET_UI_SCALE = 18;
+var UI_EVENT_PREFS_CHANGED = 19;
+var UI_EVENT_SELECT_USER_PRESET = 20;
 var MAX_UI_EVENTS = 256;
 var UiEventQueue = class {
   count = 0;
@@ -816,6 +832,21 @@ var UiEventQueue = class {
   }
   pushToggleBypass(bypassEnabled) {
     this.push(UI_EVENT_TOGGLE_BYPASS, 0, 0, bypassEnabled !== 0 ? 1 : 0);
+  }
+  pushApplyParamBatch(reasonCode) {
+    this.push(UI_EVENT_APPLY_PARAM_BATCH, reasonCode, 0, 0);
+  }
+  pushAbStateChanged(activeSlot, actionKind) {
+    this.push(UI_EVENT_AB_STATE_CHANGED, activeSlot, actionKind, 0);
+  }
+  pushPresetAction(eventType, userIndex) {
+    this.push(eventType, userIndex, 0, 0);
+  }
+  pushSetUiScale(scalePercent) {
+    this.push(UI_EVENT_SET_UI_SCALE, scalePercent, 0, scalePercent);
+  }
+  pushPrefsChanged(flagsMask, scalePercent) {
+    this.push(UI_EVENT_PREFS_CHANGED, flagsMask, 0, scalePercent);
   }
 };
 
@@ -984,6 +1015,16 @@ var POINTER_MOD_NONE = 0;
 var POINTER_MOD_SHIFT = 1;
 var POINTER_MOD_ALT = 2;
 var POINTER_MOD_DOUBLE_CLICK = 4;
+var KEY_MOD_NONE = 0;
+var KEY_MOD_SHIFT = 1;
+var KEY_MOD_CTRL = 2;
+var KEY_MOD_ALT = 4;
+var KEY_MOD_META = 8;
+var KEY_BACKSPACE = 8;
+var KEY_TAB = 9;
+var KEY_ENTER = 13;
+var KEY_ESCAPE = 27;
+var KEY_DELETE = 127;
 var MAX_VALID_POINTER_ABS = 8192;
 function hasPointerModifier(modifiers, flag) {
   return (modifiers & flag) !== 0;
@@ -1483,11 +1524,11 @@ function drawHydraHeaderBranding(cmd, x, y) {
   const prodX = divX + 64;
   drawHydraGeometricWordmark(cmd, prodX, y + 11, 21, WH_INK_BLACK);
   cmd.drawText("MAGNETIC TAPE ECHO", prodX + 1, y + 45, 8.2, WH_ORANGE, TEXT_ALIGN_LEFT, 1, 1);
-  const specX = prodX + 130;
-  cmd.fillRoundedRect(specX, y + 11, 118, 36, WH_RADIUS_CONTROL, WH_CHARCOAL);
-  cmd.strokeRoundedRect(specX, y + 11, 118, 36, WH_RADIUS_CONTROL, 0.9, WH_BORDER_STRONG);
-  cmd.drawText("MODEL HT-300", specX + 9, y + 25, 9, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
-  cmd.drawText("3-HEAD TAPE UNIT", specX + 9, y + 39, 7.2, WH_WARM_GRAY, TEXT_ALIGN_LEFT, 0, 1);
+  const specX = prodX + 118;
+  cmd.fillRoundedRect(specX, y + 11, 96, 36, WH_RADIUS_CONTROL, WH_CHARCOAL);
+  cmd.strokeRoundedRect(specX, y + 11, 96, 36, WH_RADIUS_CONTROL, 0.9, WH_BORDER_STRONG);
+  cmd.drawText("MODEL HT-300", specX + 7, y + 25, 8.4, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
+  cmd.drawText("3-HEAD TAPE", specX + 7, y + 39, 7, WH_WARM_GRAY, TEXT_ALIGN_LEFT, 0, 1);
 }
 
 // ui/warehouse/controls/RotaryKnob.ts
@@ -1779,10 +1820,63 @@ var HIT_BYPASS_TOGGLE = 7;
 var HIT_TAB_SELECT = 8;
 var HIT_ENUM_OPTION = 9;
 var HIT_ANIM_TOGGLE = 10;
+var HIT_KNOB_VALUE = 11;
+var HIT_AB_SLOT = 12;
+var HIT_AB_COPY = 13;
+var HIT_UNDO = 14;
+var HIT_REDO = 15;
+var HIT_LOCK_MIX = 16;
+var HIT_LOCK_TEMPO = 17;
+var HIT_PRESET_DISPLAY = 18;
+var HIT_SETTINGS_BTN = 19;
+var HIT_OVERLAY_BACKDROP = 20;
+var HIT_PRESET_ROW = 21;
+var HIT_PRESET_ACTION = 22;
+var HIT_PRESET_SEARCH = 23;
+var HIT_SCALE_OPTION = 24;
+var HIT_SETTINGS_TOGGLE = 25;
+var HIT_NUMERIC_FIELD = 26;
+var PRESET_ACT_SAVE = 1;
+var PRESET_ACT_SAVE_AS = 2;
+var PRESET_ACT_IMPORT = 3;
+var PRESET_ACT_EXPORT = 4;
+var PRESET_ACT_RENAME = 5;
+var PRESET_ACT_DELETE = 6;
+var PRESET_ACT_CONFIRM_DEL = 7;
+var PRESET_ACT_CANCEL_DEL = 8;
+var PRESET_ACT_COMMIT_TEXT = 9;
+var PRESET_ACT_CANCEL_TEXT = 10;
+var PRESET_ACT_CLOSE = 11;
+var PRESET_ACT_SCROLL_UP = 12;
+var PRESET_ACT_SCROLL_DOWN = 13;
 var HEADER_X = 16;
 var HEADER_Y = 12;
 var HEADER_W = 1168;
 var HEADER_H = 66;
+var AB_A_X = 468;
+var AB_A_Y = 26;
+var AB_A_W = 30;
+var AB_A_H = 18;
+var AB_B_X = 500;
+var AB_B_Y = 26;
+var AB_B_W = 30;
+var AB_B_H = 18;
+var AB_COPY_X = 532;
+var AB_COPY_Y = 26;
+var AB_COPY_W = 48;
+var AB_COPY_H = 18;
+var UNDO_BTN_X = 468;
+var UNDO_BTN_Y = 46;
+var UNDO_BTN_W = 55;
+var UNDO_BTN_H = 18;
+var REDO_BTN_X = 525;
+var REDO_BTN_Y = 46;
+var REDO_BTN_W = 55;
+var REDO_BTN_H = 18;
+var SETTINGS_BTN_X = 586;
+var SETTINGS_BTN_Y = 26;
+var SETTINGS_BTN_W = 42;
+var SETTINGS_BTN_H = 38;
 var PRESET_BAR_X = 636;
 var PRESET_BAR_Y = 26;
 var PRESET_BAR_W = 310;
@@ -1796,6 +1890,14 @@ var BYPASS_BTN_X = 1072;
 var BYPASS_BTN_Y = 26;
 var BYPASS_BTN_W = 100;
 var BYPASS_BTN_H = 38;
+var BROWSER_X = 562;
+var BROWSER_Y = 70;
+var BROWSER_W = 430;
+var BROWSER_H = 466;
+var SETTINGS_MENU_X = 468;
+var SETTINGS_MENU_Y = 70;
+var SETTINGS_MENU_W = 248;
+var SETTINGS_MENU_H = 228;
 var TRANSPORT_X = 16;
 var TRANSPORT_Y = 90;
 var TRANSPORT_W = 760;
@@ -2128,6 +2230,11 @@ function drawMiniKnob(cmd, hits, state, paramId, cx, cy, radius) {
   const dragging = state.dragKind === HIT_KNOB && state.dragParamId === paramId;
   const fine = dragging && state.dragFine !== 0;
   hits.addCircle(HIT_KNOB, paramId, 0, cx, cy, radius + 11);
+  const isLarge = radius >= 26;
+  const isMedium = !isLarge && radius >= 18;
+  const valueY = cy + radius + (isLarge ? 23 : isMedium ? 19 : 17.5);
+  const packedCenter = (Math.round(cx) & 4095) << 12 | Math.round(valueY - 4) & 4095;
+  hits.addRect(HIT_KNOB_VALUE, paramId, packedCenter, cx - 28, valueY - 11, 56, 16);
   drawRotaryKnob(
     cmd,
     cx,
@@ -2378,6 +2485,1529 @@ function drawHydraCharacterPanel(cmd, hits, state) {
   }
 }
 
+// ui/hydra/model/HydraFactoryPresets.ts
+var HydraFactoryPreset = class {
+  name;
+  values;
+  constructor(name, values) {
+    this.name = name;
+    this.values = values;
+  }
+};
+function createBaseDefaults() {
+  const arr = new Float64Array(HYDRA_PARAM_COUNT);
+  for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+    arr[i] = HYDRA_PARAM_CATALOG[i].defaultValue;
+  }
+  return arr;
+}
+function buildPreset(name, pairs) {
+  const v = createBaseDefaults();
+  for (let i = 0; i + 1 < pairs.length; i += 2) {
+    const id = pairs[i] | 0;
+    const val = pairs[i + 1];
+    if (id >= 0 && id < HYDRA_PARAM_COUNT) {
+      v[id] = HYDRA_PARAM_CATALOG[id].sanitize(val);
+    }
+  }
+  return new HydraFactoryPreset(name, v);
+}
+var HYDRA_FACTORY_PRESETS = [
+  buildPreset("Init Studio Tape", []),
+  buildPreset("Dub Tri-Head Echo", [
+    HYDRA_PARAM_DELAY_ACTIVE,
+    1,
+    HYDRA_PARAM_DELAY_MS,
+    460,
+    HYDRA_PARAM_FEEDBACK,
+    62,
+    HYDRA_PARAM_DRY_WET,
+    42,
+    HYDRA_PARAM_DELAY_WET,
+    68,
+    HYDRA_PARAM_ACTIVE_HEADS,
+    7,
+    HYDRA_PARAM_TONE,
+    38,
+    HYDRA_PARAM_DRIVE,
+    58,
+    HYDRA_PARAM_TAPE_AGE,
+    55,
+    HYDRA_PARAM_TAPE_SPEED,
+    42,
+    HYDRA_PARAM_PING_PONG,
+    1,
+    HYDRA_PARAM_SPRING,
+    1,
+    HYDRA_PARAM_SPRING_DECAY,
+    65,
+    HYDRA_PARAM_SPRING_MIX,
+    35,
+    HYDRA_PARAM_WOW_DEPTH,
+    14,
+    HYDRA_PARAM_FLUTTER_DEPTH,
+    18
+  ]),
+  buildPreset("Slapback Console", [
+    HYDRA_PARAM_DELAY_ACTIVE,
+    1,
+    HYDRA_PARAM_DELAY_MS,
+    135,
+    HYDRA_PARAM_FEEDBACK,
+    16,
+    HYDRA_PARAM_DRY_WET,
+    35,
+    HYDRA_PARAM_DELAY_WET,
+    55,
+    HYDRA_PARAM_ACTIVE_HEADS,
+    1,
+    HYDRA_PARAM_TONE,
+    60,
+    HYDRA_PARAM_DRIVE,
+    52,
+    HYDRA_PARAM_HEAD_BUMP,
+    45,
+    HYDRA_PARAM_TAPE_SPEED,
+    72,
+    HYDRA_PARAM_TAPE_AGE,
+    24,
+    HYDRA_PARAM_NOISE,
+    16,
+    HYDRA_PARAM_WOW_DEPTH,
+    6,
+    HYDRA_PARAM_FLUTTER_DEPTH,
+    8
+  ]),
+  buildPreset("Worn Oxide Drift", [
+    HYDRA_PARAM_DELAY_ACTIVE,
+    1,
+    HYDRA_PARAM_DELAY_MS,
+    680,
+    HYDRA_PARAM_FEEDBACK,
+    54,
+    HYDRA_PARAM_DRY_WET,
+    58,
+    HYDRA_PARAM_DELAY_WET,
+    64,
+    HYDRA_PARAM_ACTIVE_HEADS,
+    5,
+    HYDRA_PARAM_TONE,
+    30,
+    HYDRA_PARAM_DRIVE,
+    66,
+    HYDRA_PARAM_TAPE_AGE,
+    78,
+    HYDRA_PARAM_TAPE_SPEED,
+    32,
+    HYDRA_PARAM_DROPOUT,
+    22,
+    HYDRA_PARAM_WOW_DEPTH,
+    26,
+    HYDRA_PARAM_WOW_RATE,
+    0.55,
+    HYDRA_PARAM_FLUTTER_DEPTH,
+    28,
+    HYDRA_PARAM_AZIMUTH,
+    38,
+    HYDRA_PARAM_NOISE,
+    46
+  ]),
+  buildPreset("Reverse Rhythmic 1/4", [
+    HYDRA_PARAM_DELAY_ACTIVE,
+    1,
+    HYDRA_PARAM_DELAY_MS,
+    500,
+    HYDRA_PARAM_BPM,
+    118,
+    HYDRA_PARAM_FEEDBACK,
+    52,
+    HYDRA_PARAM_DRY_WET,
+    48,
+    HYDRA_PARAM_DELAY_WET,
+    74,
+    HYDRA_PARAM_ACTIVE_HEADS,
+    4,
+    HYDRA_PARAM_REVERSE,
+    1,
+    HYDRA_PARAM_REVERSE_MODE,
+    0,
+    HYDRA_PARAM_REVERSE_DIVISION,
+    0,
+    HYDRA_PARAM_REVERSE_SMEAR,
+    1,
+    HYDRA_PARAM_PING_PONG,
+    1,
+    HYDRA_PARAM_TONE,
+    46,
+    HYDRA_PARAM_DRIVE,
+    44
+  ]),
+  buildPreset("Accidental Warp Octave", [
+    HYDRA_PARAM_DELAY_ACTIVE,
+    1,
+    HYDRA_PARAM_DELAY_MS,
+    320,
+    HYDRA_PARAM_FEEDBACK,
+    45,
+    HYDRA_PARAM_DRY_WET,
+    40,
+    HYDRA_PARAM_DELAY_WET,
+    72,
+    HYDRA_PARAM_ACTIVE_HEADS,
+    6,
+    HYDRA_PARAM_WARP_ACTIVE,
+    1,
+    HYDRA_PARAM_WARP_MODE,
+    0,
+    HYDRA_PARAM_WARP_SPEED,
+    1,
+    HYDRA_PARAM_WARP_GRAIN_MS,
+    95,
+    HYDRA_PARAM_WARP_STEREO,
+    0.72,
+    HYDRA_PARAM_WARP_FEEDBACK,
+    48,
+    HYDRA_PARAM_SPRING,
+    1,
+    HYDRA_PARAM_SPRING_DECAY,
+    70,
+    HYDRA_PARAM_SPRING_MIX,
+    40,
+    HYDRA_PARAM_TONE,
+    54
+  ]),
+  buildPreset("Spring Chamber Tails", [
+    HYDRA_PARAM_DELAY_ACTIVE,
+    1,
+    HYDRA_PARAM_DELAY_MS,
+    410,
+    HYDRA_PARAM_FEEDBACK,
+    34,
+    HYDRA_PARAM_DRY_WET,
+    38,
+    HYDRA_PARAM_DELAY_WET,
+    52,
+    HYDRA_PARAM_ACTIVE_HEADS,
+    3,
+    HYDRA_PARAM_HEADS_MUSICAL,
+    1,
+    HYDRA_PARAM_BPM,
+    110,
+    HYDRA_PARAM_GUITAR_FOCUS,
+    1,
+    HYDRA_PARAM_SPRING,
+    1,
+    HYDRA_PARAM_SPRING_DECAY,
+    82,
+    HYDRA_PARAM_SPRING_DAMPING,
+    38,
+    HYDRA_PARAM_SPRING_MIX,
+    64,
+    HYDRA_PARAM_TONE,
+    52,
+    HYDRA_PARAM_DRIVE,
+    48,
+    HYDRA_PARAM_PING_PONG,
+    0,
+    HYDRA_PARAM_FREEZE,
+    0,
+    HYDRA_PARAM_FLUTTER_RATE,
+    5.5
+  ])
+];
+
+// ui/hydra/model/HydraWorkflowHistory.ts
+var HYDRA_HISTORY_CAPACITY = 64;
+var HYDRA_WHEEL_COALESCE_MS = 650;
+var HIST_OP_PARAM = 1;
+var HIST_OP_WHEEL = 2;
+var HIST_OP_PRESET = 3;
+var HIST_OP_AB_SWITCH = 4;
+var HIST_OP_AB_COPY = 5;
+var HIST_OP_NUMERIC = 6;
+var HIST_OP_RESET = 7;
+var HydraHistorySnapshot = class {
+  activeSlot = 0;
+  slotAParams = new Float64Array(HYDRA_PARAM_COUNT);
+  slotBParams = new Float64Array(HYDRA_PARAM_COUNT);
+  slotASaved = new Float64Array(HYDRA_PARAM_COUNT);
+  slotBSaved = new Float64Array(HYDRA_PARAM_COUNT);
+  slotAPresetIndex = 0;
+  slotBPresetIndex = 0;
+  slotAIsUser = 0;
+  slotBIsUser = 0;
+  slotAModified = 0;
+  slotBModified = 0;
+  slotAPresetName = "Init Studio Tape";
+  slotBPresetName = "Init Studio Tape";
+};
+var HydraWorkflowHistory = class {
+  head = 0;
+  count = 0;
+  cursor = 0;
+  // Non-recursive guard while applying undo/redo
+  isApplying = 0;
+  // Pending continuous drag transaction
+  dragActive = 0;
+  dragParamId = -1;
+  dragBefore = new HydraHistorySnapshot();
+  // Ring-buffer entry storage (64 fixed slots)
+  opKinds = new Int32Array(HYDRA_HISTORY_CAPACITY);
+  opParamIds = new Int32Array(HYDRA_HISTORY_CAPACITY);
+  opTimestamps = new Float64Array(HYDRA_HISTORY_CAPACITY);
+  beforeSlot = new Int32Array(HYDRA_HISTORY_CAPACITY);
+  afterSlot = new Int32Array(HYDRA_HISTORY_CAPACITY);
+  // Store affected slot parameters + saved snapshot (slot A & B for full lossless A/B + Copy undo!)
+  beforeA = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  beforeB = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  afterA = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  afterB = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  beforeSavedA = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  beforeSavedB = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  afterSavedA = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  afterSavedB = new Float64Array(HYDRA_HISTORY_CAPACITY * HYDRA_PARAM_COUNT);
+  beforeMeta = new Int32Array(HYDRA_HISTORY_CAPACITY * 6);
+  afterMeta = new Int32Array(HYDRA_HISTORY_CAPACITY * 6);
+  beforeNameA = [];
+  beforeNameB = [];
+  afterNameA = [];
+  afterNameB = [];
+  constructor() {
+    for (let i = 0; i < HYDRA_HISTORY_CAPACITY; i++) {
+      this.beforeNameA.push("");
+      this.beforeNameB.push("");
+      this.afterNameA.push("");
+      this.afterNameB.push("");
+    }
+  }
+  clear() {
+    this.head = 0;
+    this.count = 0;
+    this.cursor = 0;
+    this.dragActive = 0;
+    this.dragParamId = -1;
+  }
+  canUndo() {
+    return this.cursor > 0 ? 1 : 0;
+  }
+  canRedo() {
+    return this.cursor < this.count ? 1 : 0;
+  }
+  getUndoCount() {
+    return this.cursor;
+  }
+  getRedoCount() {
+    return this.count - this.cursor;
+  }
+  slotAt(logicalIdx) {
+    let idx = (this.head + logicalIdx) % HYDRA_HISTORY_CAPACITY;
+    if (idx < 0) idx += HYDRA_HISTORY_CAPACITY;
+    return idx;
+  }
+  snapshotsDiffer(a, b) {
+    if (a.activeSlot !== b.activeSlot) return 1;
+    if (a.slotAPresetIndex !== b.slotAPresetIndex) return 1;
+    if (a.slotBPresetIndex !== b.slotBPresetIndex) return 1;
+    if (a.slotAIsUser !== b.slotAIsUser) return 1;
+    if (a.slotBIsUser !== b.slotBIsUser) return 1;
+    if (a.slotAModified !== b.slotAModified) return 1;
+    if (a.slotBModified !== b.slotBModified) return 1;
+    if (a.slotAPresetName !== b.slotAPresetName) return 1;
+    if (a.slotBPresetName !== b.slotBPresetName) return 1;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      if (i === HYDRA_PARAM_RESET) continue;
+      if (Math.abs(a.slotAParams[i] - b.slotAParams[i]) > 1e-6) return 1;
+      if (Math.abs(a.slotBParams[i] - b.slotBParams[i]) > 1e-6) return 1;
+    }
+    return 0;
+  }
+  writeBefore(ringIdx, snap) {
+    this.beforeSlot[ringIdx] = snap.activeSlot | 0;
+    const base = ringIdx * HYDRA_PARAM_COUNT;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      this.beforeA[base + i] = snap.slotAParams[i];
+      this.beforeB[base + i] = snap.slotBParams[i];
+      this.beforeSavedA[base + i] = snap.slotASaved[i];
+      this.beforeSavedB[base + i] = snap.slotBSaved[i];
+    }
+    const mb = ringIdx * 6;
+    this.beforeMeta[mb + 0] = snap.slotAPresetIndex | 0;
+    this.beforeMeta[mb + 1] = snap.slotBPresetIndex | 0;
+    this.beforeMeta[mb + 2] = snap.slotAIsUser | 0;
+    this.beforeMeta[mb + 3] = snap.slotBIsUser | 0;
+    this.beforeMeta[mb + 4] = snap.slotAModified | 0;
+    this.beforeMeta[mb + 5] = snap.slotBModified | 0;
+    this.beforeNameA[ringIdx] = snap.slotAPresetName;
+    this.beforeNameB[ringIdx] = snap.slotBPresetName;
+  }
+  writeAfter(ringIdx, snap) {
+    this.afterSlot[ringIdx] = snap.activeSlot | 0;
+    const base = ringIdx * HYDRA_PARAM_COUNT;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      this.afterA[base + i] = snap.slotAParams[i];
+      this.afterB[base + i] = snap.slotBParams[i];
+      this.afterSavedA[base + i] = snap.slotASaved[i];
+      this.afterSavedB[base + i] = snap.slotBSaved[i];
+    }
+    const mb = ringIdx * 6;
+    this.afterMeta[mb + 0] = snap.slotAPresetIndex | 0;
+    this.afterMeta[mb + 1] = snap.slotBPresetIndex | 0;
+    this.afterMeta[mb + 2] = snap.slotAIsUser | 0;
+    this.afterMeta[mb + 3] = snap.slotBIsUser | 0;
+    this.afterMeta[mb + 4] = snap.slotAModified | 0;
+    this.afterMeta[mb + 5] = snap.slotBModified | 0;
+    this.afterNameA[ringIdx] = snap.slotAPresetName;
+    this.afterNameB[ringIdx] = snap.slotBPresetName;
+  }
+  readBefore(ringIdx, out) {
+    out.activeSlot = this.beforeSlot[ringIdx];
+    const base = ringIdx * HYDRA_PARAM_COUNT;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      out.slotAParams[i] = this.beforeA[base + i];
+      out.slotBParams[i] = this.beforeB[base + i];
+      out.slotASaved[i] = this.beforeSavedA[base + i];
+      out.slotBSaved[i] = this.beforeSavedB[base + i];
+    }
+    const mb = ringIdx * 6;
+    out.slotAPresetIndex = this.beforeMeta[mb + 0];
+    out.slotBPresetIndex = this.beforeMeta[mb + 1];
+    out.slotAIsUser = this.beforeMeta[mb + 2];
+    out.slotBIsUser = this.beforeMeta[mb + 3];
+    out.slotAModified = this.beforeMeta[mb + 4];
+    out.slotBModified = this.beforeMeta[mb + 5];
+    out.slotAPresetName = this.beforeNameA[ringIdx];
+    out.slotBPresetName = this.beforeNameB[ringIdx];
+  }
+  readAfter(ringIdx, out) {
+    out.activeSlot = this.afterSlot[ringIdx];
+    const base = ringIdx * HYDRA_PARAM_COUNT;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      out.slotAParams[i] = this.afterA[base + i];
+      out.slotBParams[i] = this.afterB[base + i];
+      out.slotASaved[i] = this.afterSavedA[base + i];
+      out.slotBSaved[i] = this.afterSavedB[base + i];
+    }
+    const mb = ringIdx * 6;
+    out.slotAPresetIndex = this.afterMeta[mb + 0];
+    out.slotBPresetIndex = this.afterMeta[mb + 1];
+    out.slotAIsUser = this.afterMeta[mb + 2];
+    out.slotBIsUser = this.afterMeta[mb + 3];
+    out.slotAModified = this.afterMeta[mb + 4];
+    out.slotBModified = this.afterMeta[mb + 5];
+    out.slotAPresetName = this.afterNameA[ringIdx];
+    out.slotBPresetName = this.afterNameB[ringIdx];
+  }
+  recordOperation(opKind, paramId, before, after, nowMs) {
+    if (this.isApplying !== 0) return 0;
+    if (this.snapshotsDiffer(before, after) === 0) return 0;
+    if (opKind === HIST_OP_WHEEL && this.cursor > 0 && this.cursor === this.count) {
+      const topIdx = this.slotAt(this.cursor - 1);
+      if (this.opKinds[topIdx] === HIST_OP_WHEEL && this.opParamIds[topIdx] === (paramId | 0) && nowMs >= this.opTimestamps[topIdx] && nowMs - this.opTimestamps[topIdx] <= HYDRA_WHEEL_COALESCE_MS) {
+        this.opTimestamps[topIdx] = nowMs;
+        this.writeAfter(topIdx, after);
+        return 1;
+      }
+    }
+    this.count = this.cursor;
+    let writeIdx = 0;
+    if (this.count < HYDRA_HISTORY_CAPACITY) {
+      writeIdx = this.slotAt(this.count);
+      this.count += 1;
+      this.cursor = this.count;
+    } else {
+      writeIdx = this.head;
+      this.head = (this.head + 1) % HYDRA_HISTORY_CAPACITY;
+      this.count = HYDRA_HISTORY_CAPACITY;
+      this.cursor = HYDRA_HISTORY_CAPACITY;
+    }
+    this.opKinds[writeIdx] = opKind | 0;
+    this.opParamIds[writeIdx] = paramId | 0;
+    this.opTimestamps[writeIdx] = nowMs;
+    this.writeBefore(writeIdx, before);
+    this.writeAfter(writeIdx, after);
+    return 1;
+  }
+  popUndo(outTarget) {
+    if (this.cursor <= 0) return 0;
+    this.cursor -= 1;
+    const ringIdx = this.slotAt(this.cursor);
+    this.readBefore(ringIdx, outTarget);
+    return 1;
+  }
+  popRedo(outTarget) {
+    if (this.cursor >= this.count) return 0;
+    const ringIdx = this.slotAt(this.cursor);
+    this.cursor += 1;
+    this.readAfter(ringIdx, outTarget);
+    return 1;
+  }
+};
+
+// ui/hydra/model/HydraEditorState.ts
+var TWO_PI = Math.PI * 2;
+var HYDRA_MAX_USER_PRESETS = 64;
+var BROWSER_TEXT_NONE = 0;
+var BROWSER_TEXT_SAVE_AS = 1;
+var BROWSER_TEXT_RENAME = 2;
+function sanitizeUiScalePercent(scale) {
+  const s = Math.round(scale);
+  if (s === 75 || s === 90 || s === 100 || s === 110 || s === 125 || s === 150) {
+    return s;
+  }
+  return 100;
+}
+function wrapAngleTwoPi(rad) {
+  if (!Number.isFinite(rad)) return 0;
+  let w = rad % TWO_PI;
+  if (w < 0) w += TWO_PI;
+  if (w >= TWO_PI || w === 0) return 0;
+  return w;
+}
+var HydraEditorState = class {
+  width = 1200;
+  height = 760;
+  // Canonical parameter array indexed by hydra_dsp_param_id (0..37) — mirrors active A/B slot
+  params = new Float64Array(HYDRA_PARAM_COUNT);
+  // Snapshot of the last loaded/imported preset for accurate modified-state tracking
+  savedParams = new Float64Array(HYDRA_PARAM_COUNT);
+  // M3.1 P0: Dual independent A/B comparison slots
+  activeSlot = 0;
+  // 0 = A, 1 = B
+  slotAParams = new Float64Array(HYDRA_PARAM_COUNT);
+  slotBParams = new Float64Array(HYDRA_PARAM_COUNT);
+  slotASaved = new Float64Array(HYDRA_PARAM_COUNT);
+  slotBSaved = new Float64Array(HYDRA_PARAM_COUNT);
+  slotAPresetIndex = 0;
+  slotBPresetIndex = 0;
+  slotAIsUser = 0;
+  slotBIsUser = 0;
+  slotAModified = 0;
+  slotBModified = 0;
+  slotAPresetName = "Init Studio Tape";
+  slotBPresetName = "Init Studio Tape";
+  // M3.1 P0: Bounded 64-op Undo/Redo history (per-instance)
+  history = new HydraWorkflowHistory();
+  // M3.1 P0: Preset-recall Parameter Locks (outside canonical DSP ABI)
+  mixLock = 0;
+  // Locks HYDRA_PARAM_DRY_WET (ID 14) on preset recall only
+  tempoLock = 0;
+  // Locks BPM (17), Musical Grid (18), Reverse Division (37) on preset recall only
+  // Plugin-level bypass (AudioWorklet / VST3 smooth clickless bypass, distinct from delayActive)
+  bypassed = 0;
+  // Read-only host routing state (NOT a DSP param, NOT serialized in presets):
+  // 0 = Active/Native DSP connected, 1 = Web Audio Standby, 2 = Web DSP Chain Disconnected
+  hostRoutingState = 0;
+  // UI view state (mirrors active A/B slot preset metadata)
+  activeTab = HYDRA_TAB_ECHO;
+  presetIndex = 0;
+  presetIsUser = 0;
+  presetName = "Init Studio Tape";
+  presetModified = 0;
+  // M3.1 P1: Host-synced User Preset Library metadata (up to 64 entries)
+  userPresetCount = 0;
+  userPresetNames = [];
+  userPresetCategories = [];
+  // M3.1 P1: Compact Preset Browser Overlay state
+  browserOpen = 0;
+  browserSearch = "";
+  browserSearchFocused = 0;
+  browserScroll = 0;
+  browserTextMode = BROWSER_TEXT_NONE;
+  browserTextBuffer = "";
+  browserTextTargetUserIdx = -1;
+  browserConfirmDeleteIdx = -1;
+  browserStatusMsg = "";
+  browserStatusUntilMs = 0;
+  pendingHostText = "";
+  // M3.1 P1: Inline Numeric Parameter Entry state
+  numericParamId = -1;
+  numericText = "";
+  numericBoxX = 0;
+  numericBoxY = 0;
+  numericBoxW = 78;
+  numericErrorUntilMs = 0;
+  // M3.1 P2: Compact Settings & UI Scaling state
+  settingsOpen = 0;
+  uiScalePercent = 100;
+  // Pointer interaction state
+  hoverKind = 0;
+  hoverTargetId = -1;
+  hoverAux = 0;
+  dragKind = 0;
+  dragParamId = -1;
+  dragStartY = 0;
+  dragLastY = 0;
+  dragFine = 0;
+  pressKind = 0;
+  pressTargetId = -1;
+  pressAux = 0;
+  // Last click timestamp for portable double-click detection (host-supplied ms)
+  lastClickTimeMs = -1e4;
+  lastClickKind = 0;
+  lastClickTargetId = -1;
+  // Host-driven transport & DSP telemetry (read-only visual state; never emitted back)
+  hostTimeMs = 0;
+  transportBpm = 120;
+  transportPlaying = 0;
+  transportBeatPhase = 0;
+  tapStatus = 0;
+  // 0=idle, 1=acquiring, 2=locked, 3=rejected
+  tapFlashUntilMs = 0;
+  reverseClamped = 0;
+  reverseRequestedMs = 0;
+  reverseEffectiveMs = 0;
+  // Coherent electromechanical tape transport animation state.
+  animationPaused = 0;
+  leftReelAngleRad = 0.2;
+  rightReelAngleRad = 0.85;
+  leftTensionRollerAngleRad = 0.4;
+  rightTensionRollerAngleRad = 1.65;
+  guideRollerAngleRad = 0.95;
+  capstanAngleRad = 2.15;
+  pinchRollerAngleRad = 1.25;
+  tapeDashOffset = 0;
+  lastLinearTapeVelPxPerSec = 0;
+  lastAnimTimeMs = -1;
+  // Invalidation tracking
+  dirty = new DirtyRect();
+  constructor() {
+    for (let i = 0; i < HYDRA_MAX_USER_PRESETS; i++) {
+      this.userPresetNames.push("");
+      this.userPresetCategories.push("User");
+    }
+    this.loadDefaults();
+  }
+  loadDefaults() {
+    const defName = HYDRA_FACTORY_PRESETS[0].name;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      const v = HYDRA_PARAM_CATALOG[i].defaultValue;
+      this.params[i] = v;
+      this.savedParams[i] = v;
+      this.slotAParams[i] = v;
+      this.slotBParams[i] = v;
+      this.slotASaved[i] = v;
+      this.slotBSaved[i] = v;
+    }
+    this.activeSlot = 0;
+    this.presetIndex = 0;
+    this.presetIsUser = 0;
+    this.presetName = defName;
+    this.presetModified = 0;
+    this.slotAPresetIndex = 0;
+    this.slotBPresetIndex = 0;
+    this.slotAIsUser = 0;
+    this.slotBIsUser = 0;
+    this.slotAModified = 0;
+    this.slotBModified = 0;
+    this.slotAPresetName = defName;
+    this.slotBPresetName = defName;
+    this.history.clear();
+    this.dirty.markFull(this.width, this.height);
+  }
+  /** Syncs current active working fields (`params`, `savedParams`, preset meta) back into active A/B backing slot. */
+  flushActiveToSlot() {
+    if (this.activeSlot === 0) {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotAParams[i] = this.params[i];
+        this.slotASaved[i] = this.savedParams[i];
+      }
+      this.slotAPresetIndex = this.presetIndex;
+      this.slotAIsUser = this.presetIsUser;
+      this.slotAModified = this.presetModified;
+      this.slotAPresetName = this.presetName;
+    } else {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotBParams[i] = this.params[i];
+        this.slotBSaved[i] = this.savedParams[i];
+      }
+      this.slotBPresetIndex = this.presetIndex;
+      this.slotBIsUser = this.presetIsUser;
+      this.slotBModified = this.presetModified;
+      this.slotBPresetName = this.presetName;
+    }
+  }
+  /** Loads backing A/B slot into active working fields (`params`, `savedParams`, preset meta). */
+  loadActiveFromSlot() {
+    if (this.activeSlot === 0) {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.params[i] = this.slotAParams[i];
+        this.savedParams[i] = this.slotASaved[i];
+      }
+      this.presetIndex = this.slotAPresetIndex;
+      this.presetIsUser = this.slotAIsUser;
+      this.presetModified = this.slotAModified;
+      this.presetName = this.slotAPresetName;
+    } else {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.params[i] = this.slotBParams[i];
+        this.savedParams[i] = this.slotBSaved[i];
+      }
+      this.presetIndex = this.slotBPresetIndex;
+      this.presetIsUser = this.slotBIsUser;
+      this.presetModified = this.slotBModified;
+      this.presetName = this.slotBPresetName;
+    }
+    this.transportBpm = this.params[HYDRA_PARAM_BPM];
+  }
+  captureHistorySnapshot(out) {
+    this.flushActiveToSlot();
+    out.activeSlot = this.activeSlot;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      out.slotAParams[i] = this.slotAParams[i];
+      out.slotBParams[i] = this.slotBParams[i];
+      out.slotASaved[i] = this.slotASaved[i];
+      out.slotBSaved[i] = this.slotBSaved[i];
+    }
+    out.slotAPresetIndex = this.slotAPresetIndex;
+    out.slotBPresetIndex = this.slotBPresetIndex;
+    out.slotAIsUser = this.slotAIsUser;
+    out.slotBIsUser = this.slotBIsUser;
+    out.slotAModified = this.slotAModified;
+    out.slotBModified = this.slotBModified;
+    out.slotAPresetName = this.slotAPresetName;
+    out.slotBPresetName = this.slotBPresetName;
+  }
+  restoreHistorySnapshot(snap) {
+    this.activeSlot = snap.activeSlot === 1 ? 1 : 0;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      this.slotAParams[i] = snap.slotAParams[i];
+      this.slotBParams[i] = snap.slotBParams[i];
+      this.slotASaved[i] = snap.slotASaved[i];
+      this.slotBSaved[i] = snap.slotBSaved[i];
+    }
+    this.slotAPresetIndex = snap.slotAPresetIndex;
+    this.slotBPresetIndex = snap.slotBPresetIndex;
+    this.slotAIsUser = snap.slotAIsUser;
+    this.slotBIsUser = snap.slotBIsUser;
+    this.slotAModified = snap.slotAModified;
+    this.slotBModified = snap.slotBModified;
+    this.slotAPresetName = snap.slotAPresetName;
+    this.slotBPresetName = snap.slotBPresetName;
+    this.loadActiveFromSlot();
+    this.dirty.markFull(this.width, this.height);
+  }
+  switchAbSlot(targetSlot) {
+    const next = targetSlot === 1 ? 1 : 0;
+    if (next === this.activeSlot) return 0;
+    this.flushActiveToSlot();
+    this.activeSlot = next;
+    this.loadActiveFromSlot();
+    this.dirty.markFull(this.width, this.height);
+    return 1;
+  }
+  copyActiveSlotToInactive() {
+    this.flushActiveToSlot();
+    if (this.activeSlot === 0) {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotBParams[i] = this.slotAParams[i];
+        this.slotBSaved[i] = this.slotASaved[i];
+      }
+      this.slotBPresetIndex = this.slotAPresetIndex;
+      this.slotBIsUser = this.slotAIsUser;
+      this.slotBModified = this.slotAModified;
+      this.slotBPresetName = this.slotAPresetName;
+    } else {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotAParams[i] = this.slotBParams[i];
+        this.slotASaved[i] = this.slotBSaved[i];
+      }
+      this.slotAPresetIndex = this.slotBPresetIndex;
+      this.slotAIsUser = this.slotBIsUser;
+      this.slotAModified = this.slotBModified;
+      this.slotAPresetName = this.slotBPresetName;
+    }
+    this.dirty.markFull(this.width, this.height);
+    return 1;
+  }
+  isParamLockedOnPresetRecall(paramId) {
+    if (this.mixLock !== 0 && paramId === HYDRA_PARAM_DRY_WET) {
+      return true;
+    }
+    if (this.tempoLock !== 0 && (paramId === HYDRA_PARAM_BPM || paramId === HYDRA_PARAM_HEADS_MUSICAL || paramId === HYDRA_PARAM_REVERSE_DIVISION)) {
+      return true;
+    }
+    return false;
+  }
+  getParam(paramId) {
+    const id = paramId | 0;
+    if (id < 0 || id >= HYDRA_PARAM_COUNT) return 0;
+    return this.params[id];
+  }
+  recomputePresetModified() {
+    let diff = 0;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      if (i === HYDRA_PARAM_RESET) continue;
+      if (Math.abs(this.params[i] - this.savedParams[i]) > 1e-4) {
+        diff = 1;
+        break;
+      }
+    }
+    this.presetModified = diff;
+    if (this.activeSlot === 0) {
+      this.slotAModified = diff;
+    } else {
+      this.slotBModified = diff;
+    }
+  }
+  setParamInternal(paramId, rawValue, markModified) {
+    const desc = getHydraParamDescriptor(paramId);
+    if (!desc) return 0;
+    const sanitized = paramId === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(rawValue) : desc.sanitize(rawValue);
+    const prev = this.params[paramId];
+    if (Math.abs(prev - sanitized) < 1e-7) return 0;
+    this.params[paramId] = sanitized;
+    if (this.activeSlot === 0) {
+      this.slotAParams[paramId] = sanitized;
+    } else {
+      this.slotBParams[paramId] = sanitized;
+    }
+    if (paramId === HYDRA_PARAM_BPM) {
+      this.transportBpm = sanitized;
+    }
+    if (paramId === HYDRA_PARAM_FREEZE) {
+      this.lastAnimTimeMs = -1;
+    }
+    if (markModified) {
+      this.recomputePresetModified();
+    }
+    this.dirty.markFull(this.width, this.height);
+    return 1;
+  }
+  /** Applies a factory preset index to the active slot, respecting Mix Lock & Tempo Lock. */
+  applyPresetIndex(index) {
+    const count = HYDRA_FACTORY_PRESETS.length;
+    if (count === 0) return 0;
+    let wrapped = index % count;
+    if (wrapped < 0) wrapped += count;
+    const preset = HYDRA_FACTORY_PRESETS[wrapped];
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      const v = this.isParamLockedOnPresetRecall(i) ? this.params[i] : preset.values[i];
+      this.params[i] = v;
+      this.savedParams[i] = v;
+    }
+    this.transportBpm = this.params[HYDRA_PARAM_BPM];
+    this.presetIndex = wrapped;
+    this.presetIsUser = 0;
+    this.presetName = preset.name;
+    this.presetModified = 0;
+    this.flushActiveToSlot();
+    this.dirty.markFull(this.width, this.height);
+    return 1;
+  }
+  /** Applies a user preset (values + metadata) to the active slot, respecting Mix Lock & Tempo Lock. */
+  applyUserPresetSnapshot(values, userIndex, presetLabel, respectLocks) {
+    const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
+    for (let i = 0; i < n; i++) {
+      if (i === HYDRA_PARAM_RESET) {
+        this.params[i] = 0;
+        this.savedParams[i] = 0;
+        continue;
+      }
+      let v = this.params[i];
+      if (!respectLocks || !this.isParamLockedOnPresetRecall(i)) {
+        const desc = HYDRA_PARAM_CATALOG[i];
+        v = i === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(values[i]) : desc.sanitize(values[i]);
+      }
+      this.params[i] = v;
+      this.savedParams[i] = v;
+    }
+    this.transportBpm = this.params[HYDRA_PARAM_BPM];
+    if (userIndex >= 0) {
+      this.presetIndex = userIndex;
+      this.presetIsUser = 1;
+    } else {
+      this.presetIsUser = 0;
+    }
+    if (presetLabel.length > 0) {
+      this.presetName = presetLabel;
+    }
+    this.presetModified = 0;
+    this.flushActiveToSlot();
+    this.dirty.markFull(this.width, this.height);
+  }
+  /** Non-locked full project snapshot restore (DAW setState / JSON import). */
+  applySnapshotArray(values, presetLabel) {
+    const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
+    for (let i = 0; i < n; i++) {
+      const desc = HYDRA_PARAM_CATALOG[i];
+      const v = i === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(values[i]) : desc.sanitize(values[i]);
+      this.params[i] = v;
+      this.savedParams[i] = v;
+    }
+    this.transportBpm = this.params[HYDRA_PARAM_BPM];
+    if (presetLabel.length > 0) {
+      this.presetName = presetLabel;
+    }
+    this.presetModified = 0;
+    this.flushActiveToSlot();
+    this.dirty.markFull(this.width, this.height);
+  }
+  getTotalPresetCount() {
+    return HYDRA_FACTORY_PRESETS.length + this.userPresetCount;
+  }
+  getUnifiedPresetSlotIndex() {
+    if (this.presetIsUser !== 0) {
+      return HYDRA_FACTORY_PRESETS.length + this.presetIndex;
+    }
+    return this.presetIndex;
+  }
+  setBrowserStatus(msg, durationMs) {
+    this.browserStatusMsg = msg;
+    this.browserStatusUntilMs = this.hostTimeMs + durationMs;
+    this.dirty.markFull(this.width, this.height);
+  }
+  /**
+   * Sets deterministic static poses for visual screenshot comparison harnesses.
+   * Never invoked during live animation.
+   */
+  syncRollersToPose(leftReelRad, rightReelRad) {
+    this.leftReelAngleRad = wrapAngleTwoPi(leftReelRad);
+    this.rightReelAngleRad = wrapAngleTwoPi(rightReelRad);
+    this.leftTensionRollerAngleRad = wrapAngleTwoPi(leftReelRad * 2);
+    this.rightTensionRollerAngleRad = wrapAngleTwoPi(rightReelRad * 2);
+    this.guideRollerAngleRad = wrapAngleTwoPi(leftReelRad * 3);
+    this.capstanAngleRad = wrapAngleTwoPi(rightReelRad * 3);
+    this.pinchRollerAngleRad = wrapAngleTwoPi(-rightReelRad * 2);
+  }
+  resetAnimationClock() {
+    this.lastAnimTimeMs = -1;
+  }
+  computeLinearTapeVelocity() {
+    if (this.animationPaused !== 0) return 0;
+    if (this.bypassed !== 0) return 0;
+    if (this.hostRoutingState === 2) return 0;
+    if (this.params[HYDRA_PARAM_FREEZE] >= 0.5) return 0;
+    const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
+    const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
+    const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1 : 1;
+    const motorScale = isDelayOn ? 1 : 0.25;
+    return (30 + speedNorm * 116) * motorScale * dir;
+  }
+  advanceAnimation(nowMs) {
+    if (!Number.isFinite(nowMs)) return 0;
+    this.hostTimeMs = nowMs;
+    const linearTapeVel = this.computeLinearTapeVelocity();
+    this.lastLinearTapeVelPxPerSec = linearTapeVel;
+    if (linearTapeVel === 0) {
+      this.lastAnimTimeMs = nowMs;
+      return 0;
+    }
+    if (this.lastAnimTimeMs < 0) {
+      this.lastAnimTimeMs = nowMs;
+      return 0;
+    }
+    const dtMs = nowMs - this.lastAnimTimeMs;
+    this.lastAnimTimeMs = nowMs;
+    if (dtMs <= 0 || dtMs > 500) return 0;
+    const dtSec = dtMs * 1e-3;
+    this.leftReelAngleRad = wrapAngleTwoPi(
+      this.leftReelAngleRad - linearTapeVel / SUPPLY_PACK_R * dtSec
+    );
+    this.rightReelAngleRad = wrapAngleTwoPi(
+      this.rightReelAngleRad - linearTapeVel / TAKEUP_PACK_R * dtSec
+    );
+    this.leftTensionRollerAngleRad = wrapAngleTwoPi(
+      this.leftTensionRollerAngleRad - linearTapeVel / LEFT_TENSION_ROLLER_R * dtSec
+    );
+    this.rightTensionRollerAngleRad = wrapAngleTwoPi(
+      this.rightTensionRollerAngleRad - linearTapeVel / RIGHT_TENSION_ROLLER_R * dtSec
+    );
+    this.guideRollerAngleRad = wrapAngleTwoPi(
+      this.guideRollerAngleRad - linearTapeVel / GUIDE_ROLLER_R * dtSec
+    );
+    this.capstanAngleRad = wrapAngleTwoPi(
+      this.capstanAngleRad - linearTapeVel / CAPSTAN_R * dtSec
+    );
+    this.pinchRollerAngleRad = wrapAngleTwoPi(
+      this.pinchRollerAngleRad + linearTapeVel / PINCH_ROLLER_R * dtSec
+    );
+    const dashPeriod = 24;
+    let nextDash = (this.tapeDashOffset + linearTapeVel * dtSec) % dashPeriod;
+    if (nextDash < 0) nextDash += dashPeriod;
+    if (nextDash >= dashPeriod || nextDash === 0) nextDash = 0;
+    this.tapeDashOffset = nextDash;
+    this.dirty.markRect(14, 88, 766, 272);
+    return 1;
+  }
+};
+
+// ui/hydra/components/HydraWorkflowOverlays.ts
+var BROWSER_VISIBLE_ROWS = 9;
+var UI_SCALE_PRESETS = [75, 90, 100, 110, 125, 150];
+var FACTORY_CATEGORIES = ["Studio", "Dub Echo", "Slapback", "Lo-Fi", "Reverse", "Warp", "Reverb"];
+function getFactoryCategory(idx) {
+  if (idx >= 0 && idx < FACTORY_CATEGORIES.length) return FACTORY_CATEGORIES[idx];
+  return "Factory";
+}
+function containsCaseInsensitive(haystack, needle) {
+  const nLen = needle.length;
+  if (nLen === 0) return true;
+  const hLen = haystack.length;
+  if (nLen > hLen) return false;
+  for (let i = 0; i <= hLen - nLen; i++) {
+    let matched = true;
+    for (let j = 0; j < nLen; j++) {
+      let hc = haystack.charCodeAt(i + j);
+      let nc = needle.charCodeAt(j);
+      if (hc >= 65 && hc <= 90) hc += 32;
+      if (nc >= 65 && nc <= 90) nc += 32;
+      if (hc !== nc) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+function truncateLabel(text, maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 3) return text.slice(0, maxChars);
+  return text.slice(0, maxChars - 2) + "..";
+}
+function drawMicroKey(cmd, x, y, w, h, label, active, hovered, pressed, enabled, accent, fontSize = 7.6) {
+  const bg = !enabled ? WH_CHARCOAL_DEEP : active ? WH_CHARCOAL : hovered ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP;
+  const travel = pressed && enabled ? 0.8 : 0;
+  cmd.fillRoundedRect(x, y + travel, w, h - travel, WH_RADIUS_CONTROL, bg);
+  const border = !enabled ? WH_DARK_BORDER : active ? accent : hovered ? WH_ORANGE : WH_CAVITY_BEZEL;
+  cmd.strokeRoundedRect(x, y + travel, w, h - travel, WH_RADIUS_CONTROL, active ? 1.15 : 0.9, border);
+  const textCol = !enabled ? WH_WARM_GRAY : active ? accent : WH_INK_LIGHT;
+  cmd.drawText(label, x + w * 0.5, y + h * 0.5 + fontSize * 0.36 + travel * 0.5, fontSize, textCol, TEXT_ALIGN_CENTER, 1, 1);
+}
+function drawPadlockGlyph(cmd, cx, cy, locked, color) {
+  const shackleY = locked ? cy - 1.2 : cy - 2.4;
+  cmd.drawArc(cx, shackleY, 2.4, Math.PI, Math.PI * 2, 1.25, color);
+  cmd.fillRoundedRect(cx - 3.4, cy - 1, 6.8, 5.2, 1, color);
+}
+function drawCompactLockBadge(cmd, hits, state, hitKind, x, y, w, h, locked, label) {
+  const hovered = state.hoverKind === hitKind;
+  const pressed = state.pressKind === hitKind;
+  hits.addRect(hitKind, 0, 0, x, y, w, h);
+  const bg = locked ? WH_CHARCOAL : hovered ? WH_PANEL_SUB : WH_PANEL_LIGHT;
+  const border = locked ? WH_AMBER : hovered ? WH_ORANGE : WH_BORDER_STRONG;
+  const fg = locked ? WH_AMBER : hovered ? WH_INK_BLACK : WH_INK_MUTED;
+  const travel = pressed ? 0.6 : 0;
+  cmd.fillRoundedRect(x, y + travel, w, h, WH_RADIUS_CONTROL, bg);
+  cmd.strokeRoundedRect(x, y + travel, w, h, WH_RADIUS_CONTROL, locked ? 1.05 : 0.85, border);
+  drawPadlockGlyph(cmd, x + 9, y + h * 0.5 + 0.5 + travel, locked, fg);
+  cmd.drawText(label, x + 16.5, y + h * 0.5 + 2.8 + travel, 6.8, fg, TEXT_ALIGN_LEFT, 1, 1);
+}
+function drawHeaderWorkflowControls(cmd, hits, state) {
+  const aActive = state.activeSlot === 0;
+  hits.addRect(HIT_AB_SLOT, 0, 0, AB_A_X, AB_A_Y, AB_A_W, AB_A_H);
+  drawMicroKey(
+    cmd,
+    AB_A_X,
+    AB_A_Y,
+    AB_A_W,
+    AB_A_H,
+    state.slotAModified !== 0 ? "A*" : "A",
+    aActive,
+    state.hoverKind === HIT_AB_SLOT && state.hoverTargetId === 0,
+    state.pressKind === HIT_AB_SLOT && state.pressTargetId === 0,
+    true,
+    WH_AMBER,
+    7.8
+  );
+  const bActive = state.activeSlot === 1;
+  hits.addRect(HIT_AB_SLOT, 1, 0, AB_B_X, AB_B_Y, AB_B_W, AB_B_H);
+  drawMicroKey(
+    cmd,
+    AB_B_X,
+    AB_B_Y,
+    AB_B_W,
+    AB_B_H,
+    state.slotBModified !== 0 ? "B*" : "B",
+    bActive,
+    state.hoverKind === HIT_AB_SLOT && state.hoverTargetId === 1,
+    state.pressKind === HIT_AB_SLOT && state.pressTargetId === 1,
+    true,
+    WH_AMBER,
+    7.8
+  );
+  hits.addRect(HIT_AB_COPY, 0, 0, AB_COPY_X, AB_COPY_Y, AB_COPY_W, AB_COPY_H);
+  drawMicroKey(
+    cmd,
+    AB_COPY_X,
+    AB_COPY_Y,
+    AB_COPY_W,
+    AB_COPY_H,
+    aActive ? "A>B" : "B>A",
+    false,
+    state.hoverKind === HIT_AB_COPY,
+    state.pressKind === HIT_AB_COPY,
+    true,
+    WH_ORANGE,
+    7.4
+  );
+  const canUndo = state.history.canUndo() !== 0;
+  const canRedo = state.history.canRedo() !== 0;
+  hits.addRect(HIT_UNDO, 0, 0, UNDO_BTN_X, UNDO_BTN_Y, UNDO_BTN_W, UNDO_BTN_H);
+  drawMicroKey(
+    cmd,
+    UNDO_BTN_X,
+    UNDO_BTN_Y,
+    UNDO_BTN_W,
+    UNDO_BTN_H,
+    "UNDO",
+    false,
+    state.hoverKind === HIT_UNDO,
+    state.pressKind === HIT_UNDO,
+    canUndo,
+    WH_ORANGE,
+    7.2
+  );
+  hits.addRect(HIT_REDO, 0, 0, REDO_BTN_X, REDO_BTN_Y, REDO_BTN_W, REDO_BTN_H);
+  drawMicroKey(
+    cmd,
+    REDO_BTN_X,
+    REDO_BTN_Y,
+    REDO_BTN_W,
+    REDO_BTN_H,
+    "REDO",
+    false,
+    state.hoverKind === HIT_REDO,
+    state.pressKind === HIT_REDO,
+    canRedo,
+    WH_ORANGE,
+    7.2
+  );
+  const setOpen = state.settingsOpen !== 0;
+  const setHover = state.hoverKind === HIT_SETTINGS_BTN;
+  const setPress = state.pressKind === HIT_SETTINGS_BTN;
+  hits.addRect(HIT_SETTINGS_BTN, 0, 0, SETTINGS_BTN_X, SETTINGS_BTN_Y, SETTINGS_BTN_W, SETTINGS_BTN_H);
+  const travelY = setPress ? 1.2 : 0;
+  const sy = SETTINGS_BTN_Y + travelY;
+  const sh = SETTINGS_BTN_H - travelY;
+  cmd.fillRoundedRect(
+    SETTINGS_BTN_X,
+    sy,
+    SETTINGS_BTN_W,
+    sh,
+    WH_RADIUS_CONTROL,
+    setOpen ? WH_CHARCOAL : setHover ? WH_GRAPHITE_CAP_HOVER : WH_GRAPHITE_CAP
+  );
+  cmd.strokeRoundedRect(
+    SETTINGS_BTN_X,
+    sy,
+    SETTINGS_BTN_W,
+    sh,
+    WH_RADIUS_CONTROL,
+    setOpen ? 1.2 : 0.95,
+    setOpen ? WH_AMBER : setHover ? WH_ORANGE : WH_CAVITY_BEZEL
+  );
+  const gx = SETTINGS_BTN_X + SETTINGS_BTN_W * 0.5;
+  const gy = sy + 13;
+  const gearCol = setOpen ? WH_AMBER : setHover ? WH_ORANGE_LIT : WH_INK_LIGHT;
+  for (let t = 0; t < 3; t++) {
+    const a = t * Math.PI / 3;
+    const dx = Math.cos(a) * 5.8;
+    const dy = Math.sin(a) * 5.8;
+    cmd.drawLine(gx - dx, gy - dy, gx + dx, gy + dy, 1.6, gearCol);
+  }
+  cmd.strokeCircle(gx, gy, 3.6, 1.4, gearCol);
+  cmd.fillCircle(gx, gy, 1.7, setOpen ? WH_CHARCOAL : WH_GRAPHITE_CAP);
+  cmd.drawText(
+    String(state.uiScalePercent) + "%",
+    gx,
+    sy + sh - 5,
+    6.8,
+    setOpen ? WH_AMBER : WH_INK_LIGHT_MUTED,
+    TEXT_ALIGN_CENTER,
+    1,
+    1
+  );
+}
+function countFilteredPresets(state) {
+  let total = 0;
+  const q = state.browserSearch;
+  const fCount = HYDRA_FACTORY_PRESETS.length;
+  for (let i = 0; i < fCount; i++) {
+    const p = HYDRA_FACTORY_PRESETS[i];
+    if (containsCaseInsensitive(p.name, q) || containsCaseInsensitive(getFactoryCategory(i), q)) {
+      total += 1;
+    }
+  }
+  for (let u = 0; u < state.userPresetCount; u++) {
+    if (containsCaseInsensitive(state.userPresetNames[u], q) || containsCaseInsensitive(state.userPresetCategories[u], q)) {
+      total += 1;
+    }
+  }
+  return total;
+}
+function drawPresetBrowserOverlay(cmd, hits, state) {
+  hits.addRect(HIT_OVERLAY_BACKDROP, 0, 0, 0, 0, state.width, state.height);
+  const x = BROWSER_X;
+  const y = BROWSER_Y;
+  const w = BROWSER_W;
+  const h = BROWSER_H;
+  cmd.fillRoundedRect(x + 4, y + 6, w, h, WH_RADIUS_PANEL, WH_SHADOW_MED);
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_PANEL, WH_CHARCOAL);
+  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_PANEL, 1.35, WH_ORANGE);
+  hits.addRect(HIT_PRESET_ACTION, 0, 0, x, y, w, h);
+  cmd.fillRoundedRect(x + 2, y + 2, w - 4, 30, 2, WH_CHARCOAL_DEEP);
+  cmd.drawText("PRESET LIBRARY", x + 12, y + 21, 9.6, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
+  const slotBadge = state.activeSlot === 0 ? "SLOT A" : "SLOT B";
+  cmd.drawText(slotBadge, x + 132, y + 21, 8.2, WH_AMBER, TEXT_ALIGN_LEFT, 1, 1);
+  const closeX = x + w - 28;
+  const closeY = y + 7;
+  hits.addRect(HIT_PRESET_ACTION, 0, PRESET_ACT_CLOSE, closeX, closeY, 20, 20);
+  drawMicroKey(
+    cmd,
+    closeX,
+    closeY,
+    20,
+    20,
+    "X",
+    false,
+    state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_CLOSE,
+    false,
+    true,
+    WH_ORANGE,
+    8.5
+  );
+  const searchX = x + 12;
+  const searchY = y + 38;
+  const searchW = w - 24;
+  const searchH = 26;
+  const searchActive = state.browserSearchFocused !== 0 && state.browserTextMode === BROWSER_TEXT_NONE;
+  hits.addRect(HIT_PRESET_SEARCH, 0, 0, searchX, searchY, searchW, searchH);
+  cmd.fillRoundedRect(searchX, searchY, searchW, searchH, WH_RADIUS_CONTROL, WH_CHARCOAL_DEEP);
+  cmd.strokeRoundedRect(
+    searchX,
+    searchY,
+    searchW,
+    searchH,
+    WH_RADIUS_CONTROL,
+    searchActive ? 1.2 : 0.9,
+    searchActive ? WH_AMBER : WH_DARK_BORDER
+  );
+  const searchText = state.browserSearch.length > 0 ? state.browserSearch + (searchActive ? "|" : "") : searchActive ? "|" : "Filter presets by name or category...";
+  cmd.drawText(
+    searchText,
+    searchX + 9,
+    searchY + 17,
+    9,
+    state.browserSearch.length > 0 || searchActive ? WH_INK_LIGHT : WH_INK_LIGHT_MUTED,
+    TEXT_ALIGN_LEFT,
+    0,
+    1
+  );
+  const actY = y + 70;
+  const actH = 24;
+  const actGap = 6;
+  const actW = (searchW - actGap * 3) / 4;
+  const actCodes = [PRESET_ACT_SAVE, PRESET_ACT_SAVE_AS, PRESET_ACT_IMPORT, PRESET_ACT_EXPORT];
+  const actLabels = ["SAVE", "SAVE AS", "IMPORT", "EXPORT"];
+  for (let i = 0; i < 4; i++) {
+    const ax = searchX + i * (actW + actGap);
+    const code = actCodes[i];
+    hits.addRect(HIT_PRESET_ACTION, 0, code, ax, actY, actW, actH);
+    drawMicroKey(
+      cmd,
+      ax,
+      actY,
+      actW,
+      actH,
+      actLabels[i],
+      i === 0 && state.presetModified !== 0,
+      state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === code,
+      state.pressKind === HIT_PRESET_ACTION && state.pressAux === code,
+      true,
+      WH_AMBER,
+      7.8
+    );
+  }
+  let listTopY = actY + actH + 8;
+  if (state.browserTextMode !== BROWSER_TEXT_NONE) {
+    const promptH = 34;
+    cmd.fillRoundedRect(searchX, listTopY, searchW, promptH, WH_RADIUS_CONTROL, WH_CHARCOAL_DEEP);
+    cmd.strokeRoundedRect(searchX, listTopY, searchW, promptH, WH_RADIUS_CONTROL, 1.2, WH_AMBER);
+    const promptTag = state.browserTextMode === BROWSER_TEXT_SAVE_AS ? "NAME:" : "RENAME:";
+    cmd.drawText(promptTag, searchX + 8, listTopY + 21, 8.2, WH_AMBER, TEXT_ALIGN_LEFT, 1, 1);
+    cmd.drawText(
+      truncateLabel(state.browserTextBuffer, 26) + "|",
+      searchX + 58,
+      listTopY + 21,
+      9.4,
+      WH_INK_LIGHT,
+      TEXT_ALIGN_LEFT,
+      1,
+      1
+    );
+    const okX = searchX + searchW - 96;
+    const cancelX = searchX + searchW - 48;
+    hits.addRect(HIT_PRESET_ACTION, 0, PRESET_ACT_COMMIT_TEXT, okX, listTopY + 6, 42, 22);
+    drawMicroKey(cmd, okX, listTopY + 6, 42, 22, "OK", true, state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_COMMIT_TEXT, false, true, WH_OLIVE, 7.6);
+    hits.addRect(HIT_PRESET_ACTION, 0, PRESET_ACT_CANCEL_TEXT, cancelX, listTopY + 6, 42, 22);
+    drawMicroKey(cmd, cancelX, listTopY + 6, 42, 22, "ESC", false, state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_CANCEL_TEXT, false, true, WH_ORANGE, 7.6);
+    listTopY += promptH + 6;
+  } else if (state.browserConfirmDeleteIdx >= 0 && state.browserConfirmDeleteIdx < state.userPresetCount) {
+    const delH = 34;
+    cmd.fillRoundedRect(searchX, listTopY, searchW, delH, WH_RADIUS_CONTROL, WH_CHARCOAL_DEEP);
+    cmd.strokeRoundedRect(searchX, listTopY, searchW, delH, WH_RADIUS_CONTROL, 1.2, WH_LOGO_RED);
+    const targetName = truncateLabel(state.userPresetNames[state.browserConfirmDeleteIdx], 18);
+    cmd.drawText('DELETE "' + targetName + '"?', searchX + 8, listTopY + 21, 8.4, WH_AMBER, TEXT_ALIGN_LEFT, 1, 1);
+    const yesX = searchX + searchW - 108;
+    const noX = searchX + searchW - 50;
+    hits.addRect(HIT_PRESET_ACTION, state.browserConfirmDeleteIdx, PRESET_ACT_CONFIRM_DEL, yesX, listTopY + 6, 52, 22);
+    drawMicroKey(cmd, yesX, listTopY + 6, 52, 22, "DELETE", true, state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_CONFIRM_DEL, false, true, WH_LOGO_RED, 7.4);
+    hits.addRect(HIT_PRESET_ACTION, 0, PRESET_ACT_CANCEL_DEL, noX, listTopY + 6, 44, 22);
+    drawMicroKey(cmd, noX, listTopY + 6, 44, 22, "KEEP", false, state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_CANCEL_DEL, false, true, WH_ORANGE, 7.4);
+    listTopY += delH + 6;
+  }
+  const footerH = 32;
+  const availH = y + h - footerH - listTopY - 6;
+  const rowH = 28;
+  const maxVisible = Math.max(4, Math.min(BROWSER_VISIBLE_ROWS, Math.floor(availH / rowH)));
+  const q = state.browserSearch;
+  const totalMatches = countFilteredPresets(state);
+  const maxScroll = totalMatches > maxVisible ? totalMatches - maxVisible : 0;
+  if (state.browserScroll > maxScroll) state.browserScroll = maxScroll;
+  if (state.browserScroll < 0) state.browserScroll = 0;
+  const listW = totalMatches > maxVisible ? searchW - 22 : searchW;
+  let matchIdx = 0;
+  let drawn = 0;
+  const fCount = HYDRA_FACTORY_PRESETS.length;
+  for (let i = 0; i < fCount; i++) {
+    const p = HYDRA_FACTORY_PRESETS[i];
+    const cat = getFactoryCategory(i);
+    if (!containsCaseInsensitive(p.name, q) && !containsCaseInsensitive(cat, q)) continue;
+    if (matchIdx >= state.browserScroll && drawn < maxVisible) {
+      const ry = listTopY + drawn * rowH;
+      const selected = state.presetIsUser === 0 && state.presetIndex === i;
+      const hovered = state.hoverKind === HIT_PRESET_ROW && state.hoverTargetId === i && state.hoverAux === 0;
+      hits.addRect(HIT_PRESET_ROW, i, 0, searchX, ry, listW, rowH - 2);
+      cmd.fillRoundedRect(
+        searchX,
+        ry,
+        listW,
+        rowH - 2,
+        1.5,
+        selected ? WH_GRAPHITE_CAP_HOVER : hovered ? WH_GRAPHITE_CAP : WH_CHARCOAL_DEEP
+      );
+      if (selected) {
+        cmd.strokeRoundedRect(searchX, ry, listW, rowH - 2, 1.5, 1, state.presetModified !== 0 ? WH_AMBER : WH_ORANGE);
+      }
+      cmd.drawText("FAC", searchX + 8, ry + 17, 7.2, WH_ORANGE, TEXT_ALIGN_LEFT, 1, 1);
+      const labelText = selected && state.presetModified !== 0 ? p.name + " *" : p.name;
+      cmd.drawText(
+        truncateLabel(labelText, 24),
+        searchX + 36,
+        ry + 17,
+        9.4,
+        selected ? WH_AMBER : WH_INK_LIGHT,
+        TEXT_ALIGN_LEFT,
+        selected ? 1 : 0,
+        0
+      );
+      cmd.drawText(
+        truncateLabel(cat, 14),
+        searchX + listW - 8,
+        ry + 17,
+        7.6,
+        WH_INK_LIGHT_MUTED,
+        TEXT_ALIGN_RIGHT,
+        0,
+        1
+      );
+      drawn += 1;
+    }
+    matchIdx += 1;
+  }
+  for (let u = 0; u < state.userPresetCount; u++) {
+    const uName = state.userPresetNames[u];
+    const uCat = state.userPresetCategories[u];
+    if (!containsCaseInsensitive(uName, q) && !containsCaseInsensitive(uCat, q)) continue;
+    if (matchIdx >= state.browserScroll && drawn < maxVisible) {
+      const ry = listTopY + drawn * rowH;
+      const selected = state.presetIsUser !== 0 && state.presetIndex === u;
+      const hovered = state.hoverKind === HIT_PRESET_ROW && state.hoverTargetId === u && state.hoverAux === 1;
+      const renBtnX = searchX + listW - 66;
+      const delBtnX = searchX + listW - 32;
+      hits.addRect(HIT_PRESET_ROW, u, 1, searchX, ry, listW - 70, rowH - 2);
+      cmd.fillRoundedRect(
+        searchX,
+        ry,
+        listW,
+        rowH - 2,
+        1.5,
+        selected ? WH_GRAPHITE_CAP_HOVER : hovered ? WH_GRAPHITE_CAP : WH_CHARCOAL_DEEP
+      );
+      if (selected) {
+        cmd.strokeRoundedRect(searchX, ry, listW, rowH - 2, 1.5, 1, state.presetModified !== 0 ? WH_AMBER : WH_ORANGE);
+      }
+      cmd.drawText("USR", searchX + 8, ry + 17, 7.2, WH_AMBER, TEXT_ALIGN_LEFT, 1, 1);
+      const labelText = selected && state.presetModified !== 0 ? uName + " *" : uName;
+      cmd.drawText(
+        truncateLabel(labelText, 21),
+        searchX + 36,
+        ry + 17,
+        9.4,
+        selected ? WH_AMBER : WH_INK_LIGHT,
+        TEXT_ALIGN_LEFT,
+        selected ? 1 : 0,
+        0
+      );
+      hits.addRect(HIT_PRESET_ACTION, u, PRESET_ACT_RENAME, renBtnX, ry + 3, 30, 20);
+      drawMicroKey(
+        cmd,
+        renBtnX,
+        ry + 3,
+        30,
+        20,
+        "REN",
+        false,
+        state.hoverKind === HIT_PRESET_ACTION && state.hoverTargetId === u && state.hoverAux === PRESET_ACT_RENAME,
+        false,
+        true,
+        WH_AMBER,
+        6.8
+      );
+      hits.addRect(HIT_PRESET_ACTION, u, PRESET_ACT_DELETE, delBtnX, ry + 3, 28, 20);
+      drawMicroKey(
+        cmd,
+        delBtnX,
+        ry + 3,
+        28,
+        20,
+        "DEL",
+        false,
+        state.hoverKind === HIT_PRESET_ACTION && state.hoverTargetId === u && state.hoverAux === PRESET_ACT_DELETE,
+        false,
+        true,
+        WH_LOGO_RED,
+        6.8
+      );
+      drawn += 1;
+    }
+    matchIdx += 1;
+  }
+  if (totalMatches === 0) {
+    cmd.drawText(
+      "No presets match filter",
+      searchX + listW * 0.5,
+      listTopY + 38,
+      9.4,
+      WH_INK_LIGHT_MUTED,
+      TEXT_ALIGN_CENTER,
+      0,
+      1
+    );
+  }
+  if (totalMatches > maxVisible) {
+    const sbX = searchX + searchW - 18;
+    const sbH = maxVisible * rowH - 2;
+    hits.addRect(HIT_PRESET_ACTION, 0, PRESET_ACT_SCROLL_UP, sbX, listTopY, 18, 22);
+    drawMicroKey(cmd, sbX, listTopY, 18, 22, "^", false, state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_SCROLL_UP, false, state.browserScroll > 0, WH_ORANGE, 8.2);
+    hits.addRect(HIT_PRESET_ACTION, 0, PRESET_ACT_SCROLL_DOWN, sbX, listTopY + sbH - 22, 18, 22);
+    drawMicroKey(cmd, sbX, listTopY + sbH - 22, 18, 22, "v", false, state.hoverKind === HIT_PRESET_ACTION && state.hoverAux === PRESET_ACT_SCROLL_DOWN, false, state.browserScroll < maxScroll, WH_ORANGE, 8.2);
+  }
+  const footY = y + h - footerH;
+  cmd.drawLine(x + 10, footY, x + w - 10, footY, 0.85, WH_DARK_BORDER);
+  const showStatus = state.browserStatusMsg.length > 0 && state.hostTimeMs < state.browserStatusUntilMs;
+  const leftFoot = showStatus ? state.browserStatusMsg : String(HYDRA_FACTORY_PRESETS.length) + " FACTORY  |  " + String(state.userPresetCount) + " USER";
+  cmd.drawText(leftFoot, x + 12, footY + 20, 7.8, showStatus ? WH_AMBER : WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
+  const lockNote = state.mixLock !== 0 && state.tempoLock !== 0 ? "MIX + TEMPO LOCKED" : state.mixLock !== 0 ? "MIX LOCKED" : state.tempoLock !== 0 ? "TEMPO LOCKED" : "RECALL ALL";
+  cmd.drawText(
+    lockNote,
+    x + w - 12,
+    footY + 20,
+    7.6,
+    state.mixLock !== 0 || state.tempoLock !== 0 ? WH_AMBER : WH_INK_LIGHT_MUTED,
+    TEXT_ALIGN_RIGHT,
+    1,
+    1
+  );
+}
+function drawSettingsOverlay(cmd, hits, state) {
+  hits.addRect(HIT_OVERLAY_BACKDROP, 0, 0, 0, 0, state.width, state.height);
+  const x = SETTINGS_MENU_X;
+  const y = SETTINGS_MENU_Y;
+  const w = SETTINGS_MENU_W;
+  const h = SETTINGS_MENU_H;
+  cmd.fillRoundedRect(x + 3, y + 5, w, h, WH_RADIUS_PANEL, WH_SHADOW_MED);
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_PANEL, WH_CHARCOAL);
+  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_PANEL, 1.25, WH_ORANGE);
+  hits.addRect(HIT_SETTINGS_TOGGLE, -1, 0, x, y, w, h);
+  cmd.fillRoundedRect(x + 2, y + 2, w - 4, 26, 2, WH_CHARCOAL_DEEP);
+  cmd.drawText("PREFERENCES & SCALE", x + 10, y + 19, 8.6, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
+  cmd.drawText("UI SCALE", x + 10, y + 43, 7.6, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
+  const pad = 10;
+  const gap = 6;
+  const btnW = (w - pad * 2 - gap * 2) / 3;
+  const btnH = 24;
+  for (let i = 0; i < UI_SCALE_PRESETS.length; i++) {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const sc = UI_SCALE_PRESETS[i];
+    const bx = x + pad + col * (btnW + gap);
+    const by = y + 50 + row * (btnH + gap);
+    hits.addRect(HIT_SCALE_OPTION, sc, 0, bx, by, btnW, btnH);
+    drawMicroKey(
+      cmd,
+      bx,
+      by,
+      btnW,
+      btnH,
+      String(sc) + "%",
+      state.uiScalePercent === sc,
+      state.hoverKind === HIT_SCALE_OPTION && state.hoverTargetId === sc,
+      false,
+      true,
+      WH_AMBER,
+      8
+    );
+  }
+  cmd.drawLine(x + pad, y + 114, x + w - pad, y + 114, 0.85, WH_DARK_BORDER);
+  cmd.drawText("PRESET RECALL LOCKS & VIEW", x + pad, y + 129, 7.4, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
+  const toggleLabels = ["MIX LOCK (PRESETS)", "TEMPO LOCK (PRESETS)", "TAPE ANIMATION"];
+  const toggleStates = [state.mixLock !== 0, state.tempoLock !== 0, state.animationPaused === 0];
+  for (let t = 0; t < 3; t++) {
+    const ty = y + 137 + t * 28;
+    const tw = w - pad * 2;
+    const th = 22;
+    hits.addRect(HIT_SETTINGS_TOGGLE, t, 0, x + pad, ty, tw, th);
+    const hovered = state.hoverKind === HIT_SETTINGS_TOGGLE && state.hoverTargetId === t;
+    cmd.fillRoundedRect(x + pad, ty, tw, th, 1.5, hovered ? WH_GRAPHITE_CAP : WH_CHARCOAL_DEEP);
+    cmd.strokeRoundedRect(x + pad, ty, tw, th, 1.5, 0.9, toggleStates[t] ? WH_AMBER : WH_DARK_BORDER);
+    cmd.drawText(toggleLabels[t], x + pad + 8, ty + 14.5, 7.8, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
+    cmd.drawText(
+      toggleStates[t] ? "ON" : "OFF",
+      x + pad + tw - 8,
+      ty + 14.5,
+      7.8,
+      toggleStates[t] ? WH_AMBER : WH_INK_LIGHT_MUTED,
+      TEXT_ALIGN_RIGHT,
+      1,
+      1
+    );
+  }
+}
+function drawNumericEntryOverlay(cmd, hits, state) {
+  if (state.numericParamId < 0) return;
+  const desc = getHydraParamDescriptor(state.numericParamId);
+  if (!desc) return;
+  const w = state.numericBoxW > 64 ? state.numericBoxW : 82;
+  const h = 24;
+  let x = state.numericBoxX - w * 0.5;
+  let y = state.numericBoxY - h * 0.5;
+  if (x < 8) x = 8;
+  if (x + w > state.width - 8) x = state.width - w - 8;
+  if (y < 8) y = 8;
+  if (y + h > state.height - 8) y = state.height - h - 8;
+  const hasError = state.hostTimeMs < state.numericErrorUntilMs;
+  hits.addRect(HIT_NUMERIC_FIELD, state.numericParamId, 0, x, y, w, h);
+  cmd.fillRoundedRect(x + 1, y + 2, w, h, WH_RADIUS_CONTROL, WH_SHADOW_MED);
+  cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, WH_CHARCOAL_DEEP);
+  cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_CONTROL, 1.4, hasError ? WH_LOGO_RED : WH_AMBER);
+  const display = state.numericText + "|";
+  cmd.drawText(display, x + 7, y + 16, 10, hasError ? WH_LOGO_RED : WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
+  if (desc.unit.length > 0) {
+    cmd.drawText(desc.unit, x + w - 6, y + 15.5, 7.6, WH_AMBER, TEXT_ALIGN_RIGHT, 1, 1);
+  }
+}
+
 // ui/hydra/components/HydraHeadSelector.ts
 function drawHydraHeadConsole(cmd, hits, state) {
   const x = HEAD_CONSOLE_X;
@@ -2452,6 +4082,18 @@ function drawHydraHeadConsole(cmd, hits, state) {
   const bpmVal = state.transportBpm > 0 ? state.transportBpm : state.getParam(HYDRA_PARAM_BPM);
   const tapFlashing = state.hostTimeMs < state.tapFlashUntilMs;
   cmd.drawText("TEMPO", innerX, y + 150, 9.2, WH_INK_MUTED, TEXT_ALIGN_LEFT, 1, 0);
+  drawCompactLockBadge(
+    cmd,
+    hits,
+    state,
+    HIT_LOCK_TEMPO,
+    innerX + 48,
+    y + 139,
+    44,
+    15,
+    state.tempoLock !== 0,
+    "LOCK"
+  );
   if (state.tapStatus === 2) {
     cmd.drawText("TAP LOCKED", innerX + innerW, y + 150, 8.2, WH_OLIVE, TEXT_ALIGN_RIGHT, 1, 1);
   } else if (state.tapStatus === 1) {
@@ -2462,6 +4104,8 @@ function drawHydraHeadConsole(cmd, hits, state) {
   const dispW = 216;
   const tapBtnX = innerX + dispW + 10;
   const tapBtnW = innerW - dispW - 10;
+  const bpmCenterPacked = (Math.round(innerX + dispW * 0.5) & 4095) << 12 | Math.round(tempoRowY + tempoRowH * 0.5) & 4095;
+  hits.addRect(HIT_KNOB_VALUE, HYDRA_PARAM_BPM, bpmCenterPacked, innerX, tempoRowY, dispW, tempoRowH);
   drawNumericDisplay(
     cmd,
     innerX,
@@ -2545,6 +4189,11 @@ function drawBoundKnob(cmd, hits, state, paramId, cx, cy, radius, isPrimary, bip
   const dragging = state.dragKind === HIT_KNOB && state.dragParamId === paramId;
   const fine = dragging && state.dragFine !== 0;
   hits.addCircle(HIT_KNOB, paramId, 0, cx, cy, radius + 12);
+  const isLarge = radius >= 26;
+  const isMedium = !isLarge && radius >= 18;
+  const valueY = cy + radius + (isLarge ? 23 : isMedium ? 19 : 17.5);
+  const packedCenter = (Math.round(cx) & 4095) << 12 | Math.round(valueY - 4) & 4095;
+  hits.addRect(HIT_KNOB_VALUE, paramId, packedCenter, cx - 32, valueY - 12, 64, 17);
   drawRotaryKnob(
     cmd,
     cx,
@@ -2607,6 +4256,20 @@ function drawHydraPerformancePanel(cmd, hits, state) {
       isTone,
       isTone ? 0.5 : -1
     );
+    if (pid === HYDRA_PARAM_DRY_WET) {
+      drawCompactLockBadge(
+        cmd,
+        hits,
+        state,
+        HIT_LOCK_MIX,
+        cx + 18,
+        row1Cy - WH_KNOB_HERO_R - 31,
+        44,
+        15,
+        state.mixLock !== 0,
+        "LOCK"
+      );
+    }
   }
   const divY = y + 204;
   drawDivider(cmd, innerX, divY, innerX + innerW, divY, false);
@@ -3166,483 +4829,155 @@ function drawHydraTapeTransport(cmd, hits, state) {
   void WH_REEL_RIM;
 }
 
-// ui/hydra/model/HydraFactoryPresets.ts
-var HydraFactoryPreset = class {
-  name;
-  values;
-  constructor(name, values) {
-    this.name = name;
-    this.values = values;
-  }
+// ui/hydra/model/HydraNumericParser.ts
+var NumericParseResult = class {
+  valid = 0;
+  value = 0;
 };
-function createBaseDefaults() {
-  const arr = new Float64Array(HYDRA_PARAM_COUNT);
-  for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-    arr[i] = HYDRA_PARAM_CATALOG[i].defaultValue;
-  }
-  return arr;
+function isSpaceCode(c) {
+  return c === 32 || c === 9 || c === 10 || c === 13;
 }
-function buildPreset(name, pairs) {
-  const v = createBaseDefaults();
-  for (let i = 0; i + 1 < pairs.length; i += 2) {
-    const id = pairs[i] | 0;
-    const val = pairs[i + 1];
-    if (id >= 0 && id < HYDRA_PARAM_COUNT) {
-      v[id] = HYDRA_PARAM_CATALOG[id].sanitize(val);
+function toLowerAscii(c) {
+  if (c >= 65 && c <= 90) return c + 32;
+  return c;
+}
+function suffixEquals(text, start, end, target) {
+  const len = end - start;
+  if (len !== target.length) return false;
+  for (let i = 0; i < len; i++) {
+    if (toLowerAscii(text.charCodeAt(start + i)) !== target.charCodeAt(i)) {
+      return false;
     }
   }
-  return new HydraFactoryPreset(name, v);
+  return true;
 }
-var HYDRA_FACTORY_PRESETS = [
-  buildPreset("Init Studio Tape", []),
-  buildPreset("Dub Tri-Head Echo", [
-    HYDRA_PARAM_DELAY_ACTIVE,
-    1,
-    HYDRA_PARAM_DELAY_MS,
-    460,
-    HYDRA_PARAM_FEEDBACK,
-    62,
-    HYDRA_PARAM_DRY_WET,
-    42,
-    HYDRA_PARAM_DELAY_WET,
-    68,
-    HYDRA_PARAM_ACTIVE_HEADS,
-    7,
-    HYDRA_PARAM_TONE,
-    38,
-    HYDRA_PARAM_DRIVE,
-    58,
-    HYDRA_PARAM_TAPE_AGE,
-    55,
-    HYDRA_PARAM_TAPE_SPEED,
-    42,
-    HYDRA_PARAM_PING_PONG,
-    1,
-    HYDRA_PARAM_SPRING,
-    1,
-    HYDRA_PARAM_SPRING_DECAY,
-    65,
-    HYDRA_PARAM_SPRING_MIX,
-    35,
-    HYDRA_PARAM_WOW_DEPTH,
-    14,
-    HYDRA_PARAM_FLUTTER_DEPTH,
-    18
-  ]),
-  buildPreset("Slapback Console", [
-    HYDRA_PARAM_DELAY_ACTIVE,
-    1,
-    HYDRA_PARAM_DELAY_MS,
-    135,
-    HYDRA_PARAM_FEEDBACK,
-    16,
-    HYDRA_PARAM_DRY_WET,
-    35,
-    HYDRA_PARAM_DELAY_WET,
-    55,
-    HYDRA_PARAM_ACTIVE_HEADS,
-    1,
-    HYDRA_PARAM_TONE,
-    60,
-    HYDRA_PARAM_DRIVE,
-    52,
-    HYDRA_PARAM_HEAD_BUMP,
-    45,
-    HYDRA_PARAM_TAPE_SPEED,
-    72,
-    HYDRA_PARAM_TAPE_AGE,
-    24,
-    HYDRA_PARAM_NOISE,
-    16,
-    HYDRA_PARAM_WOW_DEPTH,
-    6,
-    HYDRA_PARAM_FLUTTER_DEPTH,
-    8
-  ]),
-  buildPreset("Worn Oxide Drift", [
-    HYDRA_PARAM_DELAY_ACTIVE,
-    1,
-    HYDRA_PARAM_DELAY_MS,
-    680,
-    HYDRA_PARAM_FEEDBACK,
-    54,
-    HYDRA_PARAM_DRY_WET,
-    58,
-    HYDRA_PARAM_DELAY_WET,
-    64,
-    HYDRA_PARAM_ACTIVE_HEADS,
-    5,
-    HYDRA_PARAM_TONE,
-    30,
-    HYDRA_PARAM_DRIVE,
-    66,
-    HYDRA_PARAM_TAPE_AGE,
-    78,
-    HYDRA_PARAM_TAPE_SPEED,
-    32,
-    HYDRA_PARAM_DROPOUT,
-    22,
-    HYDRA_PARAM_WOW_DEPTH,
-    26,
-    HYDRA_PARAM_WOW_RATE,
-    0.55,
-    HYDRA_PARAM_FLUTTER_DEPTH,
-    28,
-    HYDRA_PARAM_AZIMUTH,
-    38,
-    HYDRA_PARAM_NOISE,
-    46
-  ]),
-  buildPreset("Reverse Rhythmic 1/4", [
-    HYDRA_PARAM_DELAY_ACTIVE,
-    1,
-    HYDRA_PARAM_DELAY_MS,
-    500,
-    HYDRA_PARAM_BPM,
-    118,
-    HYDRA_PARAM_FEEDBACK,
-    52,
-    HYDRA_PARAM_DRY_WET,
-    48,
-    HYDRA_PARAM_DELAY_WET,
-    74,
-    HYDRA_PARAM_ACTIVE_HEADS,
-    4,
-    HYDRA_PARAM_REVERSE,
-    1,
-    HYDRA_PARAM_REVERSE_MODE,
-    0,
-    HYDRA_PARAM_REVERSE_DIVISION,
-    0,
-    HYDRA_PARAM_REVERSE_SMEAR,
-    1,
-    HYDRA_PARAM_PING_PONG,
-    1,
-    HYDRA_PARAM_TONE,
-    46,
-    HYDRA_PARAM_DRIVE,
-    44
-  ]),
-  buildPreset("Accidental Warp Octave", [
-    HYDRA_PARAM_DELAY_ACTIVE,
-    1,
-    HYDRA_PARAM_DELAY_MS,
-    320,
-    HYDRA_PARAM_FEEDBACK,
-    45,
-    HYDRA_PARAM_DRY_WET,
-    40,
-    HYDRA_PARAM_DELAY_WET,
-    72,
-    HYDRA_PARAM_ACTIVE_HEADS,
-    6,
-    HYDRA_PARAM_WARP_ACTIVE,
-    1,
-    HYDRA_PARAM_WARP_MODE,
-    0,
-    HYDRA_PARAM_WARP_SPEED,
-    1,
-    HYDRA_PARAM_WARP_GRAIN_MS,
-    95,
-    HYDRA_PARAM_WARP_STEREO,
-    0.72,
-    HYDRA_PARAM_WARP_FEEDBACK,
-    48,
-    HYDRA_PARAM_SPRING,
-    1,
-    HYDRA_PARAM_SPRING_DECAY,
-    70,
-    HYDRA_PARAM_SPRING_MIX,
-    40,
-    HYDRA_PARAM_TONE,
-    54
-  ]),
-  buildPreset("Spring Chamber Tails", [
-    HYDRA_PARAM_DELAY_ACTIVE,
-    1,
-    HYDRA_PARAM_DELAY_MS,
-    410,
-    HYDRA_PARAM_FEEDBACK,
-    34,
-    HYDRA_PARAM_DRY_WET,
-    38,
-    HYDRA_PARAM_DELAY_WET,
-    52,
-    HYDRA_PARAM_ACTIVE_HEADS,
-    3,
-    HYDRA_PARAM_HEADS_MUSICAL,
-    1,
-    HYDRA_PARAM_BPM,
-    110,
-    HYDRA_PARAM_GUITAR_FOCUS,
-    1,
-    HYDRA_PARAM_SPRING,
-    1,
-    HYDRA_PARAM_SPRING_DECAY,
-    82,
-    HYDRA_PARAM_SPRING_DAMPING,
-    38,
-    HYDRA_PARAM_SPRING_MIX,
-    64,
-    HYDRA_PARAM_TONE,
-    52,
-    HYDRA_PARAM_DRIVE,
-    48,
-    HYDRA_PARAM_PING_PONG,
-    0,
-    HYDRA_PARAM_FREEZE,
-    0,
-    HYDRA_PARAM_FLUTTER_RATE,
-    5.5
-  ])
-];
-
-// ui/hydra/model/HydraEditorState.ts
-var TWO_PI = Math.PI * 2;
-function wrapAngleTwoPi(rad) {
-  if (!Number.isFinite(rad)) return 0;
-  let w = rad % TWO_PI;
-  if (w < 0) w += TWO_PI;
-  if (w >= TWO_PI || w === 0) return 0;
-  return w;
-}
-var HydraEditorState = class {
-  width = 1200;
-  height = 760;
-  // Canonical parameter array indexed by hydra_dsp_param_id (0..37)
-  params = new Float64Array(HYDRA_PARAM_COUNT);
-  // Snapshot of the last loaded/imported preset for accurate modified-state tracking
-  savedParams = new Float64Array(HYDRA_PARAM_COUNT);
-  // Plugin-level bypass (AudioWorklet smooth clickless bypass, distinct from delayActive)
-  bypassed = 0;
-  // Read-only host routing state (NOT a DSP param, NOT serialized in presets):
-  // 0 = Active/Native DSP connected, 1 = Web Audio Standby, 2 = Web DSP Chain Disconnected
-  hostRoutingState = 0;
-  // UI view state
-  activeTab = HYDRA_TAB_ECHO;
-  presetIndex = 0;
-  presetName = "Init Studio Tape";
-  presetModified = 0;
-  // Pointer interaction state
-  hoverKind = 0;
-  hoverTargetId = -1;
-  hoverAux = 0;
-  dragKind = 0;
-  dragParamId = -1;
-  dragStartY = 0;
-  dragLastY = 0;
-  dragFine = 0;
-  pressKind = 0;
-  pressTargetId = -1;
-  pressAux = 0;
-  // Last click timestamp for portable double-click detection (host-supplied ms)
-  lastClickTimeMs = -1e4;
-  lastClickKind = 0;
-  lastClickTargetId = -1;
-  // Host-driven transport & DSP telemetry (read-only visual state; never emitted back)
-  hostTimeMs = 0;
-  transportBpm = 120;
-  transportPlaying = 0;
-  transportBeatPhase = 0;
-  tapStatus = 0;
-  // 0=idle, 1=acquiring, 2=locked, 3=rejected
-  tapFlashUntilMs = 0;
-  reverseClamped = 0;
-  reverseRequestedMs = 0;
-  reverseEffectiveMs = 0;
-  // Coherent electromechanical tape transport animation state.
-  // Every rotating component integrates its own angle from the shared virtual linear
-  // tape velocity divided by its displayed working radius and wraps independently in [0, 2π).
-  animationPaused = 0;
-  leftReelAngleRad = 0.2;
-  rightReelAngleRad = 0.85;
-  leftTensionRollerAngleRad = 0.4;
-  rightTensionRollerAngleRad = 1.65;
-  guideRollerAngleRad = 0.95;
-  capstanAngleRad = 2.15;
-  pinchRollerAngleRad = 1.25;
-  tapeDashOffset = 0;
-  lastLinearTapeVelPxPerSec = 0;
-  lastAnimTimeMs = -1;
-  // Invalidation tracking
-  dirty = new DirtyRect();
-  constructor() {
-    this.loadDefaults();
+function parseHydraNumericInput(paramId, rawText, out) {
+  out.valid = 0;
+  out.value = 0;
+  const desc = getHydraParamDescriptor(paramId);
+  if (!desc) return 0;
+  const len = rawText.length;
+  let start = 0;
+  while (start < len && isSpaceCode(rawText.charCodeAt(start))) {
+    start++;
   }
-  loadDefaults() {
-    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      const v = HYDRA_PARAM_CATALOG[i].defaultValue;
-      this.params[i] = v;
-      this.savedParams[i] = v;
-    }
-    this.presetIndex = 0;
-    this.presetName = HYDRA_FACTORY_PRESETS[0].name;
-    this.presetModified = 0;
-    this.dirty.markFull(this.width, this.height);
+  let end = len;
+  while (end > start && isSpaceCode(rawText.charCodeAt(end - 1))) {
+    end--;
   }
-  getParam(paramId) {
-    const id = paramId | 0;
-    if (id < 0 || id >= HYDRA_PARAM_COUNT) return 0;
-    return this.params[id];
+  if (start >= end) return 0;
+  let pos = start;
+  let sign = 1;
+  const first = rawText.charCodeAt(pos);
+  if (first === 45) {
+    sign = -1;
+    pos++;
+  } else if (first === 43) {
+    pos++;
   }
-  recomputePresetModified() {
-    let diff = 0;
-    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      if (i === 29) continue;
-      if (Math.abs(this.params[i] - this.savedParams[i]) > 1e-4) {
-        diff = 1;
-        break;
+  let intPart = 0;
+  let fracDigits = 0;
+  let fracDiv = 1;
+  let sawDigit = false;
+  let sawDecimal = false;
+  while (pos < end) {
+    const c = rawText.charCodeAt(pos);
+    if (c >= 48 && c <= 57) {
+      const d = c - 48;
+      sawDigit = true;
+      if (!sawDecimal) {
+        intPart = intPart * 10 + d;
+      } else if (fracDiv < 1e12) {
+        fracDigits = fracDigits * 10 + d;
+        fracDiv *= 10;
       }
+      pos++;
+    } else if (c === 46 || c === 44) {
+      if (sawDecimal) return 0;
+      sawDecimal = true;
+      pos++;
+    } else {
+      break;
     }
-    this.presetModified = diff;
   }
-  setParamInternal(paramId, rawValue, markModified) {
-    const desc = getHydraParamDescriptor(paramId);
-    if (!desc) return 0;
-    const sanitized = paramId === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(rawValue) : desc.sanitize(rawValue);
-    const prev = this.params[paramId];
-    if (Math.abs(prev - sanitized) < 1e-7) return 0;
-    this.params[paramId] = sanitized;
-    if (paramId === HYDRA_PARAM_BPM) {
-      this.transportBpm = sanitized;
-    }
-    if (paramId === HYDRA_PARAM_FREEZE) {
-      this.lastAnimTimeMs = -1;
-    }
-    if (markModified) {
-      this.recomputePresetModified();
-    }
-    this.dirty.markFull(this.width, this.height);
-    return 1;
+  if (!sawDigit) return 0;
+  let val = sign * (intPart + fracDigits / fracDiv);
+  if (!Number.isFinite(val)) return 0;
+  while (pos < end && isSpaceCode(rawText.charCodeAt(pos))) {
+    pos++;
   }
-  applyPresetIndex(index) {
-    const count = HYDRA_FACTORY_PRESETS.length;
-    if (count === 0) return 0;
-    let wrapped = index % count;
-    if (wrapped < 0) wrapped += count;
-    const preset = HYDRA_FACTORY_PRESETS[wrapped];
-    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      const v = preset.values[i];
-      this.params[i] = v;
-      this.savedParams[i] = v;
-    }
-    this.transportBpm = this.params[HYDRA_PARAM_BPM];
-    this.presetIndex = wrapped;
-    this.presetName = preset.name;
-    this.presetModified = 0;
-    this.dirty.markFull(this.width, this.height);
-    return 1;
-  }
-  applySnapshotArray(values, presetLabel) {
-    const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
-    for (let i = 0; i < n; i++) {
-      const desc = HYDRA_PARAM_CATALOG[i];
-      const v = i === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(values[i]) : desc.sanitize(values[i]);
-      this.params[i] = v;
-      this.savedParams[i] = v;
-    }
-    this.transportBpm = this.params[HYDRA_PARAM_BPM];
-    if (presetLabel.length > 0) {
-      this.presetName = presetLabel;
-    }
-    this.presetModified = 0;
-    this.dirty.markFull(this.width, this.height);
-  }
-  /**
-   * Sets deterministic static poses for visual screenshot comparison harnesses.
-   * Never invoked during live animation.
-   */
-  syncRollersToPose(leftReelRad, rightReelRad) {
-    this.leftReelAngleRad = wrapAngleTwoPi(leftReelRad);
-    this.rightReelAngleRad = wrapAngleTwoPi(rightReelRad);
-    this.leftTensionRollerAngleRad = wrapAngleTwoPi(leftReelRad * 2);
-    this.rightTensionRollerAngleRad = wrapAngleTwoPi(rightReelRad * 2);
-    this.guideRollerAngleRad = wrapAngleTwoPi(leftReelRad * 3);
-    this.capstanAngleRad = wrapAngleTwoPi(rightReelRad * 3);
-    this.pinchRollerAngleRad = wrapAngleTwoPi(-rightReelRad * 2);
-  }
-  resetAnimationClock() {
-    this.lastAnimTimeMs = -1;
-  }
-  /**
-   * Computes current virtual linear tape velocity in logical px/s along the lower head path.
-   * Positive = forward (left-to-right), Negative = reverse (right-to-left), 0 = parked.
-   * Cosmetic model only; never alters DSP timing or introduces fictional physical IPS.
-   */
-  computeLinearTapeVelocity() {
-    if (this.animationPaused !== 0) return 0;
-    if (this.bypassed !== 0) return 0;
-    if (this.hostRoutingState === 2) return 0;
-    if (this.params[HYDRA_PARAM_FREEZE] >= 0.5) return 0;
-    const isDelayOn = this.params[HYDRA_PARAM_DELAY_ACTIVE] >= 0.5;
-    const speedNorm = this.params[HYDRA_PARAM_TAPE_SPEED] * 0.01;
-    const dir = this.params[HYDRA_PARAM_REVERSE] >= 0.5 ? -1 : 1;
-    const motorScale = isDelayOn ? 1 : 0.25;
-    return (30 + speedNorm * 116) * motorScale * dir;
-  }
-  /**
-   * Advances tape reel and roller rotation using host-supplied timestamp (ms).
-   * Each component integrates angularVelocity = (+/- linearTapeVel / workingRadius)
-   * and wraps its own angle independently in [0, 2π), eliminating all non-integer
-   * wrap discontinuities and catch-up jumps across pause/resume.
-   */
-  advanceAnimation(nowMs) {
-    if (!Number.isFinite(nowMs)) return 0;
-    this.hostTimeMs = nowMs;
-    const linearTapeVel = this.computeLinearTapeVelocity();
-    this.lastLinearTapeVelPxPerSec = linearTapeVel;
-    if (linearTapeVel === 0) {
-      this.lastAnimTimeMs = nowMs;
+  if (pos < end) {
+    const isTimeParam = paramId === HYDRA_PARAM_DELAY_MS || paramId === HYDRA_PARAM_WARP_GRAIN_MS;
+    const isBpmParam = paramId === HYDRA_PARAM_BPM;
+    const isFreqParam = paramId === HYDRA_PARAM_WOW_RATE || paramId === HYDRA_PARAM_FLUTTER_RATE;
+    const isRatioParam = paramId === HYDRA_PARAM_WARP_SPEED;
+    if (suffixEquals(rawText, pos, end, "ms")) {
+      if (!isTimeParam) return 0;
+    } else if (suffixEquals(rawText, pos, end, "s") || suffixEquals(rawText, pos, end, "sec")) {
+      if (!isTimeParam) return 0;
+      val = val * 1e3;
+    } else if (suffixEquals(rawText, pos, end, "%")) {
+      if (isTimeParam || isBpmParam || isFreqParam || isRatioParam) return 0;
+    } else if (suffixEquals(rawText, pos, end, "bpm")) {
+      if (!isBpmParam) return 0;
+    } else if (suffixEquals(rawText, pos, end, "hz")) {
+      if (!isFreqParam) return 0;
+    } else if (suffixEquals(rawText, pos, end, "x")) {
+      if (!isRatioParam) return 0;
+    } else if (suffixEquals(rawText, pos, end, "db")) {
+      if (desc.unit !== "dB") return 0;
+    } else {
       return 0;
     }
-    if (this.lastAnimTimeMs < 0) {
-      this.lastAnimTimeMs = nowMs;
-      return 0;
-    }
-    const dtMs = nowMs - this.lastAnimTimeMs;
-    this.lastAnimTimeMs = nowMs;
-    if (dtMs <= 0 || dtMs > 500) return 0;
-    const dtSec = dtMs * 1e-3;
-    this.leftReelAngleRad = wrapAngleTwoPi(
-      this.leftReelAngleRad - linearTapeVel / SUPPLY_PACK_R * dtSec
-    );
-    this.rightReelAngleRad = wrapAngleTwoPi(
-      this.rightReelAngleRad - linearTapeVel / TAKEUP_PACK_R * dtSec
-    );
-    this.leftTensionRollerAngleRad = wrapAngleTwoPi(
-      this.leftTensionRollerAngleRad - linearTapeVel / LEFT_TENSION_ROLLER_R * dtSec
-    );
-    this.rightTensionRollerAngleRad = wrapAngleTwoPi(
-      this.rightTensionRollerAngleRad - linearTapeVel / RIGHT_TENSION_ROLLER_R * dtSec
-    );
-    this.guideRollerAngleRad = wrapAngleTwoPi(
-      this.guideRollerAngleRad - linearTapeVel / GUIDE_ROLLER_R * dtSec
-    );
-    this.capstanAngleRad = wrapAngleTwoPi(
-      this.capstanAngleRad - linearTapeVel / CAPSTAN_R * dtSec
-    );
-    this.pinchRollerAngleRad = wrapAngleTwoPi(
-      this.pinchRollerAngleRad + linearTapeVel / PINCH_ROLLER_R * dtSec
-    );
-    const dashPeriod = 24;
-    let nextDash = (this.tapeDashOffset + linearTapeVel * dtSec) % dashPeriod;
-    if (nextDash < 0) nextDash += dashPeriod;
-    if (nextDash >= dashPeriod || nextDash === 0) nextDash = 0;
-    this.tapeDashOffset = nextDash;
-    this.dirty.markRect(14, 88, 766, 272);
-    return 1;
   }
-};
+  if (!Number.isFinite(val)) return 0;
+  const sanitized = paramId === HYDRA_PARAM_ACTIVE_HEADS ? sanitizeHeadBitmask(val) : desc.sanitize(val);
+  if (!Number.isFinite(sanitized)) return 0;
+  out.valid = 1;
+  out.value = sanitized;
+  return 1;
+}
+function formatEditableNumericValue(paramId, value) {
+  const desc = getHydraParamDescriptor(paramId);
+  if (!desc || !Number.isFinite(value)) return "0";
+  const dec = desc.decimals | 0;
+  if (dec <= 0) {
+    return String(Math.round(value));
+  }
+  const scale = dec === 1 ? 10 : dec === 2 ? 100 : 1e3;
+  const scaled = Math.round(value * scale);
+  const absScaled = scaled < 0 ? -scaled : scaled;
+  const whole = Math.floor(absScaled / scale);
+  const frac = absScaled - whole * scale;
+  const sign = scaled < 0 ? "-" : "";
+  let fracStr = String(frac);
+  while (fracStr.length < dec) {
+    fracStr = "0" + fracStr;
+  }
+  return sign + String(whole) + "." + fracStr;
+}
 
 // ui/hydra/editor/HydraEditor.ts
 var KNOB_DRAG_SENSITIVITY_PX = 160;
 var DOUBLE_CLICK_WINDOW_MS = 340;
+function trimAscii(s) {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s.charCodeAt(start) <= 32) start++;
+  while (end > start && s.charCodeAt(end - 1) <= 32) end--;
+  return s.slice(start, end);
+}
 var HydraEditor = class {
   state = new HydraEditorState();
   commands = new RenderCommandBuffer();
   events = new UiEventQueue();
   hits = new HitRegionRegistry();
   tmpHit = new HitTestResult();
+  tmpBefore = new HydraHistorySnapshot();
+  tmpAfter = new HydraHistorySnapshot();
+  tmpParse = new NumericParseResult();
+  stagedUserParams = new Float64Array(HYDRA_PARAM_COUNT);
+  ffiTextBuilder = "";
   constructor() {
     this.state.width = HYDRA_LOGICAL_WIDTH;
     this.state.height = HYDRA_LOGICAL_HEIGHT;
@@ -3672,16 +5007,27 @@ var HydraEditor = class {
   resetParameterToDefault(paramId) {
     const desc = getHydraParamDescriptor(paramId);
     if (!desc) return 0;
+    this.state.captureHistorySnapshot(this.tmpBefore);
     this.events.pushBeginParam(paramId);
     const changed = this.state.setParamInternal(paramId, desc.defaultValue, true);
     this.events.pushResetParam(paramId, desc.defaultValue);
     this.events.pushChangeParam(paramId, desc.defaultValue);
     this.events.pushEndParam(paramId);
+    if (changed !== 0) {
+      this.state.captureHistorySnapshot(this.tmpAfter);
+      this.state.history.recordOperation(
+        HIST_OP_RESET,
+        paramId,
+        this.tmpBefore,
+        this.tmpAfter,
+        this.state.hostTimeMs
+      );
+    }
     return changed;
   }
   /**
    * Synchronizes host/engine state INTO the editor without emitting outgoing
-   * UI events (prevents host <-> UI feedback loops).
+   * UI events or pushing Undo history (prevents DAW automation pollution).
    */
   syncHostParameter(paramId, plainValue) {
     return this.state.setParamInternal(paramId, plainValue, false);
@@ -3711,6 +5057,11 @@ var HydraEditor = class {
     if (Number.isFinite(bpm) && bpm >= 30 && bpm <= 300 && Math.abs(this.state.transportBpm - bpm) > 0.05) {
       this.state.transportBpm = bpm;
       this.state.params[HYDRA_PARAM_BPM] = bpm;
+      if (this.state.activeSlot === 0) {
+        this.state.slotAParams[HYDRA_PARAM_BPM] = bpm;
+      } else {
+        this.state.slotBParams[HYDRA_PARAM_BPM] = bpm;
+      }
       changed = true;
     }
     const playInt = playing ? 1 : 0;
@@ -3744,14 +5095,455 @@ var HydraEditor = class {
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
+  // =========================================================================
+  // M3.1 Shared Workflow API (A/B, Undo/Redo, Locks, Presets, Numeric, Scale)
+  // =========================================================================
+  switchAbSlot(targetSlot) {
+    const next = targetSlot === 1 ? 1 : 0;
+    if (next === this.state.activeSlot) return 0;
+    this.cancelNumericEntry();
+    this.state.captureHistorySnapshot(this.tmpBefore);
+    if (this.state.switchAbSlot(next) === 0) return 0;
+    this.state.captureHistorySnapshot(this.tmpAfter);
+    this.state.history.recordOperation(
+      HIST_OP_AB_SWITCH,
+      -1,
+      this.tmpBefore,
+      this.tmpAfter,
+      this.state.hostTimeMs
+    );
+    this.events.pushApplyParamBatch(HIST_OP_AB_SWITCH);
+    this.events.pushAbStateChanged(this.state.activeSlot, 0);
+    return 1;
+  }
+  copyAbSlot() {
+    this.cancelNumericEntry();
+    this.state.captureHistorySnapshot(this.tmpBefore);
+    this.state.copyActiveSlotToInactive();
+    this.state.captureHistorySnapshot(this.tmpAfter);
+    this.state.history.recordOperation(
+      HIST_OP_AB_COPY,
+      -1,
+      this.tmpBefore,
+      this.tmpAfter,
+      this.state.hostTimeMs
+    );
+    this.events.pushAbStateChanged(this.state.activeSlot, 1);
+    return 1;
+  }
+  performUndo() {
+    if (this.state.history.canUndo() === 0) return 0;
+    this.cancelNumericEntry();
+    this.state.history.isApplying = 1;
+    const popped = this.state.history.popUndo(this.tmpAfter);
+    if (popped !== 0) {
+      this.state.restoreHistorySnapshot(this.tmpAfter);
+      this.events.pushApplyParamBatch(100);
+      this.events.pushAbStateChanged(this.state.activeSlot, 0);
+    }
+    this.state.history.isApplying = 0;
+    return popped;
+  }
+  performRedo() {
+    if (this.state.history.canRedo() === 0) return 0;
+    this.cancelNumericEntry();
+    this.state.history.isApplying = 1;
+    const popped = this.state.history.popRedo(this.tmpAfter);
+    if (popped !== 0) {
+      this.state.restoreHistorySnapshot(this.tmpAfter);
+      this.events.pushApplyParamBatch(101);
+      this.events.pushAbStateChanged(this.state.activeSlot, 0);
+    }
+    this.state.history.isApplying = 0;
+    return popped;
+  }
+  emitPrefsChanged() {
+    const flags = (this.state.mixLock !== 0 ? 1 : 0) | (this.state.tempoLock !== 0 ? 2 : 0) | (this.state.animationPaused !== 0 ? 4 : 0);
+    this.events.pushPrefsChanged(flags, this.state.uiScalePercent);
+  }
+  toggleMixLock() {
+    this.state.mixLock = this.state.mixLock !== 0 ? 0 : 1;
+    this.emitPrefsChanged();
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  toggleTempoLock() {
+    this.state.tempoLock = this.state.tempoLock !== 0 ? 0 : 1;
+    this.emitPrefsChanged();
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  setUiScalePercent(scalePercent) {
+    const clean = sanitizeUiScalePercent(scalePercent);
+    if (clean === this.state.uiScalePercent) return 0;
+    this.state.uiScalePercent = clean;
+    this.events.pushSetUiScale(clean);
+    this.emitPrefsChanged();
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  /** Syncs persisted preferences from host without emitting events or touching Undo history. */
+  syncHostPreferences(mixLock, tempoLock, uiScalePercent, animPaused) {
+    this.state.mixLock = mixLock !== 0 ? 1 : 0;
+    this.state.tempoLock = tempoLock !== 0 ? 1 : 0;
+    this.state.uiScalePercent = sanitizeUiScalePercent(uiScalePercent);
+    this.state.animationPaused = animPaused !== 0 ? 1 : 0;
+    this.state.resetAnimationClock();
+    this.state.dirty.markFull(this.state.width, this.state.height);
+  }
+  /** Applies a factory preset with single Undo entry and active Mix/Tempo Locks. */
+  recallFactoryPreset(factoryIndex) {
+    this.cancelNumericEntry();
+    this.state.captureHistorySnapshot(this.tmpBefore);
+    this.state.applyPresetIndex(factoryIndex);
+    this.state.captureHistorySnapshot(this.tmpAfter);
+    this.state.history.recordOperation(
+      HIST_OP_PRESET,
+      -1,
+      this.tmpBefore,
+      this.tmpAfter,
+      this.state.hostTimeMs
+    );
+    this.events.pushSelectPreset(this.state.presetIndex);
+    if (this.state.mixLock !== 0 || this.state.tempoLock !== 0) {
+      this.events.pushApplyParamBatch(HIST_OP_PRESET);
+    }
+    this.events.pushAbStateChanged(this.state.activeSlot, 0);
+    return 1;
+  }
+  /**
+   * Applies a host-loaded user preset (or imported preset) through the shared engine,
+   * honoring Mix Lock & Tempo Lock and recording a single Undo entry.
+   */
+  applyHostUserPreset(values, userIndex, presetLabel, respectLocks, recordHistory) {
+    this.cancelNumericEntry();
+    if (recordHistory) {
+      this.state.captureHistorySnapshot(this.tmpBefore);
+    }
+    this.state.applyUserPresetSnapshot(values, userIndex, presetLabel, respectLocks);
+    if (recordHistory) {
+      this.state.captureHistorySnapshot(this.tmpAfter);
+      this.state.history.recordOperation(
+        HIST_OP_PRESET,
+        -1,
+        this.tmpBefore,
+        this.tmpAfter,
+        this.state.hostTimeMs
+      );
+      this.events.pushApplyParamBatch(HIST_OP_PRESET);
+      this.events.pushAbStateChanged(this.state.activeSlot, 0);
+    }
+    return 1;
+  }
+  openNumericEntry(paramId, centerX, centerY) {
+    const desc = getHydraParamDescriptor(paramId);
+    if (!desc) return 0;
+    this.state.browserOpen = 0;
+    this.state.settingsOpen = 0;
+    this.state.numericParamId = paramId;
+    this.state.numericText = formatEditableNumericValue(paramId, this.state.getParam(paramId));
+    this.state.numericBoxX = centerX;
+    this.state.numericBoxY = centerY;
+    this.state.numericBoxW = 86;
+    this.state.numericErrorUntilMs = 0;
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  cancelNumericEntry() {
+    if (this.state.numericParamId < 0) return 0;
+    this.state.numericParamId = -1;
+    this.state.numericText = "";
+    this.state.numericErrorUntilMs = 0;
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  commitNumericEntry() {
+    const pid = this.state.numericParamId;
+    if (pid < 0) return 0;
+    const ok = parseHydraNumericInput(pid, this.state.numericText, this.tmpParse);
+    if (ok === 0 || this.tmpParse.valid === 0) {
+      this.state.numericErrorUntilMs = this.state.hostTimeMs + 900;
+      this.state.dirty.markFull(this.state.width, this.state.height);
+      return 0;
+    }
+    this.state.captureHistorySnapshot(this.tmpBefore);
+    this.beginParameterGesture(pid);
+    const changed = this.setParameterValue(pid, this.tmpParse.value);
+    this.endParameterGesture(pid);
+    if (changed !== 0) {
+      this.state.captureHistorySnapshot(this.tmpAfter);
+      this.state.history.recordOperation(
+        HIST_OP_NUMERIC,
+        pid,
+        this.tmpBefore,
+        this.tmpAfter,
+        this.state.hostTimeMs
+      );
+    }
+    this.state.numericParamId = -1;
+    this.state.numericText = "";
+    this.state.numericErrorUntilMs = 0;
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  closeAllOverlays() {
+    let changed = false;
+    if (this.state.browserOpen !== 0) {
+      this.state.browserOpen = 0;
+      this.state.browserSearchFocused = 0;
+      this.state.browserTextMode = BROWSER_TEXT_NONE;
+      this.state.browserConfirmDeleteIdx = -1;
+      changed = true;
+    }
+    if (this.state.settingsOpen !== 0) {
+      this.state.settingsOpen = 0;
+      changed = true;
+    }
+    if (this.state.numericParamId >= 0) {
+      this.cancelNumericEntry();
+      changed = true;
+    }
+    if (changed) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+  }
+  /** Documented focus-loss policy: safely cancels open numeric/text entry without accidental commits. */
+  onFocusLost() {
+    let changed = 0;
+    if (this.state.numericParamId >= 0) {
+      this.cancelNumericEntry();
+      changed = 1;
+    }
+    if (this.state.browserSearchFocused !== 0) {
+      this.state.browserSearchFocused = 0;
+      changed = 1;
+    }
+    if (this.state.browserTextMode !== BROWSER_TEXT_NONE) {
+      this.state.browserTextMode = BROWSER_TEXT_NONE;
+      changed = 1;
+    }
+    if (changed !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+    return changed;
+  }
+  // =========================================================================
+  // Native Flat-FFI Helper Builders (GeaStack C++20 Bridge)
+  // =========================================================================
+  ffiTextClear() {
+    this.ffiTextBuilder = "";
+  }
+  ffiTextPushChar(charCode) {
+    const c = charCode | 0;
+    if (c >= 32 && c <= 126 && this.ffiTextBuilder.length < 96) {
+      this.ffiTextBuilder = this.ffiTextBuilder + String.fromCharCode(c);
+    }
+  }
+  ffiTextCommit(targetKind, index) {
+    const idx = index | 0;
+    const text = this.ffiTextBuilder;
+    this.ffiTextBuilder = "";
+    if (targetKind === 0 && idx >= 0 && idx < HYDRA_MAX_USER_PRESETS) {
+      this.state.userPresetNames[idx] = text;
+    } else if (targetKind === 1 && idx >= 0 && idx < HYDRA_MAX_USER_PRESETS) {
+      this.state.userPresetCategories[idx] = text.length > 0 ? text : "User";
+    } else if (targetKind === 2) {
+      this.state.slotAPresetName = text;
+      if (this.state.activeSlot === 0) this.state.presetName = text;
+    } else if (targetKind === 3) {
+      this.state.slotBPresetName = text;
+      if (this.state.activeSlot === 1) this.state.presetName = text;
+    } else if (targetKind === 4) {
+      this.state.setBrowserStatus(text, 2400);
+    } else if (targetKind === 5) {
+      this.state.presetName = text;
+      if (this.state.activeSlot === 0) this.state.slotAPresetName = text;
+      else this.state.slotBPresetName = text;
+    }
+    this.state.dirty.markFull(this.state.width, this.state.height);
+  }
+  ffiStageUserParam(paramId, value) {
+    const id = paramId | 0;
+    if (id >= 0 && id < HYDRA_PARAM_COUNT) {
+      this.stagedUserParams[id] = value;
+    }
+  }
+  ffiCommitStagedUserPreset(userIndex, respectLocks, recordHistory) {
+    const label = userIndex >= 0 && userIndex < this.state.userPresetCount ? this.state.userPresetNames[userIndex] : this.state.presetName;
+    return this.applyHostUserPreset(
+      this.stagedUserParams,
+      userIndex,
+      label,
+      respectLocks !== 0,
+      recordHistory !== 0
+    );
+  }
   tick(nowMs) {
     const animChanged = this.state.advanceAnimation(nowMs);
+    let extra = 0;
     if (this.state.tapFlashUntilMs > 0 && nowMs >= this.state.tapFlashUntilMs) {
       this.state.tapFlashUntilMs = 0;
+      extra = 1;
+    }
+    if (this.state.numericErrorUntilMs > 0 && nowMs >= this.state.numericErrorUntilMs) {
+      this.state.numericErrorUntilMs = 0;
+      extra = 1;
+    }
+    if (this.state.browserStatusUntilMs > 0 && nowMs >= this.state.browserStatusUntilMs) {
+      this.state.browserStatusUntilMs = 0;
+      this.state.browserStatusMsg = "";
+      extra = 1;
+    }
+    if (extra !== 0) {
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
     return animChanged;
+  }
+  // =========================================================================
+  // Platform-Independent Keyboard Input (Numeric Entry, Search, Focused Undo)
+  // =========================================================================
+  onKeyDown(keyCode, charCode, modifiers) {
+    const code = keyCode | 0;
+    const ch = charCode | 0;
+    const mods = modifiers | 0;
+    const hasCtrlOrMeta = (mods & (KEY_MOD_CTRL | KEY_MOD_META)) !== 0;
+    const hasShift = (mods & KEY_MOD_SHIFT) !== 0;
+    if (this.state.numericParamId >= 0) {
+      if (code === KEY_ENTER) {
+        this.commitNumericEntry();
+        return 1;
+      }
+      if (code === KEY_ESCAPE) {
+        this.cancelNumericEntry();
+        return 1;
+      }
+      if (code === KEY_BACKSPACE || code === KEY_DELETE) {
+        if (this.state.numericText.length > 0) {
+          this.state.numericText = this.state.numericText.slice(0, this.state.numericText.length - 1);
+          this.state.dirty.markFull(this.state.width, this.state.height);
+        }
+        return 1;
+      }
+      if (!hasCtrlOrMeta && ch >= 32 && ch <= 126 && this.state.numericText.length < 18) {
+        this.state.numericText = this.state.numericText + String.fromCharCode(ch);
+        this.state.numericErrorUntilMs = 0;
+        this.state.dirty.markFull(this.state.width, this.state.height);
+        return 1;
+      }
+      return 0;
+    }
+    if (this.state.browserOpen !== 0 && this.state.browserTextMode !== BROWSER_TEXT_NONE) {
+      if (code === KEY_ENTER) {
+        this.commitBrowserTextPrompt();
+        return 1;
+      }
+      if (code === KEY_ESCAPE) {
+        this.state.browserTextMode = BROWSER_TEXT_NONE;
+        this.state.browserTextBuffer = "";
+        this.state.dirty.markFull(this.state.width, this.state.height);
+        return 1;
+      }
+      if (code === KEY_BACKSPACE || code === KEY_DELETE) {
+        if (this.state.browserTextBuffer.length > 0) {
+          this.state.browserTextBuffer = this.state.browserTextBuffer.slice(
+            0,
+            this.state.browserTextBuffer.length - 1
+          );
+          this.state.dirty.markFull(this.state.width, this.state.height);
+        }
+        return 1;
+      }
+      if (!hasCtrlOrMeta && ch >= 32 && ch <= 126 && this.state.browserTextBuffer.length < 40) {
+        this.state.browserTextBuffer = this.state.browserTextBuffer + String.fromCharCode(ch);
+        this.state.dirty.markFull(this.state.width, this.state.height);
+        return 1;
+      }
+      return 0;
+    }
+    if (this.state.browserOpen !== 0 && this.state.browserSearchFocused !== 0) {
+      if (code === KEY_ESCAPE) {
+        if (this.state.browserSearch.length > 0) {
+          this.state.browserSearch = "";
+          this.state.browserScroll = 0;
+        } else {
+          this.closeAllOverlays();
+        }
+        this.state.dirty.markFull(this.state.width, this.state.height);
+        return 1;
+      }
+      if (code === KEY_BACKSPACE || code === KEY_DELETE) {
+        if (this.state.browserSearch.length > 0) {
+          this.state.browserSearch = this.state.browserSearch.slice(
+            0,
+            this.state.browserSearch.length - 1
+          );
+          this.state.browserScroll = 0;
+          this.state.dirty.markFull(this.state.width, this.state.height);
+        }
+        return 1;
+      }
+      if (!hasCtrlOrMeta && ch >= 32 && ch <= 126 && this.state.browserSearch.length < 32) {
+        this.state.browserSearch = this.state.browserSearch + String.fromCharCode(ch);
+        this.state.browserScroll = 0;
+        this.state.dirty.markFull(this.state.width, this.state.height);
+        return 1;
+      }
+      return 0;
+    }
+    if (code === KEY_ESCAPE && (this.state.browserOpen !== 0 || this.state.settingsOpen !== 0)) {
+      this.closeAllOverlays();
+      return 1;
+    }
+    if (hasCtrlOrMeta) {
+      const lowerCh = ch >= 65 && ch <= 90 ? ch + 32 : ch;
+      const lowerKey = code >= 65 && code <= 90 ? code + 32 : code;
+      if (lowerCh === 122 || lowerKey === 122) {
+        if (hasShift) {
+          this.performRedo();
+        } else {
+          this.performUndo();
+        }
+        return 1;
+      }
+      if ((lowerCh === 121 || lowerKey === 121) && !hasShift) {
+        this.performRedo();
+        return 1;
+      }
+    }
+    return 0;
+  }
+  commitBrowserTextPrompt() {
+    const cleaned = trimAscii(this.state.browserTextBuffer);
+    if (cleaned.length === 0) {
+      this.state.setBrowserStatus("NAME REQUIRED", 1800);
+      return;
+    }
+    this.state.pendingHostText = cleaned;
+    const mode = this.state.browserTextMode;
+    const targetIdx = this.state.browserTextTargetUserIdx;
+    this.state.browserTextMode = BROWSER_TEXT_NONE;
+    this.state.browserTextBuffer = "";
+    this.state.browserTextTargetUserIdx = -1;
+    if (mode === BROWSER_TEXT_SAVE_AS) {
+      this.events.pushPresetAction(UI_EVENT_PRESET_SAVE_AS, -1);
+    } else if (mode === BROWSER_TEXT_RENAME && targetIdx >= 0) {
+      this.events.pushPresetAction(UI_EVENT_PRESET_RENAME, targetIdx);
+    }
+    this.state.dirty.markFull(this.state.width, this.state.height);
+  }
+  stepUnifiedPreset(delta) {
+    const fCount = HYDRA_FACTORY_PRESETS.length;
+    const total = this.state.getTotalPresetCount();
+    if (total <= 0) return;
+    let nextUnified = (this.state.getUnifiedPresetSlotIndex() + delta) % total;
+    if (nextUnified < 0) nextUnified += total;
+    if (nextUnified < fCount) {
+      this.recallFactoryPreset(nextUnified);
+    } else {
+      const userIdx = nextUnified - fCount;
+      this.events.pushPresetAction(UI_EVENT_SELECT_USER_PRESET, userIdx);
+    }
   }
   // =========================================================================
   // Platform-Independent Pointer & Wheel Interaction
@@ -3760,12 +5552,16 @@ var HydraEditor = class {
     if (!isValidPointerCoord(x, y)) return 0;
     this.state.hostTimeMs = nowMs;
     if (this.hits.hitTest(x, y, this.tmpHit) === 0) {
+      this.cancelNumericEntry();
       this.state.pressKind = HIT_NONE;
       return 0;
     }
     const kind = this.tmpHit.kind;
     const targetId = this.tmpHit.targetId;
     const aux = this.tmpHit.aux;
+    if (this.state.numericParamId >= 0 && kind !== HIT_NUMERIC_FIELD) {
+      this.cancelNumericEntry();
+    }
     const isDblClick = hasPointerModifier(modifiers, POINTER_MOD_DOUBLE_CLICK) || kind === this.state.lastClickKind && targetId === this.state.lastClickTargetId && nowMs - this.state.lastClickTimeMs <= DOUBLE_CLICK_WINDOW_MS && nowMs >= this.state.lastClickTimeMs;
     this.state.lastClickTimeMs = nowMs;
     this.state.lastClickKind = kind;
@@ -3773,11 +5569,159 @@ var HydraEditor = class {
     this.state.pressKind = kind;
     this.state.pressTargetId = targetId;
     this.state.pressAux = aux;
+    if (kind === HIT_OVERLAY_BACKDROP) {
+      this.closeAllOverlays();
+      return 1;
+    }
+    if (kind === HIT_NUMERIC_FIELD) {
+      return 1;
+    }
+    if (kind === HIT_KNOB_VALUE) {
+      if (isDblClick) {
+        const cx = aux >> 12 & 4095;
+        const cy = aux & 4095;
+        this.openNumericEntry(targetId, cx, cy);
+        this.state.lastClickKind = HIT_NONE;
+        this.state.lastClickTargetId = -1;
+        this.state.lastClickTimeMs = -1e4;
+      }
+      return 1;
+    }
+    if (kind === HIT_AB_SLOT) {
+      return this.switchAbSlot(targetId);
+    }
+    if (kind === HIT_AB_COPY) {
+      return this.copyAbSlot();
+    }
+    if (kind === HIT_UNDO) {
+      return this.performUndo();
+    }
+    if (kind === HIT_REDO) {
+      return this.performRedo();
+    }
+    if (kind === HIT_LOCK_MIX) {
+      return this.toggleMixLock();
+    }
+    if (kind === HIT_LOCK_TEMPO) {
+      return this.toggleTempoLock();
+    }
+    if (kind === HIT_PRESET_DISPLAY) {
+      const opening = this.state.browserOpen === 0;
+      this.closeAllOverlays();
+      if (opening) {
+        this.state.browserOpen = 1;
+        this.state.browserSearchFocused = 0;
+        this.state.browserTextMode = BROWSER_TEXT_NONE;
+        this.state.browserConfirmDeleteIdx = -1;
+      }
+      this.state.dirty.markFull(this.state.width, this.state.height);
+      return 1;
+    }
+    if (kind === HIT_SETTINGS_BTN) {
+      const opening = this.state.settingsOpen === 0;
+      this.closeAllOverlays();
+      if (opening) {
+        this.state.settingsOpen = 1;
+      }
+      this.state.dirty.markFull(this.state.width, this.state.height);
+      return 1;
+    }
+    if (kind === HIT_SCALE_OPTION) {
+      this.setUiScalePercent(targetId);
+      return 1;
+    }
+    if (kind === HIT_SETTINGS_TOGGLE) {
+      if (targetId === 0) {
+        this.toggleMixLock();
+      } else if (targetId === 1) {
+        this.toggleTempoLock();
+      } else if (targetId === 2) {
+        this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
+        this.state.resetAnimationClock();
+        this.emitPrefsChanged();
+        this.state.dirty.markFull(this.state.width, this.state.height);
+      }
+      return 1;
+    }
+    if (kind === HIT_PRESET_SEARCH) {
+      this.state.browserSearchFocused = 1;
+      this.state.browserTextMode = BROWSER_TEXT_NONE;
+      this.state.browserConfirmDeleteIdx = -1;
+      this.state.dirty.markFull(this.state.width, this.state.height);
+      return 1;
+    }
+    if (kind === HIT_PRESET_ROW) {
+      this.state.browserSearchFocused = 0;
+      this.state.browserConfirmDeleteIdx = -1;
+      this.state.browserTextMode = BROWSER_TEXT_NONE;
+      if (aux === 0) {
+        this.recallFactoryPreset(targetId);
+      } else {
+        this.events.pushPresetAction(UI_EVENT_PRESET_LOAD_USER, targetId);
+      }
+      this.state.browserOpen = 0;
+      this.state.dirty.markFull(this.state.width, this.state.height);
+      return 1;
+    }
+    if (kind === HIT_PRESET_ACTION) {
+      this.state.browserSearchFocused = 0;
+      if (aux === PRESET_ACT_CLOSE) {
+        this.closeAllOverlays();
+      } else if (aux === PRESET_ACT_SAVE) {
+        if (this.state.presetIsUser !== 0) {
+          this.state.pendingHostText = this.state.presetName;
+          this.events.pushPresetAction(UI_EVENT_PRESET_SAVE, this.state.presetIndex);
+        } else {
+          this.state.browserTextMode = BROWSER_TEXT_SAVE_AS;
+          this.state.browserTextBuffer = this.state.presetName + " Copy";
+          this.state.browserTextTargetUserIdx = -1;
+          this.state.browserConfirmDeleteIdx = -1;
+        }
+      } else if (aux === PRESET_ACT_SAVE_AS) {
+        this.state.browserTextMode = BROWSER_TEXT_SAVE_AS;
+        this.state.browserTextBuffer = this.state.presetIsUser !== 0 ? this.state.presetName + " 2" : this.state.presetName + " User";
+        this.state.browserTextTargetUserIdx = -1;
+        this.state.browserConfirmDeleteIdx = -1;
+      } else if (aux === PRESET_ACT_IMPORT) {
+        this.events.pushPresetAction(UI_EVENT_PRESET_IMPORT, -1);
+      } else if (aux === PRESET_ACT_EXPORT) {
+        this.state.pendingHostText = this.state.presetName;
+        this.events.pushPresetAction(UI_EVENT_PRESET_EXPORT, this.state.presetIsUser !== 0 ? this.state.presetIndex : -1);
+      } else if (aux === PRESET_ACT_RENAME && targetId >= 0 && targetId < this.state.userPresetCount) {
+        this.state.browserTextMode = BROWSER_TEXT_RENAME;
+        this.state.browserTextBuffer = this.state.userPresetNames[targetId];
+        this.state.browserTextTargetUserIdx = targetId;
+        this.state.browserConfirmDeleteIdx = -1;
+      } else if (aux === PRESET_ACT_DELETE && targetId >= 0 && targetId < this.state.userPresetCount) {
+        this.state.browserConfirmDeleteIdx = targetId;
+        this.state.browserTextMode = BROWSER_TEXT_NONE;
+      } else if (aux === PRESET_ACT_CONFIRM_DEL && targetId >= 0 && targetId < this.state.userPresetCount) {
+        this.state.browserConfirmDeleteIdx = -1;
+        this.events.pushPresetAction(UI_EVENT_PRESET_DELETE, targetId);
+      } else if (aux === PRESET_ACT_CANCEL_DEL) {
+        this.state.browserConfirmDeleteIdx = -1;
+      } else if (aux === PRESET_ACT_COMMIT_TEXT) {
+        this.commitBrowserTextPrompt();
+      } else if (aux === PRESET_ACT_CANCEL_TEXT) {
+        this.state.browserTextMode = BROWSER_TEXT_NONE;
+        this.state.browserTextBuffer = "";
+      } else if (aux === PRESET_ACT_SCROLL_UP) {
+        if (this.state.browserScroll > 0) this.state.browserScroll -= 1;
+      } else if (aux === PRESET_ACT_SCROLL_DOWN) {
+        const total = countFilteredPresets(this.state);
+        if (this.state.browserScroll + BROWSER_VISIBLE_ROWS < total) {
+          this.state.browserScroll += 1;
+        }
+      }
+      this.state.dirty.markFull(this.state.width, this.state.height);
+      return 1;
+    }
     if (kind === HIT_KNOB) {
       if (isDblClick) {
         this.resetParameterToDefault(targetId);
         this.state.dragKind = HIT_NONE;
         this.state.dragParamId = -1;
+        this.state.history.dragActive = 0;
         this.state.lastClickKind = HIT_NONE;
         this.state.lastClickTargetId = -1;
         this.state.lastClickTimeMs = -1e4;
@@ -3788,27 +5732,44 @@ var HydraEditor = class {
       this.state.dragStartY = y;
       this.state.dragLastY = y;
       this.state.dragFine = hasPointerModifier(modifiers, POINTER_MOD_SHIFT) ? 1 : 0;
+      this.state.captureHistorySnapshot(this.state.history.dragBefore);
+      this.state.history.dragActive = 1;
+      this.state.history.dragParamId = targetId;
       this.beginParameterGesture(targetId);
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
     if (kind === HIT_TOGGLE) {
+      this.state.captureHistorySnapshot(this.tmpBefore);
       const cur = this.state.getParam(targetId);
       const next = cur >= 0.5 ? 0 : 1;
       this.beginParameterGesture(targetId);
-      this.state.setParamInternal(targetId, next, true);
+      const changed = this.state.setParamInternal(targetId, next, true);
       this.events.pushInstantParam(targetId, next);
       this.endParameterGesture(targetId);
+      if (changed !== 0) {
+        this.state.captureHistorySnapshot(this.tmpAfter);
+        this.state.history.recordOperation(HIST_OP_PARAM, targetId, this.tmpBefore, this.tmpAfter, nowMs);
+      }
       return 1;
     }
     if (kind === HIT_HEAD_BIT) {
       const curMask = this.state.getParam(HYDRA_PARAM_ACTIVE_HEADS);
       const nextMask = toggleHeadBitInMask(curMask, aux);
       if (nextMask !== curMask) {
+        this.state.captureHistorySnapshot(this.tmpBefore);
         this.beginParameterGesture(HYDRA_PARAM_ACTIVE_HEADS);
         this.state.setParamInternal(HYDRA_PARAM_ACTIVE_HEADS, nextMask, true);
         this.events.pushInstantParam(HYDRA_PARAM_ACTIVE_HEADS, nextMask);
         this.endParameterGesture(HYDRA_PARAM_ACTIVE_HEADS);
+        this.state.captureHistorySnapshot(this.tmpAfter);
+        this.state.history.recordOperation(
+          HIST_OP_PARAM,
+          HYDRA_PARAM_ACTIVE_HEADS,
+          this.tmpBefore,
+          this.tmpAfter,
+          nowMs
+        );
       } else {
         this.state.dirty.markFull(this.state.width, this.state.height);
       }
@@ -3822,9 +5783,7 @@ var HydraEditor = class {
     }
     if (kind === HIT_PRESET_PREV || kind === HIT_PRESET_NEXT) {
       const delta = kind === HIT_PRESET_NEXT ? 1 : -1;
-      const nextIdx = this.state.presetIndex + delta;
-      this.state.applyPresetIndex(nextIdx);
-      this.events.pushSelectPreset(this.state.presetIndex);
+      this.stepUnifiedPreset(delta);
       return 1;
     }
     if (kind === HIT_BYPASS_TOGGLE) {
@@ -3844,10 +5803,13 @@ var HydraEditor = class {
     if (kind === HIT_ENUM_OPTION) {
       const prev = this.state.getParam(targetId);
       if (Math.round(prev) !== aux) {
+        this.state.captureHistorySnapshot(this.tmpBefore);
         this.beginParameterGesture(targetId);
         this.state.setParamInternal(targetId, aux, true);
         this.events.pushInstantParam(targetId, aux);
         this.endParameterGesture(targetId);
+        this.state.captureHistorySnapshot(this.tmpAfter);
+        this.state.history.recordOperation(HIST_OP_PARAM, targetId, this.tmpBefore, this.tmpAfter, nowMs);
       } else {
         this.state.dirty.markFull(this.state.width, this.state.height);
       }
@@ -3856,6 +5818,7 @@ var HydraEditor = class {
     if (kind === HIT_ANIM_TOGGLE) {
       this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
       this.state.resetAnimationClock();
+      this.emitPrefsChanged();
       this.state.dirty.markFull(this.state.width, this.state.height);
       return 1;
     }
@@ -3900,6 +5863,18 @@ var HydraEditor = class {
     let changed = 0;
     if (this.state.dragKind === HIT_KNOB && this.state.dragParamId >= 0) {
       this.endParameterGesture(this.state.dragParamId);
+      if (this.state.history.dragActive !== 0) {
+        this.state.captureHistorySnapshot(this.tmpAfter);
+        this.state.history.recordOperation(
+          HIST_OP_PARAM,
+          this.state.history.dragParamId,
+          this.state.history.dragBefore,
+          this.tmpAfter,
+          this.state.hostTimeMs
+        );
+        this.state.history.dragActive = 0;
+        this.state.history.dragParamId = -1;
+      }
       this.state.dragKind = HIT_NONE;
       this.state.dragParamId = -1;
       this.state.dragFine = 0;
@@ -3927,6 +5902,18 @@ var HydraEditor = class {
   }
   onWheel(x, y, deltaY, modifiers) {
     if (!isValidPointerCoord(x, y)) return 0;
+    if (this.state.browserOpen !== 0 && x >= BROWSER_X && x <= BROWSER_X + BROWSER_W && y >= BROWSER_Y && y <= BROWSER_Y + BROWSER_H) {
+      const total = countFilteredPresets(this.state);
+      const maxScroll = total > BROWSER_VISIBLE_ROWS ? total - BROWSER_VISIBLE_ROWS : 0;
+      if (deltaY > 0 && this.state.browserScroll < maxScroll) {
+        this.state.browserScroll += 1;
+        this.state.dirty.markFull(this.state.width, this.state.height);
+      } else if (deltaY < 0 && this.state.browserScroll > 0) {
+        this.state.browserScroll -= 1;
+        this.state.dirty.markFull(this.state.width, this.state.height);
+      }
+      return 1;
+    }
     if (this.hits.hitTest(x, y, this.tmpHit) === 0) return 0;
     if (this.tmpHit.kind !== HIT_KNOB) return 0;
     const paramId = this.tmpHit.targetId;
@@ -3935,11 +5922,22 @@ var HydraEditor = class {
     const isFine = hasPointerModifier(modifiers, POINTER_MOD_SHIFT);
     const deltaNorm = computeWheelDeltaNorm(deltaY, isFine);
     if (deltaNorm === 0) return 0;
+    this.state.captureHistorySnapshot(this.tmpBefore);
     const curNorm = desc.normalize(this.state.getParam(paramId));
     const nextVal = desc.denormalize(curNorm + deltaNorm);
     this.beginParameterGesture(paramId);
-    this.setParameterValue(paramId, nextVal);
+    const changed = this.setParameterValue(paramId, nextVal);
     this.endParameterGesture(paramId);
+    if (changed !== 0) {
+      this.state.captureHistorySnapshot(this.tmpAfter);
+      this.state.history.recordOperation(
+        HIST_OP_WHEEL,
+        paramId,
+        this.tmpBefore,
+        this.tmpAfter,
+        this.state.hostTimeMs
+      );
+    }
     return 1;
   }
   // =========================================================================
@@ -3954,11 +5952,22 @@ var HydraEditor = class {
     drawChassisFrame(cmd, st.width, st.height, WH_CHASSIS_BG);
     drawHeaderFascia(cmd, 6, 6, st.width - 12, HEADER_Y + HEADER_H - 4);
     drawHydraHeaderBranding(cmd, HEADER_X + 18, HEADER_Y + 4);
+    drawHeaderWorkflowControls(cmd, hits, st);
     const hoverPrev = st.hoverKind === HIT_PRESET_PREV;
     const hoverNext = st.hoverKind === HIT_PRESET_NEXT;
+    const hoverDisp = st.hoverKind === HIT_PRESET_DISPLAY;
     const pressPrev = st.pressKind === HIT_PRESET_PREV;
     const pressNext = st.pressKind === HIT_PRESET_NEXT;
     hits.addRect(HIT_PRESET_PREV, 0, 0, PRESET_BAR_X, PRESET_BAR_Y, PRESET_STEP_W, PRESET_BAR_H);
+    hits.addRect(
+      HIT_PRESET_DISPLAY,
+      0,
+      0,
+      PRESET_BAR_X + PRESET_STEP_W + 4,
+      PRESET_BAR_Y,
+      PRESET_BAR_W - (PRESET_STEP_W + 4) * 2,
+      PRESET_BAR_H
+    );
     hits.addRect(
       HIT_PRESET_NEXT,
       0,
@@ -3974,14 +5983,16 @@ var HydraEditor = class {
       PRESET_BAR_Y,
       PRESET_BAR_W,
       PRESET_BAR_H,
-      st.presetIndex,
-      HYDRA_FACTORY_PRESETS.length,
+      st.getUnifiedPresetSlotIndex(),
+      st.getTotalPresetCount(),
       st.presetName,
       st.presetModified !== 0,
       hoverPrev,
       hoverNext,
       pressPrev,
-      pressNext
+      pressNext,
+      hoverDisp,
+      st.browserOpen !== 0
     );
     const echoOn = st.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
     const echoHover = st.hoverKind === HIT_TOGGLE && st.hoverTargetId === HYDRA_PARAM_DELAY_ACTIVE;
@@ -4026,12 +6037,315 @@ var HydraEditor = class {
     drawEngravedDivider(cmd, 16, 362, st.width - 16, 362, false);
     drawHydraPerformancePanel(cmd, hits, st);
     drawHydraCharacterPanel(cmd, hits, st);
+    if (st.browserOpen !== 0) {
+      drawPresetBrowserOverlay(cmd, hits, st);
+    } else if (st.settingsOpen !== 0) {
+      drawSettingsOverlay(cmd, hits, st);
+    } else if (st.numericParamId >= 0) {
+      drawNumericEntryOverlay(cmd, hits, st);
+    }
     st.dirty.clear();
     return cmd.count;
   }
-  // Keep layout reference intact
   getHeaderWidth() {
     return HEADER_W;
+  }
+};
+
+// host/web/warehouse/WebPresetStore.ts
+var STORAGE_KEY_PRESETS = "hydra.userPresets.v1";
+var STORAGE_KEY_PREFS = "hydra.preferences.v1";
+var MAX_JSON_BYTES = 256 * 1024;
+function getSafeStorage() {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+  }
+  return null;
+}
+function cleanText(raw, maxLen) {
+  if (typeof raw !== "string") return "";
+  return raw.trim().replace(/[\u0000-\u001F\u007F]/g, "").slice(0, maxLen);
+}
+function sanitizeDownloadFilename(rawName) {
+  const cleaned = rawName.replace(/[/\\:*?"<>|.]+/g, "_").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 48);
+  return cleaned.length > 0 ? cleaned : "hydra_preset";
+}
+function sanitizeEngineParams(raw) {
+  const params = {};
+  let appliedCount = 0;
+  let hasLegacyHeads = false;
+  let legacyMask = 0;
+  if ("head1" in raw || "head2" in raw || "head3" in raw) {
+    hasLegacyHeads = true;
+    if (Number(raw.head1) >= 0.5 || raw.head1 === true) legacyMask |= 1;
+    if (Number(raw.head2) >= 0.5 || raw.head2 === true) legacyMask |= 2;
+    if (Number(raw.head3) >= 0.5 || raw.head3 === true) legacyMask |= 4;
+  }
+  for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+    if (i === HYDRA_PARAM_RESET) continue;
+    const desc = HYDRA_PARAM_CATALOG[i];
+    if (Object.prototype.hasOwnProperty.call(raw, desc.key)) {
+      const val = Number(raw[desc.key]);
+      if (Number.isFinite(val)) {
+        params[desc.key] = desc.sanitize(val);
+        appliedCount += 1;
+        continue;
+      }
+    }
+    params[desc.key] = desc.defaultValue;
+  }
+  if (hasLegacyHeads && !Object.prototype.hasOwnProperty.call(raw, "activeHeads")) {
+    params.activeHeads = legacyMask === 0 ? 4 : legacyMask;
+    appliedCount += 1;
+  }
+  return { params, appliedCount };
+}
+function controlStateToFloatArray(engineParams) {
+  const arr = new Float64Array(HYDRA_PARAM_COUNT);
+  for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+    if (i === HYDRA_PARAM_RESET) {
+      arr[i] = 0;
+      continue;
+    }
+    const desc = HYDRA_PARAM_CATALOG[i];
+    const v = engineParams[desc.key];
+    arr[i] = typeof v === "number" && Number.isFinite(v) ? v : desc.defaultValue;
+  }
+  return arr;
+}
+function serializePortablePresetJson(record) {
+  const { params } = sanitizeEngineParams(record.engineParams);
+  const payload = {
+    version: 2,
+    name: cleanText(record.name, 64) || "User Preset",
+    category: cleanText(record.category, 32) || "User"
+  };
+  const author = cleanText(record.author, 64);
+  const description = cleanText(record.description, 256);
+  if (author) payload.author = author;
+  if (description) payload.description = description;
+  payload.engineParams = params;
+  payload.metadata = {
+    manufacturer: "Warehouse Plugins",
+    product: "HYDRA",
+    pluginVersion: "0.3.0-alpha",
+    source: "hydra-web"
+  };
+  return JSON.stringify(payload, null, 2);
+}
+function parsePortablePresetJson(text) {
+  if (typeof text !== "string" || !text.trim()) {
+    return { ok: false, error: "EMPTY PRESET JSON" };
+  }
+  if (text.length > MAX_JSON_BYTES) {
+    return { ok: false, error: "PRESET FILE TOO LARGE" };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "INVALID JSON" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "INVALID PRESET OBJECT" };
+  }
+  const root = parsed;
+  if (root.version !== void 0) {
+    const v = Number(root.version);
+    if (!Number.isFinite(v) || Math.round(v) < 1 || Math.round(v) > 2) {
+      return { ok: false, error: "UNSUPPORTED VERSION" };
+    }
+  }
+  const rawParamsSource = (root.engineParams && typeof root.engineParams === "object" && !Array.isArray(root.engineParams) ? root.engineParams : null) || (root.params && typeof root.params === "object" && !Array.isArray(root.params) ? root.params : null) || root;
+  const mergedRaw = { ...rawParamsSource };
+  if (Array.isArray(root.fxChain) && root.fxChain[0] && typeof root.fxChain[0] === "object") {
+    const fx0 = root.fxChain[0];
+    if (fx0.params && typeof fx0.params === "object" && !Array.isArray(fx0.params)) {
+      Object.assign(mergedRaw, fx0.params);
+    }
+    if (fx0.enabled !== void 0) {
+      mergedRaw.delayActive = fx0.enabled ? 1 : 0;
+    }
+  }
+  delete mergedRaw.reset;
+  delete mergedRaw.ab;
+  delete mergedRaw.vst3;
+  const { params, appliedCount } = sanitizeEngineParams(mergedRaw);
+  if (appliedCount === 0) {
+    return { ok: false, error: "NO VALID HYDRA PARAMS" };
+  }
+  return {
+    ok: true,
+    record: {
+      name: cleanText(root.name, 64) || "Imported Preset",
+      category: cleanText(root.category, 32) || "User",
+      author: cleanText(root.author, 64),
+      description: cleanText(root.description, 256),
+      engineParams: params
+    }
+  };
+}
+var WebPresetStore = class {
+  presets = [];
+  storage;
+  constructor(storageOverride) {
+    this.storage = storageOverride !== void 0 ? storageOverride : getSafeStorage();
+    this.loadPresetsFromStorage();
+  }
+  list() {
+    return this.presets;
+  }
+  loadPreferences() {
+    const defaults = {
+      uiScalePercent: 100,
+      mixLock: false,
+      tempoLock: false,
+      animationPaused: false
+    };
+    if (!this.storage) return defaults;
+    try {
+      const raw = this.storage.getItem(STORAGE_KEY_PREFS);
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      return {
+        uiScalePercent: sanitizeUiScalePercent(Number(parsed.uiScalePercent ?? 100)),
+        mixLock: Boolean(parsed.mixLock),
+        tempoLock: Boolean(parsed.tempoLock),
+        animationPaused: Boolean(parsed.animationPaused)
+      };
+    } catch {
+      return defaults;
+    }
+  }
+  savePreferences(prefs) {
+    if (!this.storage) return;
+    try {
+      const clean = {
+        uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
+        mixLock: Boolean(prefs.mixLock),
+        tempoLock: Boolean(prefs.tempoLock),
+        animationPaused: Boolean(prefs.animationPaused)
+      };
+      this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(clean));
+    } catch {
+    }
+  }
+  loadPresetsFromStorage() {
+    this.presets = [];
+    if (!this.storage) return;
+    try {
+      const raw = this.storage.getItem(STORAGE_KEY_PRESETS);
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return;
+      for (const item of arr) {
+        if (this.presets.length >= HYDRA_MAX_USER_PRESETS) break;
+        if (!item || typeof item !== "object") continue;
+        const rec = item;
+        const { params } = sanitizeEngineParams(
+          rec.engineParams && typeof rec.engineParams === "object" ? rec.engineParams : {}
+        );
+        this.presets.push({
+          name: cleanText(rec.name, 64) || "User Preset",
+          category: cleanText(rec.category, 32) || "User",
+          author: cleanText(rec.author, 64),
+          description: cleanText(rec.description, 256),
+          engineParams: params
+        });
+      }
+      this.sortPresets();
+    } catch {
+      this.presets = [];
+    }
+  }
+  persistPresets() {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(STORAGE_KEY_PRESETS, JSON.stringify(this.presets));
+    } catch {
+    }
+  }
+  sortPresets() {
+    this.presets.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  }
+  makeUniqueName(desired, ignoreIdx) {
+    const base = cleanText(desired, 48) || "User Preset";
+    const exists = (cand) => this.presets.some((p, i) => i !== ignoreIdx && p.name.toLowerCase() === cand.toLowerCase());
+    if (!exists(base)) return base;
+    for (let n = 2; n < 999; n++) {
+      const cand = `${base} (${n})`;
+      if (!exists(cand)) return cand;
+    }
+    return `${base} (Copy)`;
+  }
+  savePreset(name, engineParams, overwriteIndex) {
+    const isOverwrite = overwriteIndex >= 0 && overwriteIndex < this.presets.length;
+    if (!isOverwrite && this.presets.length >= HYDRA_MAX_USER_PRESETS) {
+      return { index: -1, status: "USER BANK FULL (64)" };
+    }
+    const { params } = sanitizeEngineParams(engineParams);
+    const uniqueName = this.makeUniqueName(name, isOverwrite ? overwriteIndex : -1);
+    const record = {
+      name: uniqueName,
+      category: "User",
+      author: "",
+      description: "",
+      engineParams: params
+    };
+    if (isOverwrite) {
+      this.presets[overwriteIndex] = record;
+    } else {
+      this.presets.push(record);
+    }
+    this.sortPresets();
+    this.persistPresets();
+    const finalIdx = this.presets.indexOf(record);
+    return { index: finalIdx, record, status: `SAVED: ${uniqueName}` };
+  }
+  getPreset(index) {
+    if (index < 0 || index >= this.presets.length) return null;
+    return this.presets[index];
+  }
+  renamePreset(index, newName) {
+    if (index < 0 || index >= this.presets.length) {
+      return { index: -1, status: "PRESET NOT FOUND" };
+    }
+    const clean = cleanText(newName, 48);
+    if (!clean) {
+      return { index: -1, status: "NAME REQUIRED" };
+    }
+    const record = this.presets[index];
+    record.name = this.makeUniqueName(clean, index);
+    this.sortPresets();
+    this.persistPresets();
+    const finalIdx = this.presets.indexOf(record);
+    return { index: finalIdx, name: record.name, status: `RENAMED: ${record.name}` };
+  }
+  deletePreset(index) {
+    if (index < 0 || index >= this.presets.length) {
+      return { ok: false, status: "PRESET NOT FOUND" };
+    }
+    this.presets.splice(index, 1);
+    this.persistPresets();
+    return { ok: true, status: "PRESET DELETED" };
+  }
+  importJsonText(text) {
+    const parsed = parsePortablePresetJson(text);
+    if (!parsed.ok || !parsed.record) {
+      return { index: -1, status: parsed.error || "IMPORT FAILED" };
+    }
+    const saved = this.savePreset(parsed.record.name, parsed.record.engineParams, -1);
+    if (saved.index < 0 || !saved.record) {
+      return saved;
+    }
+    saved.record.category = parsed.record.category || "User";
+    saved.record.author = parsed.record.author;
+    saved.record.description = parsed.record.description;
+    this.persistPresets();
+    return { index: saved.index, record: saved.record, status: `IMPORTED: ${saved.record.name}` };
   }
 };
 
@@ -4039,11 +6353,23 @@ var HydraEditor = class {
 var HydraWebBridge = class {
   editor;
   runtime;
+  presetStore;
+  hooks;
   unsubscribe = null;
   syncingFromEditor = false;
-  constructor(editor, runtime) {
+  constructor(editor, runtime, hooks = {}) {
     this.editor = editor;
     this.runtime = runtime;
+    this.hooks = hooks;
+    this.presetStore = hooks.presetStore || new WebPresetStore();
+    const prefs = this.presetStore.loadPreferences();
+    this.editor.syncHostPreferences(
+      prefs.mixLock ? 1 : 0,
+      prefs.tempoLock ? 1 : 0,
+      prefs.uiScalePercent,
+      prefs.animationPaused ? 1 : 0
+    );
+    this.syncUserPresetListIntoEditor();
     const snap = runtime.getSnapshot();
     this.syncControlStateIntoEditor(snap.controlState, "");
     this.editor.syncHostBypass(snap.bypassed);
@@ -4080,11 +6406,25 @@ var HydraWebBridge = class {
       }
     });
   }
+  getPresetStore() {
+    return this.presetStore;
+  }
   dispose() {
     if (this.unsubscribe) {
       this.unsubscribe();
       this.unsubscribe = null;
     }
+  }
+  syncUserPresetListIntoEditor() {
+    const list = this.presetStore.list();
+    const st = this.editor.state;
+    const n = Math.min(list.length, st.userPresetNames.length);
+    st.userPresetCount = n;
+    for (let i = 0; i < n; i++) {
+      st.userPresetNames[i] = list[i].name;
+      st.userPresetCategories[i] = list[i].category || "User";
+    }
+    st.dirty.markFull(st.width, st.height);
   }
   syncControlStateIntoEditor(controlState, presetLabel) {
     const arr = new Float64Array(HYDRA_PARAM_COUNT);
@@ -4104,20 +6444,68 @@ var HydraWebBridge = class {
     }
     return out;
   }
+  importPresetJsonText(jsonText) {
+    const res = this.presetStore.importJsonText(jsonText);
+    if (res.index < 0 || !res.record) {
+      this.editor.state.setBrowserStatus(res.status, 2400);
+      this.hooks.onRequestRepaint?.();
+      return false;
+    }
+    this.syncUserPresetListIntoEditor();
+    const arr = controlStateToFloatArray(res.record.engineParams);
+    this.editor.applyHostUserPreset(arr, res.index, res.record.name, true, true);
+    this.editor.state.setBrowserStatus(res.status, 2400);
+    this.flushEditorEvents();
+    this.hooks.onRequestRepaint?.();
+    return true;
+  }
+  triggerBrowserJsonExport(presetName, engineParams) {
+    const json = serializePortablePresetJson({
+      name: presetName,
+      category: "User",
+      author: "",
+      description: "",
+      engineParams
+    });
+    if (typeof document !== "undefined" && typeof URL !== "undefined" && typeof Blob !== "undefined") {
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${sanitizeDownloadFilename(presetName)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1e3);
+    }
+  }
   /**
    * Drains all pending user gestures from `editor.events` and forwards them
-   * to the shared AudioWorklet runtime without creating feedback loops.
+   * to the shared AudioWorklet runtime & Web preset/preferences adapter without feedback loops.
    */
   flushEditorEvents() {
     const q = this.editor.events;
     const count = q.count;
     if (count === 0) return 0;
+    const evTypes = new Int32Array(count);
+    const evIdA = new Int32Array(count);
+    const evIdB = new Int32Array(count);
+    const evValA = new Float64Array(count);
+    for (let i = 0; i < count; i++) {
+      evTypes[i] = q.types[i];
+      evIdA[i] = q.idA[i];
+      evIdB[i] = q.idB[i];
+      evValA[i] = q.valA[i];
+    }
+    q.clear();
+    let batchAppliedThisFlush = false;
     this.syncingFromEditor = true;
     try {
       for (let i = 0; i < count; i++) {
-        const evType = q.types[i];
-        const idA = q.idA[i];
-        const valA = q.valA[i];
+        const evType = evTypes[i];
+        const idA = evIdA[i];
+        const idB = evIdB[i];
+        const valA = evValA[i];
         if (evType === UI_EVENT_CHANGE_PARAM || evType === UI_EVENT_SET_PARAM_INSTANT || evType === UI_EVENT_RESET_PARAM_DEFAULT) {
           const desc = getHydraParamDescriptor(idA);
           if (desc && idA !== HYDRA_PARAM_RESET) {
@@ -4125,16 +6513,98 @@ var HydraWebBridge = class {
           }
         } else if (evType === UI_EVENT_TRIGGER_TAP_TEMPO) {
           this.runtime.triggerTapTempo();
-        } else if (evType === UI_EVENT_SELECT_PRESET) {
-          const snapshot = this.exportEditorControlState();
-          this.runtime.applyControlState(snapshot, this.editor.state.presetName);
+        } else if (evType === UI_EVENT_SELECT_PRESET || evType === UI_EVENT_APPLY_PARAM_BATCH) {
+          if (!batchAppliedThisFlush) {
+            const snapshot = this.exportEditorControlState();
+            this.runtime.applyControlState(snapshot, this.editor.state.presetName);
+            batchAppliedThisFlush = true;
+          }
         } else if (evType === UI_EVENT_TOGGLE_BYPASS) {
           this.runtime.setBypass(valA >= 0.5);
+        } else if (evType === UI_EVENT_AB_STATE_CHANGED) {
+        } else if (evType === UI_EVENT_PRESET_SAVE || evType === UI_EVENT_PRESET_SAVE_AS) {
+          const desiredName = this.editor.state.pendingHostText || this.editor.state.presetName;
+          const overwriteIdx = evType === UI_EVENT_PRESET_SAVE ? idA : -1;
+          const snapshot = this.exportEditorControlState();
+          const saved = this.presetStore.savePreset(desiredName, snapshot, overwriteIdx);
+          this.syncUserPresetListIntoEditor();
+          if (saved.index >= 0 && saved.record) {
+            const arr = controlStateToFloatArray(saved.record.engineParams);
+            this.editor.applyHostUserPreset(arr, saved.index, saved.record.name, false, false);
+          }
+          this.editor.state.setBrowserStatus(saved.status, 2400);
+        } else if (evType === UI_EVENT_PRESET_LOAD_USER || evType === UI_EVENT_SELECT_USER_PRESET) {
+          const rec = this.presetStore.getPreset(idA);
+          if (rec) {
+            const arr = controlStateToFloatArray(rec.engineParams);
+            this.editor.applyHostUserPreset(arr, idA, rec.name, true, true);
+            const snapshot = this.exportEditorControlState();
+            this.runtime.applyControlState(snapshot, rec.name);
+            this.editor.state.setBrowserStatus(`LOADED: ${rec.name}`, 2e3);
+            batchAppliedThisFlush = true;
+          }
+        } else if (evType === UI_EVENT_PRESET_RENAME) {
+          const newName = this.editor.state.pendingHostText;
+          const res = this.presetStore.renamePreset(idA, newName);
+          this.syncUserPresetListIntoEditor();
+          if (res.index >= 0 && res.name) {
+            if (this.editor.state.presetIsUser !== 0 && this.editor.state.presetIndex === idA) {
+              this.editor.state.presetIndex = res.index;
+              this.editor.state.presetName = res.name;
+              if (this.editor.state.activeSlot === 0) {
+                this.editor.state.slotAPresetIndex = res.index;
+                this.editor.state.slotAPresetName = res.name;
+              } else {
+                this.editor.state.slotBPresetIndex = res.index;
+                this.editor.state.slotBPresetName = res.name;
+              }
+            }
+          }
+          this.editor.state.setBrowserStatus(res.status, 2400);
+        } else if (evType === UI_EVENT_PRESET_DELETE) {
+          const res = this.presetStore.deletePreset(idA);
+          this.syncUserPresetListIntoEditor();
+          if (res.ok && this.editor.state.presetIsUser !== 0) {
+            if (this.editor.state.presetIndex === idA) {
+              this.editor.state.presetIsUser = 0;
+              this.editor.state.presetIndex = 0;
+              this.editor.state.presetModified = 1;
+            } else if (this.editor.state.presetIndex > idA) {
+              this.editor.state.presetIndex -= 1;
+            }
+          }
+          this.editor.state.setBrowserStatus(res.status, 2400);
+        } else if (evType === UI_EVENT_PRESET_IMPORT) {
+          if (this.hooks.onRequestImportFile) {
+            this.hooks.onRequestImportFile((jsonText) => {
+              this.importPresetJsonText(jsonText);
+            });
+          }
+        } else if (evType === UI_EVENT_PRESET_EXPORT) {
+          const name = this.editor.state.pendingHostText || this.editor.state.presetName;
+          const snapshot = this.exportEditorControlState();
+          this.triggerBrowserJsonExport(name, snapshot);
+          this.editor.state.setBrowserStatus("EXPORTED JSON", 2e3);
+        } else if (evType === UI_EVENT_SET_UI_SCALE) {
+          this.hooks.onScaleChanged?.(idA);
+        } else if (evType === UI_EVENT_PREFS_CHANGED) {
+          const mixLock = (idA & 1) !== 0;
+          const tempoLock = (idA & 2) !== 0;
+          const animationPaused = (idA & 4) !== 0;
+          this.presetStore.savePreferences({
+            uiScalePercent: idB,
+            mixLock,
+            tempoLock,
+            animationPaused
+          });
+          this.hooks.onAnimationPausedChanged?.(animationPaused);
         }
       }
     } finally {
-      q.clear();
       this.syncingFromEditor = false;
+    }
+    if (this.editor.events.count > 0) {
+      this.editor.events.clear();
     }
     return count;
   }
@@ -4488,6 +6958,28 @@ function readModifiers(e, extra = 0) {
   if (e.altKey) mod |= POINTER_MOD_ALT;
   return mod;
 }
+function readKeyModifiers(e) {
+  let mod = KEY_MOD_NONE;
+  if (e.shiftKey) mod |= KEY_MOD_SHIFT;
+  if (e.ctrlKey) mod |= KEY_MOD_CTRL;
+  if (e.altKey) mod |= KEY_MOD_ALT;
+  if (e.metaKey) mod |= KEY_MOD_META;
+  return mod;
+}
+function translateKeyEvent(e) {
+  if (e.key === "Enter") return { keyCode: KEY_ENTER, charCode: 0 };
+  if (e.key === "Escape") return { keyCode: KEY_ESCAPE, charCode: 0 };
+  if (e.key === "Backspace") return { keyCode: KEY_BACKSPACE, charCode: 0 };
+  if (e.key === "Delete") return { keyCode: KEY_DELETE, charCode: 0 };
+  if (e.key === "Tab") return { keyCode: KEY_TAB, charCode: 0 };
+  if (e.key.length === 1) {
+    const code = e.key.charCodeAt(0);
+    if (code >= 32 && code <= 126) {
+      return { keyCode: code, charCode: code };
+    }
+  }
+  return { keyCode: 0, charCode: 0 };
+}
 function mountWarehouseEditor(runtime, container) {
   document.body.classList.add("hydra-warehouse-mode");
   container.hidden = false;
@@ -4500,12 +6992,30 @@ function mountWarehouseEditor(runtime, container) {
   canvas.className = "wh-faceplate-canvas";
   canvas.width = HYDRA_LOGICAL_WIDTH;
   canvas.height = HYDRA_LOGICAL_HEIGHT;
+  canvas.tabIndex = 0;
   canvas.setAttribute("role", "application");
   canvas.setAttribute("aria-label", "Warehouse Plugins HYDRA Magnetic Tape Echo");
+  const importInput = document.createElement("input");
+  importInput.type = "file";
+  importInput.accept = ".json,application/json";
+  importInput.hidden = true;
+  let pendingImportCallback = null;
+  const onImportInputChange = () => {
+    const file = importInput.files?.[0];
+    importInput.value = "";
+    if (!file || !pendingImportCallback) return;
+    const cb = pendingImportCallback;
+    pendingImportCallback = null;
+    file.text().then((text) => cb(text)).catch(() => {
+      editor.state.setBrowserStatus("IMPORT READ ERROR", 2400);
+      paintNow();
+    });
+  };
+  importInput.addEventListener("change", onImportInputChange);
   stage.appendChild(canvas);
+  stage.appendChild(importInput);
   const editor = new HydraEditor();
   const renderer = new Canvas2DRenderer();
-  const bridge = new HydraWebBridge(editor, runtime);
   const ctx = canvas.getContext("2d", { alpha: false });
   let fpsCapMs = 16;
   let hostLowPowerMode = runtime.getSnapshot().lowPowerMode;
@@ -4515,20 +7025,7 @@ function mountWarehouseEditor(runtime, container) {
   let activePointerId = null;
   let tabHidden = document.hidden;
   let paintCount = 0;
-  const reducedMotion = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reducedMotion) {
-    editor.setAnimationPaused(true);
-  }
-  const shouldAnimateContinuous = () => {
-    if (disposed || tabHidden) return false;
-    const st = editor.state;
-    if (st.tapFlashUntilMs > 0) return true;
-    if (st.animationPaused !== 0) return false;
-    if (st.bypassed !== 0) return false;
-    if (st.hostRoutingState === 2) return false;
-    if (st.params[22] >= 0.5) return false;
-    return true;
-  };
+  let hostControlsRef = null;
   const paintNow = () => {
     if (!ctx || disposed) return;
     editor.renderFrame();
@@ -4538,6 +7035,66 @@ function mountWarehouseEditor(runtime, container) {
       dpr: window.devicePixelRatio || 1
     });
     paintCount += 1;
+  };
+  const resizeCanvas = () => {
+    const rect = stage.getBoundingClientRect();
+    const availW = Math.max(320, rect.width - 24);
+    const availH = Math.max(220, rect.height - 20);
+    const aspect = HYDRA_LOGICAL_WIDTH / HYDRA_LOGICAL_HEIGHT;
+    const scaleFactor = Math.max(0.75, Math.min(1.5, editor.state.uiScalePercent / 100));
+    const preferredW = HYDRA_LOGICAL_WIDTH * scaleFactor;
+    let cssW = Math.min(availW, preferredW);
+    let cssH = cssW / aspect;
+    if (cssH > availH) {
+      cssH = availH;
+      cssW = cssH * aspect;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.style.width = `${Math.floor(cssW)}px`;
+    canvas.style.height = `${Math.floor(cssH)}px`;
+    const targetW = Math.max(1, Math.round(cssW * dpr));
+    const targetH = Math.max(1, Math.round(cssH * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      editor.state.dirty.markFull(HYDRA_LOGICAL_WIDTH, HYDRA_LOGICAL_HEIGHT);
+      paintNow();
+    }
+  };
+  const bridge = new HydraWebBridge(editor, runtime, {
+    onScaleChanged: () => {
+      resizeCanvas();
+      paintNow();
+    },
+    onAnimationPausedChanged: (paused) => {
+      hostControlsRef?.setAnimationPausedState(paused);
+      paintNow();
+      scheduleLoop();
+    },
+    onRequestImportFile: (onTextLoaded) => {
+      pendingImportCallback = onTextLoaded;
+      importInput.click();
+    },
+    onRequestRepaint: () => {
+      paintNow();
+      scheduleLoop();
+    }
+  });
+  const reducedMotion = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion) {
+    editor.setAnimationPaused(true);
+  }
+  const shouldAnimateContinuous = () => {
+    if (disposed || tabHidden) return false;
+    const st = editor.state;
+    if (st.tapFlashUntilMs > 0 || st.numericErrorUntilMs > 0 || st.browserStatusUntilMs > 0) {
+      return true;
+    }
+    if (st.animationPaused !== 0) return false;
+    if (st.bypassed !== 0) return false;
+    if (st.hostRoutingState === 2) return false;
+    if (st.params[22] >= 0.5) return false;
+    return true;
   };
   const scheduleLoop = () => {
     if (disposed || rafId !== 0) return;
@@ -4577,29 +7134,6 @@ function mountWarehouseEditor(runtime, container) {
       }
     }
   });
-  const resizeCanvas = () => {
-    const rect = stage.getBoundingClientRect();
-    const availW = Math.max(320, rect.width - 24);
-    const availH = Math.max(220, rect.height - 20);
-    const aspect = HYDRA_LOGICAL_WIDTH / HYDRA_LOGICAL_HEIGHT;
-    let cssW = availW;
-    let cssH = cssW / aspect;
-    if (cssH > availH) {
-      cssH = availH;
-      cssW = cssH * aspect;
-    }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    canvas.style.width = `${Math.floor(cssW)}px`;
-    canvas.style.height = `${Math.floor(cssH)}px`;
-    const targetW = Math.max(1, Math.round(cssW * dpr));
-    const targetH = Math.max(1, Math.round(cssH * dpr));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-      editor.state.dirty.markFull(HYDRA_LOGICAL_WIDTH, HYDRA_LOGICAL_HEIGHT);
-      paintNow();
-    }
-  };
   const hostControls = new WebHostControls(shell, runtime, {
     onTogglePerformanceCap: (fps30) => {
       fpsCapMs = fps30 ? 33.3 : 16;
@@ -4613,7 +7147,8 @@ function mountWarehouseEditor(runtime, container) {
       requestAnimationFrame(resizeCanvas);
     }
   });
-  if (reducedMotion) {
+  hostControlsRef = hostControls;
+  if (reducedMotion || editor.state.animationPaused !== 0) {
     hostControls.setAnimationPausedState(true);
   }
   shell.appendChild(stage);
@@ -4628,6 +7163,10 @@ function mountWarehouseEditor(runtime, container) {
   const onPointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.preventDefault();
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+    }
     const [lx, ly] = toLogical(e.clientX, e.clientY);
     const mod = readModifiers(e);
     editor.onPointerDown(lx, ly, mod, performance.now());
@@ -4678,6 +7217,10 @@ function mountWarehouseEditor(runtime, container) {
   };
   const onDoubleClick = (e) => {
     e.preventDefault();
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+    }
     const [lx, ly] = toLogical(e.clientX, e.clientY);
     editor.onPointerDown(lx, ly, readModifiers(e, POINTER_MOD_DOUBLE_CLICK), performance.now());
     editor.onPointerUp();
@@ -4695,6 +7238,22 @@ function mountWarehouseEditor(runtime, container) {
       scheduleLoop();
     }
   };
+  const onKeyDown = (e) => {
+    const { keyCode, charCode } = translateKeyEvent(e);
+    if (keyCode === 0 && charCode === 0) return;
+    const consumed = editor.onKeyDown(keyCode, charCode, readKeyModifiers(e));
+    if (consumed !== 0) {
+      e.preventDefault();
+      bridge.flushEditorEvents();
+      paintNow();
+      scheduleLoop();
+    }
+  };
+  const onCanvasBlur = () => {
+    if (editor.onFocusLost() !== 0) {
+      paintNow();
+    }
+  };
   const onVisibilityChange = () => {
     tabHidden = document.hidden;
     if (!tabHidden) {
@@ -4709,6 +7268,8 @@ function mountWarehouseEditor(runtime, container) {
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("dblclick", onDoubleClick);
   canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.addEventListener("keydown", onKeyDown);
+  canvas.addEventListener("blur", onCanvasBlur);
   window.addEventListener("resize", resizeCanvas);
   document.addEventListener("visibilitychange", onVisibilityChange);
   const loop = (nowMs) => {
@@ -4744,6 +7305,7 @@ function mountWarehouseEditor(runtime, container) {
         rafId = 0;
       }
       unsubscribePreview();
+      importInput.removeEventListener("change", onImportInputChange);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUpOrCancel);
@@ -4751,6 +7313,8 @@ function mountWarehouseEditor(runtime, container) {
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("keydown", onKeyDown);
+      canvas.removeEventListener("blur", onCanvasBlur);
       window.removeEventListener("resize", resizeCanvas);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       bridge.dispose();

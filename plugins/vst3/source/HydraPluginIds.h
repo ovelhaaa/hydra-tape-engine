@@ -48,6 +48,7 @@ inline constexpr const char* kMsgResetBuffer = "HydraResetBuffer";
 inline constexpr const char* kMsgTapTempo = "HydraTapTempo";
 inline constexpr const char* kMsgTelemetryRequest = "HydraTelemetryRequest";
 inline constexpr const char* kMsgTelemetryReply = "HydraTelemetryReply";
+inline constexpr const char* kMsgAbState = "HydraAbState";
 
 } // namespace hydra::vst3
 

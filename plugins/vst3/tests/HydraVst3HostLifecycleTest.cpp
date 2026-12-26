@@ -257,11 +257,39 @@ int main() {
     }
   }
 
+  // 8. M3.1 A/B state persistence across Processor getState -> Controller setComponentState
+  {
+    check(controller->connect(processor.get()) == kResultOk, "Reconnect controller for M3.1 A/B test");
+    HydraAbSlotState ab = HydraAbSlotState::makeDefaults();
+    ab.activeSlot = 1;
+    ab.slotAParams[HYDRA_DSP_PARAM_DELAY_MS] = 310.0;
+    ab.slotBParams[HYDRA_DSP_PARAM_DELAY_MS] = 785.0;
+    ab.slotBPresetName = "Slot B Live";
+    controller->handleEditorApplyParameterBatch(ab.slotBParams);
+    controller->handleEditorAbStateChanged(ab, 0, false, true, "Slot B Live");
+
+    MemoryStream abStream;
+    check(processor->getState(&abStream) == kResultOk, "Processor getState with A/B failed");
+
+    auto controller2 = owned(new HydraController());
+    check(controller2->initialize(host.get()) == kResultOk, "Controller2 initialize failed");
+    abStream.seek(0, IBStream::kIBSeekSet, nullptr);
+    check(controller2->setComponentState(&abStream) == kResultOk,
+          "Controller2 setComponentState with A/B failed");
+    check(controller2->hasAbState() && controller2->abState().activeSlot == 1,
+          "A/B active slot must survive processor getState -> controller2 setComponentState");
+    check(std::fabs(controller2->abState().slotAParams[HYDRA_DSP_PARAM_DELAY_MS] - 310.0) < 0.05 &&
+              std::fabs(controller2->abState().slotBParams[HYDRA_DSP_PARAM_DELAY_MS] - 785.0) < 0.05,
+          "Both A and B parameter snapshots must survive project reload");
+    check(controller2->terminate() == kResultOk, "Controller2 terminate failed");
+    controller->disconnect(processor.get());
+  }
+
   check(controller->terminate() == kResultOk, "Controller terminate failed");
   check(processor->terminate() == kResultOk, "Processor terminate failed");
 
   if (g_failures == 0) {
-    std::cout << "[PASS] HydraVst3HostLifecycleTest: bus/sample negotiation, 39 params, 44.1/48/96k processing, IBStream sync, presets, and IPlugView constraints verified.\n";
+    std::cout << "[PASS] HydraVst3HostLifecycleTest: bus/sample negotiation, 39 params, 44.1/48/96k processing, IBStream sync, A/B persistence, presets, and IPlugView constraints verified.\n";
     return 0;
   }
   std::cerr << "[FAIL] HydraVst3HostLifecycleTest: " << g_failures << " assertion(s) failed.\n";

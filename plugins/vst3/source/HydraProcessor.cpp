@@ -281,6 +281,7 @@ Steinberg::tresult PLUGIN_API HydraProcessor::getState(Steinberg::IBStream* stat
   const int32_t tag = presetTag_.load();
   if (tag >= 0) {
     snapshot.presetIndex = tag / 2;
+    snapshot.presetIsUser = false;
     snapshot.presetModified = (tag & 1) != 0;
     snapshot.presetName = getFactoryPresets()[snapshot.presetIndex].name;
   }
@@ -327,6 +328,28 @@ Steinberg::tresult PLUGIN_API HydraProcessor::notify(Steinberg::Vst::IMessage* m
         tag < 0 || tag / 2 >= static_cast<Steinberg::int64>(kFactoryPresetCount))
       return Steinberg::kInvalidArgument;
     presetTag_.store(static_cast<int32_t>(tag));
+    return Steinberg::kResultOk;
+  }
+  if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgAbState)) {
+    // Host-thread-only metadata persistence: never touches audio thread or DSP adapter.
+    auto* attrs = message->getAttributes();
+    const void* rawData = nullptr;
+    Steinberg::uint32 rawSize = 0;
+    if (!attrs || attrs->getBinary("state", rawData, rawSize) != Steinberg::kResultOk ||
+        !rawData || rawSize == 0) {
+      return Steinberg::kInvalidArgument;
+    }
+    HydraPluginState decoded{};
+    if (!deserializeState(static_cast<const uint8_t*>(rawData), rawSize, decoded, nullptr)) {
+      return Steinberg::kInvalidArgument;
+    }
+    saved_.presetIndex = decoded.presetIndex;
+    saved_.presetIsUser = decoded.presetIsUser;
+    saved_.presetModified = decoded.presetModified;
+    saved_.presetName = decoded.presetName;
+    saved_.hasAbState = decoded.hasAbState;
+    saved_.abState = decoded.abState;
+    presetTag_.store(-1);
     return Steinberg::kResultOk;
   }
   if (Steinberg::FIDStringsEqual(message->getMessageID(), kMsgResetBuffer)) {

@@ -57,6 +57,7 @@ class HydraNativeView : public VSTGUI::CView {
   void onMouseEnterEvent(VSTGUI::MouseEnterEvent& event) override;
   void onMouseExitEvent(VSTGUI::MouseExitEvent& event) override;
   void onMouseWheelEvent(VSTGUI::MouseWheelEvent& event) override;
+  void onKeyboardEvent(VSTGUI::KeyboardEvent& event) override;
   void looseFocus() override;
 
   void handleWindowFocusLost();

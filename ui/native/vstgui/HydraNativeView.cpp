@@ -5,6 +5,7 @@
 #include "HydraNativeView.h"
 
 #include "vstgui/lib/cdrawcontext.h"
+#include "vstgui/lib/cframe.h"
 
 #include <algorithm>
 #include <cmath>
@@ -208,6 +209,10 @@ void HydraNativeView::onMouseDownEvent(VSTGUI::MouseDownEvent& event) {
   double ly = 0.0;
   viewToLogical(event.mousePosition, lx, ly);
 
+  if (auto* frame = getFrame()) {
+    frame->setFocusView(this);
+  }
+
   const int32_t mods = translateModifiers(event.modifiers, event.clickCount);
   const bool handled = editor_.pointerDown(lx, ly, mods, elapsedMs());
   if (handled) {
@@ -300,6 +305,54 @@ void HydraNativeView::onMouseWheelEvent(VSTGUI::MouseWheelEvent& event) {
   }
 }
 
+void HydraNativeView::onKeyboardEvent(VSTGUI::KeyboardEvent& event) {
+  if (!editor_.isInitialized()) return;
+  if (event.type != VSTGUI::EventType::KeyDown) return;
+
+  int32_t keyMods = warehouse::ui::kKeyModNone;
+  if (event.modifiers.has(VSTGUI::ModifierKey::Shift)) keyMods |= warehouse::ui::kKeyModShift;
+  if (event.modifiers.has(VSTGUI::ModifierKey::Control)) keyMods |= warehouse::ui::kKeyModCtrl;
+  if (event.modifiers.has(VSTGUI::ModifierKey::Alt)) keyMods |= warehouse::ui::kKeyModAlt;
+  if (event.modifiers.has(VSTGUI::ModifierKey::Super)) keyMods |= warehouse::ui::kKeyModMeta;
+
+  int32_t keyCode = 0;
+  int32_t charCode = 0;
+  switch (event.virt) {
+    case VSTGUI::VirtualKey::Return:
+    case VSTGUI::VirtualKey::Enter:
+      keyCode = warehouse::ui::kKeyEnter;
+      break;
+    case VSTGUI::VirtualKey::Escape:
+      keyCode = warehouse::ui::kKeyEscape;
+      break;
+    case VSTGUI::VirtualKey::Back:
+      keyCode = warehouse::ui::kKeyBackspace;
+      break;
+    case VSTGUI::VirtualKey::Delete:
+      keyCode = warehouse::ui::kKeyDelete;
+      break;
+    case VSTGUI::VirtualKey::Tab:
+      keyCode = warehouse::ui::kKeyTab;
+      break;
+    default:
+      if (event.character >= 32u && event.character <= 126u) {
+        charCode = static_cast<int32_t>(event.character);
+        keyCode = charCode;
+      }
+      break;
+  }
+
+  if (keyCode == 0 && charCode == 0) return;
+
+  if (editor_.keyDown(keyCode, charCode, keyMods)) {
+    editor_.renderFrame();
+    dispatchEditorEvents();
+    syncAnimationTimerState();
+    invalid();
+    event.consumed = true;
+  }
+}
+
 void HydraNativeView::looseFocus() {
   handleWindowFocusLost();
   VSTGUI::CView::looseFocus();
@@ -309,7 +362,14 @@ void HydraNativeView::handleWindowFocusLost() {
   if (!editor_.isInitialized()) return;
   const bool wasActive = pointerActive_;
   pointerActive_ = false;
+  bool dirty = false;
   if (wasActive && editor_.pointerCancel()) {
+    dirty = true;
+  }
+  if (editor_.focusLost()) {
+    dirty = true;
+  }
+  if (dirty) {
     editor_.renderFrame();
     dispatchEditorEvents();
     syncAnimationTimerState();

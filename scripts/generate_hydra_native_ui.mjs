@@ -35,9 +35,25 @@ const REQUIRED_EXPORT_METHODS = [
   'hydra_ui_pointer_up',
   'hydra_ui_pointer_leave',
   'hydra_ui_wheel',
+  'hydra_ui_key_down',
+  'hydra_ui_focus_lost',
   'hydra_ui_sync_param',
   'hydra_ui_get_param',
   'hydra_ui_sync_bypass',
+  'hydra_ui_sync_telemetry',
+  'hydra_ui_sync_prefs',
+  'hydra_ui_get_slot_param',
+  'hydra_ui_set_slot_param',
+  'hydra_ui_sync_ab_meta',
+  'hydra_ui_get_workflow_int',
+  'hydra_ui_set_user_preset_count',
+  'hydra_ui_text_buf_clear',
+  'hydra_ui_text_buf_push',
+  'hydra_ui_text_buf_commit',
+  'hydra_ui_pending_text_len',
+  'hydra_ui_pending_text_char',
+  'hydra_ui_stage_user_param',
+  'hydra_ui_commit_user_preset',
   'hydra_ui_render',
   'hydra_ui_cmd_count',
   'hydra_ui_cmd_overflow',
@@ -67,6 +83,7 @@ const REQUIRED_EXPORT_METHODS = [
   'hydra_ui_event_count',
   'hydra_ui_event_type',
   'hydra_ui_event_id_a',
+  'hydra_ui_event_id_b',
   'hydra_ui_event_val_a',
   'hydra_ui_event_clear',
 ];
@@ -295,7 +312,7 @@ function main() {
       'utf8');
 
   console.log(
-    `[hydra-native-ui] Success in ${elapsedMs}ms | lines=${cppLines} | exports=${REQUIRED_EXPORT_METHODS.length}/42 | directStorage=${directViewAvailable}`
+    `[hydra-native-ui] Success in ${elapsedMs}ms | lines=${cppLines} | exports=${REQUIRED_EXPORT_METHODS.length}/${REQUIRED_EXPORT_METHODS.length} | directStorage=${directViewAvailable}`
   );
 }
 

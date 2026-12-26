@@ -22,11 +22,72 @@ export const HIT_TAB_SELECT = 8;
 export const HIT_ENUM_OPTION = 9;
 export const HIT_ANIM_TOGGLE = 10;
 
+// M3.1 Workflow & Overlay Hit Kinds (11..25)
+export const HIT_KNOB_VALUE = 11;
+export const HIT_AB_SLOT = 12;
+export const HIT_AB_COPY = 13;
+export const HIT_UNDO = 14;
+export const HIT_REDO = 15;
+export const HIT_LOCK_MIX = 16;
+export const HIT_LOCK_TEMPO = 17;
+export const HIT_PRESET_DISPLAY = 18;
+export const HIT_SETTINGS_BTN = 19;
+export const HIT_OVERLAY_BACKDROP = 20;
+export const HIT_PRESET_ROW = 21;
+export const HIT_PRESET_ACTION = 22;
+export const HIT_PRESET_SEARCH = 23;
+export const HIT_SCALE_OPTION = 24;
+export const HIT_SETTINGS_TOGGLE = 25;
+export const HIT_NUMERIC_FIELD = 26;
+
+// Preset Browser action sub-codes (aux)
+export const PRESET_ACT_SAVE = 1;
+export const PRESET_ACT_SAVE_AS = 2;
+export const PRESET_ACT_IMPORT = 3;
+export const PRESET_ACT_EXPORT = 4;
+export const PRESET_ACT_RENAME = 5;
+export const PRESET_ACT_DELETE = 6;
+export const PRESET_ACT_CONFIRM_DEL = 7;
+export const PRESET_ACT_CANCEL_DEL = 8;
+export const PRESET_ACT_COMMIT_TEXT = 9;
+export const PRESET_ACT_CANCEL_TEXT = 10;
+export const PRESET_ACT_CLOSE = 11;
+export const PRESET_ACT_SCROLL_UP = 12;
+export const PRESET_ACT_SCROLL_DOWN = 13;
+
 // Top Header Bar
 export const HEADER_X = 16;
 export const HEADER_Y = 12;
 export const HEADER_W = 1168;
 export const HEADER_H = 66;
+
+// M3.1 Machined Header Utility Bay (between Model HT-300 plate and Preset Bar)
+export const UTIL_BAY_X = 468;
+export const UTIL_BAY_Y = 26;
+export const AB_A_X = 468;
+export const AB_A_Y = 26;
+export const AB_A_W = 30;
+export const AB_A_H = 18;
+export const AB_B_X = 500;
+export const AB_B_Y = 26;
+export const AB_B_W = 30;
+export const AB_B_H = 18;
+export const AB_COPY_X = 532;
+export const AB_COPY_Y = 26;
+export const AB_COPY_W = 48;
+export const AB_COPY_H = 18;
+export const UNDO_BTN_X = 468;
+export const UNDO_BTN_Y = 46;
+export const UNDO_BTN_W = 55;
+export const UNDO_BTN_H = 18;
+export const REDO_BTN_X = 525;
+export const REDO_BTN_Y = 46;
+export const REDO_BTN_W = 55;
+export const REDO_BTN_H = 18;
+export const SETTINGS_BTN_X = 586;
+export const SETTINGS_BTN_Y = 26;
+export const SETTINGS_BTN_W = 42;
+export const SETTINGS_BTN_H = 38;
 
 export const PRESET_BAR_X = 636;
 export const PRESET_BAR_Y = 26;
@@ -43,6 +104,18 @@ export const BYPASS_BTN_X = 1072;
 export const BYPASS_BTN_Y = 26;
 export const BYPASS_BTN_W = 100;
 export const BYPASS_BTN_H = 38;
+
+// Compact Preset Browser Overlay (inside 1200x760, anchored below Preset Bar)
+export const BROWSER_X = 562;
+export const BROWSER_Y = 70;
+export const BROWSER_W = 430;
+export const BROWSER_H = 466;
+
+// Compact Settings & UI Scale Overlay (anchored below Settings key)
+export const SETTINGS_MENU_X = 468;
+export const SETTINGS_MENU_Y = 70;
+export const SETTINGS_MENU_W = 248;
+export const SETTINGS_MENU_H = 228;
 
 // Upper Mechanical Deck
 export const TRANSPORT_X = 16;

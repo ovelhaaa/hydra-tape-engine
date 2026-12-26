@@ -44,8 +44,14 @@
 - Added 4 CTest suites, Windows x64 (`clang-cl` + static `/MT`) & Linux x64 packaging scripts, strict CI workflow (`.github/workflows/hydra-vst3.yml`), and PT-BR REAPER testing guide (`HYDRA_VST3_TESTE_REAPER_PT_BR.md`).
 - **Verification:** Local C++20 `-O2` & UBSan domain/state/DSP equivalence & RT-alloc tests, `NativeEditorLifecycleTest` (`58/58`), canonical DSP `test:audio-params` (`38/38`), and Web/UI regressions all PASS; Steinberg `vst3sdk` build, `HydraVst3HostLifecycleTest`, Steinberg `validator`, Windows/Linux artifacts, and real REAPER DAW testing await CI execution and manual sign-off. See `M3_0_RESULTS.md` and `M3_0_VALIDATION.md`.
 
-## Milestone M4 — macOS Universal2 Native Support, Signing & Preset/Undo Suite
-- Add macOS CoreGraphics/CoreText private bundled font loading, `.vst3` Universal2 (`arm64` + `x86_64`) build, and cross-platform user preset bank browser, A/B compare, and undo/redo history inside `ui/warehouse/`.
+## Milestone M3.1 (Implemented Locally — Professional Workflow & Preset Management)
+- **P0 Tempo Sync & Core Workflow:** Fixed `HydraDspAdapter::syncHostTransport()` with an explicit deterministic state machine (initial `120.0 BPM` host sync, `Host -> Tap -> Host` recovery, `kTempoValid` fallback, `0` RT allocs); added shared canonical A/B comparison (`A`/`B`/`A>B`/`B>A` + `HYD3` project persistence via host-thread `kMsgAbState`), bounded 64-op Undo/Redo (`HydraWorkflowHistory.ts` with drag/wheel coalescing & DAW-safe shortcuts), and Mix Lock / Tempo Lock.
+- **P1 User Presets, Browser & Numeric Entry:** Added embedded Compact Preset Browser overlay (7 read-only factory + user presets, ASCII search, inline Save/Save As/Rename/Delete confirmation, Import/Export JSON v2/v1), hardened cross-platform storage (`HydraUserPresetStore` on Windows `%APPDATA%` & Linux XDG, `WebPresetStore` in `localStorage`), sound-only JSON isolation (excluding `"ab"`/`"vst3"`/`"reset"`), and shared `HydraNumericParser.ts` (`.`/`,` decimals, `ms`/`s`/`%`/`bpm`/`hz`/`x` units, clamping, `Esc`/focus-loss cancel).
+- **P2 UI Scaling & Preferences:** Added discrete `75%..150%` UI scaling (`900x570..1800x1140` native clamp) and separate `preferences.json` / `localStorage` persistence via machined Settings overlay.
+- **Verification:** Local `npm run test:all` (`39/39`), `npm run test:audio-params` (`38/38`), `npm run geastack:proof` (`17` states / `24,280` cmds, `dynamicFallback=false`), `NativeEditorLifecycleTest` (`73/73`, `48.67 µs/frame` zero-copy), 5 pure C++20 UBSan VST3 tests (`ParamContract`, `StateCodec`, `DspEquivalence`, `TempoSync`, `UserPresetStore`), and `audit_m3_1_visual.mjs` (`6/6` states, `0` overlaps) all PASS; full `HYDRA.vst3` Linux/Windows builds, `HydraVst3HostLifecycleTest`, Steinberg `validator`, and manual REAPER testing await CI and DAW sign-off. See `M3_1_RESULTS.md`.
+
+## Milestone M4 — macOS Universal2 Native Support & Signing
+- Add macOS CoreGraphics/CoreText private bundled font loading, `.vst3` Universal2 (`arm64` + `x86_64`) build, and notarized distribution.
 
 ## Milestone M5 — Promote Warehouse Editor to Default Web UI
 - Once browser audio, MIDI, recording, offline WAV render, and visual regression gates are signed off on desktop & tablet browsers, promote the Warehouse editor to default `/` while preserving legacy UI via `?view=legacy`.

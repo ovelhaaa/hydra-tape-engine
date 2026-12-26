@@ -105,6 +105,8 @@ add_library(hydra_vst3_core STATIC
   source/HydraParameterMapping.cpp
   source/HydraStateCodec.cpp
   source/HydraDspAdapter.cpp
+  source/HydraUserPresetStore.cpp
+  source/HydraPreferencesStore.cpp
 )
 target_include_directories(hydra_vst3_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/source"
@@ -336,6 +338,18 @@ if(HYDRA_BUILD_VST3_TESTS)
   )
   target_link_libraries(HydraVst3DspEquivalenceTest PRIVATE hydra_vst3_core)
   add_test(NAME HydraVst3DspEquivalenceTest COMMAND HydraVst3DspEquivalenceTest)
+
+  add_executable(HydraVst3TempoSyncTest
+    tests/HydraVst3TempoSyncTest.cpp
+  )
+  target_link_libraries(HydraVst3TempoSyncTest PRIVATE hydra_vst3_core)
+  add_test(NAME HydraVst3TempoSyncTest COMMAND HydraVst3TempoSyncTest)
+
+  add_executable(HydraVst3UserPresetStoreTest
+    tests/HydraVst3UserPresetStoreTest.cpp
+  )
+  target_link_libraries(HydraVst3UserPresetStoreTest PRIVATE hydra_vst3_core)
+  add_test(NAME HydraVst3UserPresetStoreTest COMMAND HydraVst3UserPresetStoreTest)
 
   add_executable(HydraVst3HostLifecycleTest
     tests/HydraVst3HostLifecycleTest.cpp

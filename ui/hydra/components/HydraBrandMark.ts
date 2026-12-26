@@ -386,9 +386,9 @@ export function drawHydraHeaderBranding(
   cmd.drawText('MAGNETIC TAPE ECHO', prodX + 1, y + 45, 8.2, WH_ORANGE, TEXT_ALIGN_LEFT, 1, 1);
 
   // 4. Engraved hardware specification plate (Model HT-300)
-  const specX = prodX + 130;
-  cmd.fillRoundedRect(specX, y + 11, 118, 36, WH_RADIUS_CONTROL, WH_CHARCOAL);
-  cmd.strokeRoundedRect(specX, y + 11, 118, 36, WH_RADIUS_CONTROL, 0.9, WH_BORDER_STRONG);
-  cmd.drawText('MODEL HT-300', specX + 9, y + 25, 9.0, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
-  cmd.drawText('3-HEAD TAPE UNIT', specX + 9, y + 39, 7.2, WH_WARM_GRAY, TEXT_ALIGN_LEFT, 0, 1);
+  const specX = prodX + 118;
+  cmd.fillRoundedRect(specX, y + 11, 96, 36, WH_RADIUS_CONTROL, WH_CHARCOAL);
+  cmd.strokeRoundedRect(specX, y + 11, 96, 36, WH_RADIUS_CONTROL, 0.9, WH_BORDER_STRONG);
+  cmd.drawText('MODEL HT-300', specX + 7, y + 25, 8.4, WH_INK_LIGHT, TEXT_ALIGN_LEFT, 1, 1);
+  cmd.drawText('3-HEAD TAPE', specX + 7, y + 39, 7.0, WH_WARM_GRAY, TEXT_ALIGN_LEFT, 0, 1);
 }

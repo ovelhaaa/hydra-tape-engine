@@ -162,7 +162,14 @@ class HydraDspAdapter {
   // Host transport tracking to detect discontinuities without spamming locate()
   bool lastHostPlaying_ = false;
   double lastHostBeatPos_ = -1.0;
+
+  // Authoritative host tempo synchronization state (M3.1 P0)
+  bool hasLastAppliedHostBpm_ = false;
   double lastAppliedHostBpm_ = 120.0;
+  bool lastHostTempoValid_ = false;
+  bool hasObservedHostBpm_ = false;
+  double lastObservedHostBpm_ = 120.0;
+  bool manualBpmOverride_ = false;
 
   // Lock-free atomic telemetry fields written at block end, read on UI/controller thread
   std::atomic<double> telemBpm_{120.0};

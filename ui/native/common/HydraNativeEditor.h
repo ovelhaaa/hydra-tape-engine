@@ -3,9 +3,11 @@
 
 #include "WarehouseRenderCommands.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace hydra::native_ui {
@@ -87,6 +89,47 @@ public:
   bool pointerCancel();
   void pointerLeave();
   bool wheel(double logicalX, double logicalY, double deltaY, int32_t modifiers);
+  bool keyDown(int32_t keyCode, int32_t charCode, int32_t modifiers);
+  bool focusLost();
+
+  // M3.1 Shared Workflow, A/B, Preferences & User Preset Synchronization
+  struct UserPresetMeta {
+    std::string name;
+    std::string category = "User";
+  };
+
+  struct AbWorkflowSnapshot {
+    int32_t activeSlot = 0;
+    std::array<double, 38> slotAParams{};
+    std::array<double, 38> slotBParams{};
+    int32_t slotAPresetIndex = 0;
+    bool slotAIsUser = false;
+    bool slotAModified = false;
+    std::string slotAPresetName;
+    int32_t slotBPresetIndex = 0;
+    bool slotBIsUser = false;
+    bool slotBModified = false;
+    std::string slotBPresetName;
+  };
+
+  void syncPreferences(bool mixLock, bool tempoLock, int32_t uiScalePercent, bool animationPaused);
+  void syncAbState(const AbWorkflowSnapshot& snap);
+  AbWorkflowSnapshot captureAbState() const;
+  void setUserPresets(const std::vector<UserPresetMeta>& presets);
+  void setBrowserStatus(const std::string& status);
+  bool applyUserPreset(
+      const std::array<double, 38>& values,
+      int32_t userIndex,
+      const std::string& presetName,
+      bool respectLocks,
+      bool recordHistory);
+  std::string readPendingText() const;
+  int32_t getWorkflowInt(int32_t fieldId) const;
+  bool canUndo() const { return getWorkflowInt(7) != 0; }
+  bool canRedo() const { return getWorkflowInt(8) != 0; }
+  bool isMixLocked() const { return getWorkflowInt(9) != 0; }
+  bool isTempoLocked() const { return getWorkflowInt(10) != 0; }
+  int32_t uiScalePercent() const { return getWorkflowInt(11); }
 
   /**
    * Returns a read-only bounded view of the most recently rendered frame.

@@ -39,6 +39,7 @@ import {
   CHAR_PANEL_Y,
   HIT_ENUM_OPTION,
   HIT_KNOB,
+  HIT_KNOB_VALUE,
   HIT_TAB_SELECT,
   HIT_TOGGLE,
 } from '../editor/HydraLayout';
@@ -99,6 +100,11 @@ function drawMiniKnob(
   const fine = dragging && state.dragFine !== 0;
 
   hits.addCircle(HIT_KNOB, paramId, 0, cx, cy, radius + 11);
+  const isLarge = radius >= 26;
+  const isMedium = !isLarge && radius >= 18;
+  const valueY = cy + radius + (isLarge ? 23.0 : isMedium ? 19.0 : 17.5);
+  const packedCenter = ((Math.round(cx) & 0xfff) << 12) | (Math.round(valueY - 4) & 0xfff);
+  hits.addRect(HIT_KNOB_VALUE, paramId, packedCenter, cx - 28, valueY - 11, 56, 16);
   drawRotaryKnob(
     cmd,
     cx,

@@ -254,8 +254,74 @@ int main() {
     check(maxDiff == 0.0, "Identical restored state chunks must render bit-identical audio");
   }
 
+  // 8. M3.1 A/B project state persistence, M3.0 backward compatibility & sound-only preset isolation
+  {
+    HydraPluginState abState = HydraPluginState::makeDefaults();
+    abState.hasAbState = true;
+    abState.abState.activeSlot = 1;
+    abState.abState.slotAParams[HYDRA_DSP_PARAM_DELAY_MS] = 315.0;
+    abState.abState.slotAParams[HYDRA_DSP_PARAM_FEEDBACK] = 38.0;
+    abState.abState.slotAPresetIndex = 0;
+    abState.abState.slotAIsUser = false;
+    abState.abState.slotAModified = true;
+    abState.abState.slotAPresetName = "Init Studio Tape";
+
+    abState.abState.slotBParams[HYDRA_DSP_PARAM_DELAY_MS] = 890.0;
+    abState.abState.slotBParams[HYDRA_DSP_PARAM_FEEDBACK] = 82.0;
+    abState.abState.slotBPresetIndex = 2;
+    abState.abState.slotBIsUser = true;
+    abState.abState.slotBModified = false;
+    abState.abState.slotBPresetName = "User Ambient B";
+
+    abState.dspParams = abState.abState.slotBParams;
+    abState.presetIndex = 2;
+    abState.presetIsUser = true;
+    abState.presetModified = false;
+    abState.presetName = "User Ambient B";
+
+    const auto bin = serializeStateBinary(abState);
+    HydraPluginState restored{};
+    check(deserializeState(bin.data(), bin.size(), restored), "A/B state binary must decode cleanly");
+    check(restored.hasAbState, "Restored M3.1 state must preserve hasAbState == true");
+    check(restored.abState.activeSlot == 1, "Restored activeSlot must be 1 (Slot B)");
+    check(std::fabs(restored.abState.slotAParams[HYDRA_DSP_PARAM_DELAY_MS] - 315.0) < 1e-4,
+          "Slot A delayTimeMs must survive project save/restore");
+    check(std::fabs(restored.abState.slotBParams[HYDRA_DSP_PARAM_DELAY_MS] - 890.0) < 1e-4,
+          "Slot B delayTimeMs must survive project save/restore");
+    check(restored.abState.slotBIsUser && restored.abState.slotBPresetName == "User Ambient B",
+          "Slot B user preset metadata must survive project save/restore");
+    check(abState.equals(restored, 1e-4), "Full M3.1 A/B HydraPluginState round-trip must be exact");
+
+    // M3.0 legacy state chunk without "ab" block decodes cleanly with hasAbState == false
+    const std::string m30Chunk = R"({
+      "version": 2,
+      "name": "Dub Tri-Head Echo",
+      "engineParams": { "delayActive": 1, "delayTimeMs": 460, "feedback": 62 },
+      "vst3": { "bypass": false, "tempoSource": 0, "presetIndex": 1, "presetModified": false }
+    })";
+    HydraPluginState m30Restored{};
+    check(deserializeStateJson(m30Chunk, m30Restored), "M3.0 project state without 'ab' must restore cleanly");
+    check(!m30Restored.hasAbState, "M3.0 project state must decode with hasAbState == false");
+    check(std::fabs(m30Restored.dspParams[HYDRA_DSP_PARAM_DELAY_MS] - 460.0) < 1e-4,
+          "M3.0 project delayTimeMs must restore accurately");
+
+    // Portable sound preset serializer MUST NOT emit ab, vst3, or reset
+    HydraSoundPreset sp = HydraSoundPreset::makeDefaults();
+    sp.name = "Portable Sound";
+    sp.category = "Tape";
+    sp.dspParams[HYDRA_DSP_PARAM_DELAY_MS] = 520.0;
+    const std::string spJson = serializeSoundPresetJson(sp);
+    check(spJson.find("\"ab\"") == std::string::npos, "Sound preset JSON must exclude 'ab'");
+    check(spJson.find("\"vst3\"") == std::string::npos, "Sound preset JSON must exclude 'vst3'");
+    check(spJson.find("\"reset\"") == std::string::npos, "Sound preset JSON must exclude 'reset'");
+
+    HydraSoundPreset spOut{};
+    check(deserializeSoundPresetJson(spJson, spOut), "Portable sound preset must round-trip cleanly");
+    check(sp.equals(spOut, 1e-4), "Portable sound preset values and metadata must round-trip identically");
+  }
+
   if (g_failures == 0) {
-    std::cout << "[PASS] HydraVst3StateCodecTest: HYD3 envelope, Web v1/v2 import, corruption guards, and bit-exact DSP restore verified.\n";
+    std::cout << "[PASS] HydraVst3StateCodecTest: HYD3 envelope, A/B persistence, M3.0 compatibility, Web v1/v2 import, corruption guards, and bit-exact DSP restore verified.\n";
     return 0;
   }
   std::cerr << "[FAIL] HydraVst3StateCodecTest: " << g_failures << " assertion(s) failed.\n";

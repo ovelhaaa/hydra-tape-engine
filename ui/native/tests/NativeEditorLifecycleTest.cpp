@@ -304,5 +304,57 @@ int main() {
         accessorCopyUs);
   }
 
+  // 7. M3.1 Compiled C++20 Native Workflow Proof (A/B, Undo/Redo, Locks, Numeric Entry, Browser, Scale)
+  {
+    HydraNativeEditor ed;
+    check(ed.initialize(), "M3.1 native workflow editor initializes");
+    ed.clearEvents();
+
+    // Preferences sync
+    ed.syncPreferences(true, true, 125, false);
+    check(ed.isMixLocked() && ed.isTempoLocked(), "M3.1 syncPreferences activates Mix & Tempo Locks");
+    check(ed.uiScalePercent() == 125, "M3.1 syncPreferences updates UI scale to 125%");
+
+    // Set Mix & BPM, then recall Factory Preset 1 -> locked params must stay intact
+    ed.setParameter(14, 84.0); // dryWet
+    ed.setParameter(17, 138.0); // bpm
+    ed.pointerDown(kPresetNextX, kPresetNextY, kPointerModNone, 100.0);
+    ed.pointerUp();
+    check(std::fabs(ed.getParameter(14) - 84.0) < 1e-4, "M3.1 native Mix Lock preserves dryWet on recall");
+    check(std::fabs(ed.getParameter(17) - 138.0) < 1e-4, "M3.1 native Tempo Lock preserves bpm on recall");
+    check(std::fabs(ed.getParameter(12) - 460.0) < 1e-4, "M3.1 unlocked delayTime recalls factory value");
+    check(ed.canUndo(), "M3.1 preset recall pushes Undo entry");
+
+    // Ctrl+Z triggers Undo in compiled C++20
+    check(ed.keyDown('z', 'z', kKeyModCtrl), "M3.1 Ctrl+Z handled by native editor");
+    check(std::fabs(ed.getParameter(12) - 500.0) < 1e-4, "M3.1 Ctrl+Z restores pre-recall delayTime");
+    check(ed.canRedo(), "M3.1 Undo enables Redo");
+
+    // Spacebar NOT consumed when not typing (never steals DAW transport)
+    check(!ed.keyDown(' ', ' ', kKeyModNone), "M3.1 Spacebar passes through to DAW when not typing");
+
+    // A/B slot switch via machined header button (AB_B rect: x=500..530, y=26..44)
+    ed.pointerDown(515.0, 35.0, kPointerModNone, 300.0);
+    ed.pointerUp();
+    const auto abSnap = ed.captureAbState();
+    check(abSnap.activeSlot == 1, "M3.1 clicking B switches native editor to Slot B");
+
+    // Open Preset Browser (display at x=668..914, y=26..64) & validate zero overflow
+    ed.setUserPresets({{"My Custom Tape", "User"}});
+    ed.pointerDown(790.0, 45.0, kPointerModNone, 500.0);
+    ed.pointerUp();
+    ed.renderFrame();
+    const auto browserValidation = WarehouseRenderCommandReader::validateStream(ed.commands());
+    check(browserValidation.isCompletelyValid() && ed.commands().overflowCount == 0,
+          "M3.1 Preset Browser renders valid zero-overflow command stream in compiled C++20");
+
+    // Escape closes overlay cleanly
+    check(ed.keyDown(kKeyEscape, 0, kKeyModNone), "M3.1 Escape closes Preset Browser");
+    ed.renderFrame();
+    check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
+          "M3.1 post-Escape frame validates cleanly");
+  }
+
+  std::printf("[NativeEditorLifecycleTest] FINAL TOTAL: %d passed, %d failed\n", gPass, gFail);
   return gFail == 0 ? 0 : 1;
 }

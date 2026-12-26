@@ -3,10 +3,11 @@
  *
  * Mounts the existing GeaStack-backed `HydraNativeView` directly inside a
  * Steinberg `VSTGUIEditor` frame:
- *   - Logical 1200x760 design size with aspect-preserving host resize
- *   - HiDPI scaling via VSTGUI 4.15.1 native platform frame
+ *   - Logical 1200x760 design size with aspect-preserving host resize & M3.1 UI scaling (75%..150%)
+ *   - HiDPI scaling via VSTGUI 4.15.1 native platform frame (no double scaling)
  *   - Bundled OFL font discovery from `HYDRA.vst3/Contents/Resources/Fonts`
  *   - Full DAW automation gesture mapping (`beginEdit`/`performEdit`/`endEdit`)
+ *   - M3.1 shared workflow bridge: A/B, Undo/Redo, Mix/Tempo Lock, User Presets, File Dialogs
  *   - Safe repeated open/close, multi-instance isolation, and gesture cleanup
  *   - Never calls `VSTGUI::init()` or `VSTGUI::exit()` (managed by `vstgui_support`)
  */
@@ -46,6 +47,8 @@ class HydraVst3Editor : public Steinberg::Vst::VSTGUIEditor {
   void syncParameterFromController(uint32_t paramId, double plainValue);
   void syncBypassFromController(bool bypassed);
   void syncPresetMetadataFromController(int32_t presetIndex, bool modified);
+  void syncWorkflowStateFromController();
+  void syncUserPresetsFromController();
   void syncTelemetryFromController(
       double bpm,
       bool playing,
@@ -60,6 +63,10 @@ class HydraVst3Editor : public Steinberg::Vst::VSTGUIEditor {
   void handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev);
   void endActiveGestureIfAny();
   void syncAllFromController();
+  void applyScalePercent(int32_t scalePercent, bool requestHostResize);
+  void openImportPresetDialog();
+  void openExportPresetDialog(const std::string& suggestedName);
+  std::array<double, kCanonicalDspParamCount> readEditorPlainParams() const;
 
   HydraController* hydraController_ = nullptr;
   hydra::native_ui::HydraNativeView* nativeView_ = nullptr; // Owned by VSTGUI::CFrame

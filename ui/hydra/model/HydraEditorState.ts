@@ -1,9 +1,11 @@
 /**
- * HYDRA — Platform-Independent Editor State Model
+ * HYDRA — Platform-Independent Editor State Model (M3.1)
  *
- * Holds the complete canonical parameter values, active UI tab, preset metadata,
- * host telemetry (transport BPM/playing/reverseClamped/tap status), pointer
- * drag state, and mechanically coherent tape transport animation angles.
+ * Holds the complete canonical parameter values, dual A/B comparison slots,
+ * 64-op Undo/Redo history, Mix Lock & Tempo Lock state, User Preset browser
+ * metadata, inline Numeric Entry state, Settings/UI Scale state, host
+ * telemetry, pointer drag state, and mechanically coherent tape transport
+ * animation angles.
  *
  * Zero DOM dependencies, zero browser APIs, GeaStack-compilable.
  */
@@ -29,13 +31,31 @@ import {
   HYDRA_PARAM_BPM,
   HYDRA_PARAM_COUNT,
   HYDRA_PARAM_DELAY_ACTIVE,
+  HYDRA_PARAM_DRY_WET,
   HYDRA_PARAM_FREEZE,
+  HYDRA_PARAM_HEADS_MUSICAL,
+  HYDRA_PARAM_RESET,
   HYDRA_PARAM_REVERSE,
+  HYDRA_PARAM_REVERSE_DIVISION,
   HYDRA_PARAM_TAPE_SPEED,
   HYDRA_TAB_ECHO,
 } from './HydraParamIds';
+import { HydraHistorySnapshot, HydraWorkflowHistory } from './HydraWorkflowHistory';
 
 const TWO_PI = Math.PI * 2.0;
+
+export const HYDRA_MAX_USER_PRESETS = 64;
+export const BROWSER_TEXT_NONE = 0;
+export const BROWSER_TEXT_SAVE_AS = 1;
+export const BROWSER_TEXT_RENAME = 2;
+
+export function sanitizeUiScalePercent(scale: number): number {
+  const s = Math.round(scale);
+  if (s === 75 || s === 90 || s === 100 || s === 110 || s === 125 || s === 150) {
+    return s;
+  }
+  return 100;
+}
 
 /**
  * Numerically stable angle wrap into [0, 2π).
@@ -52,23 +72,76 @@ export class HydraEditorState {
   public width: number = 1200;
   public height: number = 760;
 
-  // Canonical parameter array indexed by hydra_dsp_param_id (0..37)
+  // Canonical parameter array indexed by hydra_dsp_param_id (0..37) — mirrors active A/B slot
   public params: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
   // Snapshot of the last loaded/imported preset for accurate modified-state tracking
   public savedParams: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
 
-  // Plugin-level bypass (AudioWorklet smooth clickless bypass, distinct from delayActive)
+  // M3.1 P0: Dual independent A/B comparison slots
+  public activeSlot: number = 0; // 0 = A, 1 = B
+  public slotAParams: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
+  public slotBParams: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
+  public slotASaved: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
+  public slotBSaved: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
+  public slotAPresetIndex: number = 0;
+  public slotBPresetIndex: number = 0;
+  public slotAIsUser: number = 0;
+  public slotBIsUser: number = 0;
+  public slotAModified: number = 0;
+  public slotBModified: number = 0;
+  public slotAPresetName: string = 'Init Studio Tape';
+  public slotBPresetName: string = 'Init Studio Tape';
+
+  // M3.1 P0: Bounded 64-op Undo/Redo history (per-instance)
+  public history: HydraWorkflowHistory = new HydraWorkflowHistory();
+
+  // M3.1 P0: Preset-recall Parameter Locks (outside canonical DSP ABI)
+  public mixLock: number = 0; // Locks HYDRA_PARAM_DRY_WET (ID 14) on preset recall only
+  public tempoLock: number = 0; // Locks BPM (17), Musical Grid (18), Reverse Division (37) on preset recall only
+
+  // Plugin-level bypass (AudioWorklet / VST3 smooth clickless bypass, distinct from delayActive)
   public bypassed: number = 0;
 
   // Read-only host routing state (NOT a DSP param, NOT serialized in presets):
   // 0 = Active/Native DSP connected, 1 = Web Audio Standby, 2 = Web DSP Chain Disconnected
   public hostRoutingState: number = 0;
 
-  // UI view state
+  // UI view state (mirrors active A/B slot preset metadata)
   public activeTab: number = HYDRA_TAB_ECHO;
   public presetIndex: number = 0;
+  public presetIsUser: number = 0;
   public presetName: string = 'Init Studio Tape';
   public presetModified: number = 0;
+
+  // M3.1 P1: Host-synced User Preset Library metadata (up to 64 entries)
+  public userPresetCount: number = 0;
+  public userPresetNames: Array<string> = [];
+  public userPresetCategories: Array<string> = [];
+
+  // M3.1 P1: Compact Preset Browser Overlay state
+  public browserOpen: number = 0;
+  public browserSearch: string = '';
+  public browserSearchFocused: number = 0;
+  public browserScroll: number = 0;
+  public browserTextMode: number = BROWSER_TEXT_NONE;
+  public browserTextBuffer: string = '';
+  public browserTextTargetUserIdx: number = -1;
+  public browserConfirmDeleteIdx: number = -1;
+  public browserStatusMsg: string = '';
+  public browserStatusUntilMs: number = 0;
+  public pendingHostText: string = '';
+
+  // M3.1 P1: Inline Numeric Parameter Entry state
+  public numericParamId: number = -1;
+  public numericText: string = '';
+  public numericBoxX: number = 0;
+  public numericBoxY: number = 0;
+  public numericBoxW: number = 78;
+  public numericErrorUntilMs: number = 0;
+
+  // M3.1 P2: Compact Settings & UI Scaling state
+  public settingsOpen: number = 0;
+  public uiScalePercent: number = 100;
 
   // Pointer interaction state
   public hoverKind: number = 0;
@@ -100,8 +173,6 @@ export class HydraEditorState {
   public reverseEffectiveMs: number = 0;
 
   // Coherent electromechanical tape transport animation state.
-  // Every rotating component integrates its own angle from the shared virtual linear
-  // tape velocity divided by its displayed working radius and wraps independently in [0, 2π).
   public animationPaused: number = 0;
   public leftReelAngleRad: number = 0.2;
   public rightReelAngleRad: number = 0.85;
@@ -118,19 +189,175 @@ export class HydraEditorState {
   public dirty: DirtyRect = new DirtyRect();
 
   constructor() {
+    for (let i = 0; i < HYDRA_MAX_USER_PRESETS; i++) {
+      this.userPresetNames.push('');
+      this.userPresetCategories.push('User');
+    }
     this.loadDefaults();
   }
 
   public loadDefaults(): void {
+    const defName = HYDRA_FACTORY_PRESETS[0].name;
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
       const v = HYDRA_PARAM_CATALOG[i].defaultValue;
       this.params[i] = v;
       this.savedParams[i] = v;
+      this.slotAParams[i] = v;
+      this.slotBParams[i] = v;
+      this.slotASaved[i] = v;
+      this.slotBSaved[i] = v;
     }
+    this.activeSlot = 0;
     this.presetIndex = 0;
-    this.presetName = HYDRA_FACTORY_PRESETS[0].name;
+    this.presetIsUser = 0;
+    this.presetName = defName;
     this.presetModified = 0;
+    this.slotAPresetIndex = 0;
+    this.slotBPresetIndex = 0;
+    this.slotAIsUser = 0;
+    this.slotBIsUser = 0;
+    this.slotAModified = 0;
+    this.slotBModified = 0;
+    this.slotAPresetName = defName;
+    this.slotBPresetName = defName;
+    this.history.clear();
     this.dirty.markFull(this.width, this.height);
+  }
+
+  /** Syncs current active working fields (`params`, `savedParams`, preset meta) back into active A/B backing slot. */
+  public flushActiveToSlot(): void {
+    if (this.activeSlot === 0) {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotAParams[i] = this.params[i];
+        this.slotASaved[i] = this.savedParams[i];
+      }
+      this.slotAPresetIndex = this.presetIndex;
+      this.slotAIsUser = this.presetIsUser;
+      this.slotAModified = this.presetModified;
+      this.slotAPresetName = this.presetName;
+    } else {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotBParams[i] = this.params[i];
+        this.slotBSaved[i] = this.savedParams[i];
+      }
+      this.slotBPresetIndex = this.presetIndex;
+      this.slotBIsUser = this.presetIsUser;
+      this.slotBModified = this.presetModified;
+      this.slotBPresetName = this.presetName;
+    }
+  }
+
+  /** Loads backing A/B slot into active working fields (`params`, `savedParams`, preset meta). */
+  public loadActiveFromSlot(): void {
+    if (this.activeSlot === 0) {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.params[i] = this.slotAParams[i];
+        this.savedParams[i] = this.slotASaved[i];
+      }
+      this.presetIndex = this.slotAPresetIndex;
+      this.presetIsUser = this.slotAIsUser;
+      this.presetModified = this.slotAModified;
+      this.presetName = this.slotAPresetName;
+    } else {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.params[i] = this.slotBParams[i];
+        this.savedParams[i] = this.slotBSaved[i];
+      }
+      this.presetIndex = this.slotBPresetIndex;
+      this.presetIsUser = this.slotBIsUser;
+      this.presetModified = this.slotBModified;
+      this.presetName = this.slotBPresetName;
+    }
+    this.transportBpm = this.params[HYDRA_PARAM_BPM];
+  }
+
+  public captureHistorySnapshot(out: HydraHistorySnapshot): void {
+    this.flushActiveToSlot();
+    out.activeSlot = this.activeSlot;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      out.slotAParams[i] = this.slotAParams[i];
+      out.slotBParams[i] = this.slotBParams[i];
+      out.slotASaved[i] = this.slotASaved[i];
+      out.slotBSaved[i] = this.slotBSaved[i];
+    }
+    out.slotAPresetIndex = this.slotAPresetIndex;
+    out.slotBPresetIndex = this.slotBPresetIndex;
+    out.slotAIsUser = this.slotAIsUser;
+    out.slotBIsUser = this.slotBIsUser;
+    out.slotAModified = this.slotAModified;
+    out.slotBModified = this.slotBModified;
+    out.slotAPresetName = this.slotAPresetName;
+    out.slotBPresetName = this.slotBPresetName;
+  }
+
+  public restoreHistorySnapshot(snap: HydraHistorySnapshot): void {
+    this.activeSlot = snap.activeSlot === 1 ? 1 : 0;
+    for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+      this.slotAParams[i] = snap.slotAParams[i];
+      this.slotBParams[i] = snap.slotBParams[i];
+      this.slotASaved[i] = snap.slotASaved[i];
+      this.slotBSaved[i] = snap.slotBSaved[i];
+    }
+    this.slotAPresetIndex = snap.slotAPresetIndex;
+    this.slotBPresetIndex = snap.slotBPresetIndex;
+    this.slotAIsUser = snap.slotAIsUser;
+    this.slotBIsUser = snap.slotBIsUser;
+    this.slotAModified = snap.slotAModified;
+    this.slotBModified = snap.slotBModified;
+    this.slotAPresetName = snap.slotAPresetName;
+    this.slotBPresetName = snap.slotBPresetName;
+    this.loadActiveFromSlot();
+    this.dirty.markFull(this.width, this.height);
+  }
+
+  public switchAbSlot(targetSlot: number): number {
+    const next = targetSlot === 1 ? 1 : 0;
+    if (next === this.activeSlot) return 0;
+    this.flushActiveToSlot();
+    this.activeSlot = next;
+    this.loadActiveFromSlot();
+    this.dirty.markFull(this.width, this.height);
+    return 1;
+  }
+
+  public copyActiveSlotToInactive(): number {
+    this.flushActiveToSlot();
+    if (this.activeSlot === 0) {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotBParams[i] = this.slotAParams[i];
+        this.slotBSaved[i] = this.slotASaved[i];
+      }
+      this.slotBPresetIndex = this.slotAPresetIndex;
+      this.slotBIsUser = this.slotAIsUser;
+      this.slotBModified = this.slotAModified;
+      this.slotBPresetName = this.slotAPresetName;
+    } else {
+      for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
+        this.slotAParams[i] = this.slotBParams[i];
+        this.slotASaved[i] = this.slotBSaved[i];
+      }
+      this.slotAPresetIndex = this.slotBPresetIndex;
+      this.slotAIsUser = this.slotBIsUser;
+      this.slotAModified = this.slotBModified;
+      this.slotAPresetName = this.slotBPresetName;
+    }
+    this.dirty.markFull(this.width, this.height);
+    return 1;
+  }
+
+  public isParamLockedOnPresetRecall(paramId: number): boolean {
+    if (this.mixLock !== 0 && paramId === HYDRA_PARAM_DRY_WET) {
+      return true;
+    }
+    if (
+      this.tempoLock !== 0 &&
+      (paramId === HYDRA_PARAM_BPM ||
+        paramId === HYDRA_PARAM_HEADS_MUSICAL ||
+        paramId === HYDRA_PARAM_REVERSE_DIVISION)
+    ) {
+      return true;
+    }
+    return false;
   }
 
   public getParam(paramId: number): number {
@@ -142,14 +369,18 @@ export class HydraEditorState {
   public recomputePresetModified(): void {
     let diff = 0;
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      // Skip momentary reset trigger (ID 29)
-      if (i === 29) continue;
+      if (i === HYDRA_PARAM_RESET) continue;
       if (Math.abs(this.params[i] - this.savedParams[i]) > 1e-4) {
         diff = 1;
         break;
       }
     }
     this.presetModified = diff;
+    if (this.activeSlot === 0) {
+      this.slotAModified = diff;
+    } else {
+      this.slotBModified = diff;
+    }
   }
 
   public setParamInternal(paramId: number, rawValue: number, markModified: boolean): number {
@@ -162,6 +393,11 @@ export class HydraEditorState {
     const prev = this.params[paramId];
     if (Math.abs(prev - sanitized) < 1e-7) return 0;
     this.params[paramId] = sanitized;
+    if (this.activeSlot === 0) {
+      this.slotAParams[paramId] = sanitized;
+    } else {
+      this.slotBParams[paramId] = sanitized;
+    }
     if (paramId === HYDRA_PARAM_BPM) {
       this.transportBpm = sanitized;
     }
@@ -175,6 +411,7 @@ export class HydraEditorState {
     return 1;
   }
 
+  /** Applies a factory preset index to the active slot, respecting Mix Lock & Tempo Lock. */
   public applyPresetIndex(index: number): number {
     const count = HYDRA_FACTORY_PRESETS.length;
     if (count === 0) return 0;
@@ -182,18 +419,61 @@ export class HydraEditorState {
     if (wrapped < 0) wrapped += count;
     const preset = HYDRA_FACTORY_PRESETS[wrapped];
     for (let i = 0; i < HYDRA_PARAM_COUNT; i++) {
-      const v = preset.values[i];
+      const v = this.isParamLockedOnPresetRecall(i) ? this.params[i] : preset.values[i];
       this.params[i] = v;
       this.savedParams[i] = v;
     }
     this.transportBpm = this.params[HYDRA_PARAM_BPM];
     this.presetIndex = wrapped;
+    this.presetIsUser = 0;
     this.presetName = preset.name;
     this.presetModified = 0;
+    this.flushActiveToSlot();
     this.dirty.markFull(this.width, this.height);
     return 1;
   }
 
+  /** Applies a user preset (values + metadata) to the active slot, respecting Mix Lock & Tempo Lock. */
+  public applyUserPresetSnapshot(
+    values: Float64Array,
+    userIndex: number,
+    presetLabel: string,
+    respectLocks: boolean
+  ): void {
+    const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
+    for (let i = 0; i < n; i++) {
+      if (i === HYDRA_PARAM_RESET) {
+        this.params[i] = 0.0;
+        this.savedParams[i] = 0.0;
+        continue;
+      }
+      let v = this.params[i];
+      if (!respectLocks || !this.isParamLockedOnPresetRecall(i)) {
+        const desc = HYDRA_PARAM_CATALOG[i];
+        v =
+          i === HYDRA_PARAM_ACTIVE_HEADS
+            ? sanitizeHeadBitmask(values[i])
+            : desc.sanitize(values[i]);
+      }
+      this.params[i] = v;
+      this.savedParams[i] = v;
+    }
+    this.transportBpm = this.params[HYDRA_PARAM_BPM];
+    if (userIndex >= 0) {
+      this.presetIndex = userIndex;
+      this.presetIsUser = 1;
+    } else {
+      this.presetIsUser = 0;
+    }
+    if (presetLabel.length > 0) {
+      this.presetName = presetLabel;
+    }
+    this.presetModified = 0;
+    this.flushActiveToSlot();
+    this.dirty.markFull(this.width, this.height);
+  }
+
+  /** Non-locked full project snapshot restore (DAW setState / JSON import). */
   public applySnapshotArray(values: Float64Array, presetLabel: string): void {
     const n = values.length < HYDRA_PARAM_COUNT ? values.length : HYDRA_PARAM_COUNT;
     for (let i = 0; i < n; i++) {
@@ -210,6 +490,24 @@ export class HydraEditorState {
       this.presetName = presetLabel;
     }
     this.presetModified = 0;
+    this.flushActiveToSlot();
+    this.dirty.markFull(this.width, this.height);
+  }
+
+  public getTotalPresetCount(): number {
+    return HYDRA_FACTORY_PRESETS.length + this.userPresetCount;
+  }
+
+  public getUnifiedPresetSlotIndex(): number {
+    if (this.presetIsUser !== 0) {
+      return HYDRA_FACTORY_PRESETS.length + this.presetIndex;
+    }
+    return this.presetIndex;
+  }
+
+  public setBrowserStatus(msg: string, durationMs: number): void {
+    this.browserStatusMsg = msg;
+    this.browserStatusUntilMs = this.hostTimeMs + durationMs;
     this.dirty.markFull(this.width, this.height);
   }
 
@@ -231,11 +529,6 @@ export class HydraEditorState {
     this.lastAnimTimeMs = -1;
   }
 
-  /**
-   * Computes current virtual linear tape velocity in logical px/s along the lower head path.
-   * Positive = forward (left-to-right), Negative = reverse (right-to-left), 0 = parked.
-   * Cosmetic model only; never alters DSP timing or introduces fictional physical IPS.
-   */
   public computeLinearTapeVelocity(): number {
     if (this.animationPaused !== 0) return 0.0;
     if (this.bypassed !== 0) return 0.0;
@@ -249,12 +542,6 @@ export class HydraEditorState {
     return (30.0 + speedNorm * 116.0) * motorScale * dir;
   }
 
-  /**
-   * Advances tape reel and roller rotation using host-supplied timestamp (ms).
-   * Each component integrates angularVelocity = (+/- linearTapeVel / workingRadius)
-   * and wraps its own angle independently in [0, 2π), eliminating all non-integer
-   * wrap discontinuities and catch-up jumps across pause/resume.
-   */
   public advanceAnimation(nowMs: number): number {
     if (!Number.isFinite(nowMs)) return 0;
     this.hostTimeMs = nowMs;
@@ -276,11 +563,6 @@ export class HydraEditorState {
 
     const dtSec = dtMs * 0.001;
 
-    // Screen space (+x right, +y down):
-    // Upper rotating assemblies contact the tape along their bottom edge (y = cy + r),
-    // so rightward tape travel (+linearTapeVel) drives counter-clockwise rotation (-v/r).
-    // The opposing rubber pinch roller contacts the tape along its top edge (y = cy - r),
-    // rotating clockwise (+v/r) in rolling opposition to the steel capstan.
     this.leftReelAngleRad = wrapAngleTwoPi(
       this.leftReelAngleRad - (linearTapeVel / SUPPLY_PACK_R) * dtSec
     );
@@ -309,7 +591,6 @@ export class HydraEditorState {
     if (nextDash >= dashPeriod || nextDash === 0.0) nextDash = 0.0;
     this.tapeDashOffset = nextDash;
 
-    // Dirty only the transport well (with small margin) for efficient repaint
     this.dirty.markRect(14, 88, 766, 272);
     return 1;
   }

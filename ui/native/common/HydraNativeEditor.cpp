@@ -430,38 +430,194 @@ void HydraNativeEditor::syncTransportTelemetry(
     double reverseEffectiveMs) {
   if (slot_ < 0) return;
   std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
-#if HYDRA_UI_HAS_DIRECT_COMMAND_STORAGE
-  auto* api = hydraUiApiGlobal().get();
-  if (api && api->editors && static_cast<size_t>(slot_) < api->editors->size() &&
-      api->editors->present(static_cast<size_t>(slot_))) {
-    auto edRef = api->editors->readElement(static_cast<size_t>(slot_));
-    if (auto* ed = edRef.get(); ed && ed->state) {
-      if (std::isfinite(bpm) && bpm >= 20.0 && bpm <= 400.0) {
-        ed->state->transportBpm = bpm;
-      }
-      ed->state->transportPlaying = playing ? 1.0 : 0.0;
-      if (std::isfinite(beatPhase)) {
-        ed->state->transportBeatPhase = std::clamp(beatPhase, 0.0, 1.0);
-      }
-      ed->state->tapStatus = static_cast<double>(std::clamp<int32_t>(tapStatus, 0, 3));
-      ed->state->reverseClamped = reverseClamped ? 1.0 : 0.0;
-      if (std::isfinite(reverseRequestedMs) && reverseRequestedMs >= 0.0) {
-        ed->state->reverseRequestedMs = reverseRequestedMs;
-      }
-      if (std::isfinite(reverseEffectiveMs) && reverseEffectiveMs >= 0.0) {
-        ed->state->reverseEffectiveMs = reverseEffectiveMs;
-      }
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  ex->hydra_ui_sync_telemetry(
+      static_cast<double>(slot_),
+      bpm,
+      playing ? 1.0 : 0.0,
+      beatPhase,
+      static_cast<double>(tapStatus),
+      reverseClamped ? 1.0 : 0.0,
+      reverseRequestedMs,
+      reverseEffectiveMs);
+}
+
+bool HydraNativeEditor::keyDown(int32_t keyCode, int32_t charCode, int32_t modifiers) {
+  if (slot_ < 0) return false;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return false;
+  return ex->hydra_ui_key_down(
+             static_cast<double>(slot_),
+             static_cast<double>(keyCode),
+             static_cast<double>(charCode),
+             static_cast<double>(modifiers)) != 0.0;
+}
+
+bool HydraNativeEditor::focusLost() {
+  if (slot_ < 0) return false;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return false;
+  return ex->hydra_ui_focus_lost(static_cast<double>(slot_)) != 0.0;
+}
+
+void HydraNativeEditor::syncPreferences(
+    bool mixLock,
+    bool tempoLock,
+    int32_t uiScalePercent,
+    bool animationPaused) {
+  animationPaused_ = animationPaused;
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  ex->hydra_ui_sync_prefs(
+      static_cast<double>(slot_),
+      mixLock ? 1.0 : 0.0,
+      tempoLock ? 1.0 : 0.0,
+      static_cast<double>(uiScalePercent),
+      animationPaused ? 1.0 : 0.0);
+}
+
+namespace {
+void pushFfiStringLocked(
+    HydraUiExportsStruct* ex,
+    double dSlot,
+    int32_t targetKind,
+    int32_t index,
+    const std::string& text) {
+  ex->hydra_ui_text_buf_clear(dSlot);
+  const size_t limit = std::min<size_t>(text.size(), 96u);
+  for (size_t i = 0; i < limit; ++i) {
+    unsigned char ch = static_cast<unsigned char>(text[i]);
+    if (ch < 32u || ch > 126u) ch = '?';
+    ex->hydra_ui_text_buf_push(dSlot, static_cast<double>(ch));
+  }
+  ex->hydra_ui_text_buf_commit(dSlot, static_cast<double>(targetKind), static_cast<double>(index));
+}
+} // namespace
+
+void HydraNativeEditor::syncAbState(const AbWorkflowSnapshot& snap) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  const double s = static_cast<double>(slot_);
+  for (int32_t id = 0; id < 38; ++id) {
+    ex->hydra_ui_set_slot_param(s, 0.0, static_cast<double>(id), snap.slotAParams[static_cast<size_t>(id)]);
+    ex->hydra_ui_set_slot_param(s, 1.0, static_cast<double>(id), snap.slotBParams[static_cast<size_t>(id)]);
+  }
+  if (!snap.slotAPresetName.empty()) {
+    pushFfiStringLocked(ex, s, 2, 0, snap.slotAPresetName);
+  }
+  if (!snap.slotBPresetName.empty()) {
+    pushFfiStringLocked(ex, s, 3, 0, snap.slotBPresetName);
+  }
+  ex->hydra_ui_sync_ab_meta(
+      s,
+      snap.activeSlot == 1 ? 1.0 : 0.0,
+      static_cast<double>(snap.slotAPresetIndex),
+      snap.slotAIsUser ? 1.0 : 0.0,
+      snap.slotAModified ? 1.0 : 0.0,
+      static_cast<double>(snap.slotBPresetIndex),
+      snap.slotBIsUser ? 1.0 : 0.0,
+      snap.slotBModified ? 1.0 : 0.0);
+}
+
+HydraNativeEditor::AbWorkflowSnapshot HydraNativeEditor::captureAbState() const {
+  AbWorkflowSnapshot snap{};
+  if (slot_ < 0) return snap;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return snap;
+  const double s = static_cast<double>(slot_);
+  snap.activeSlot = static_cast<int32_t>(ex->hydra_ui_get_workflow_int(s, 0.0));
+  snap.slotAPresetIndex = static_cast<int32_t>(ex->hydra_ui_get_workflow_int(s, 1.0));
+  snap.slotAIsUser = ex->hydra_ui_get_workflow_int(s, 2.0) != 0.0;
+  snap.slotAModified = ex->hydra_ui_get_workflow_int(s, 3.0) != 0.0;
+  snap.slotBPresetIndex = static_cast<int32_t>(ex->hydra_ui_get_workflow_int(s, 4.0));
+  snap.slotBIsUser = ex->hydra_ui_get_workflow_int(s, 5.0) != 0.0;
+  snap.slotBModified = ex->hydra_ui_get_workflow_int(s, 6.0) != 0.0;
+  for (int32_t id = 0; id < 38; ++id) {
+    snap.slotAParams[static_cast<size_t>(id)] = ex->hydra_ui_get_slot_param(s, 0.0, static_cast<double>(id));
+    snap.slotBParams[static_cast<size_t>(id)] = ex->hydra_ui_get_slot_param(s, 1.0, static_cast<double>(id));
+  }
+  return snap;
+}
+
+void HydraNativeEditor::setUserPresets(const std::vector<UserPresetMeta>& presets) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  const double s = static_cast<double>(slot_);
+  const int32_t count = static_cast<int32_t>(std::min<size_t>(presets.size(), 64u));
+  ex->hydra_ui_set_user_preset_count(s, static_cast<double>(count));
+  for (int32_t i = 0; i < count; ++i) {
+    pushFfiStringLocked(ex, s, 0, i, presets[static_cast<size_t>(i)].name);
+    pushFfiStringLocked(ex, s, 1, i, presets[static_cast<size_t>(i)].category);
+  }
+}
+
+void HydraNativeEditor::setBrowserStatus(const std::string& status) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  pushFfiStringLocked(ex, static_cast<double>(slot_), 4, 0, status);
+}
+
+bool HydraNativeEditor::applyUserPreset(
+    const std::array<double, 38>& values,
+    int32_t userIndex,
+    const std::string& presetName,
+    bool respectLocks,
+    bool recordHistory) {
+  if (slot_ < 0) return false;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return false;
+  const double s = static_cast<double>(slot_);
+  for (int32_t id = 0; id < 38; ++id) {
+    ex->hydra_ui_stage_user_param(s, static_cast<double>(id), values[static_cast<size_t>(id)]);
+  }
+  if (!presetName.empty()) {
+    pushFfiStringLocked(ex, s, 5, 0, presetName);
+  }
+  return ex->hydra_ui_commit_user_preset(
+             s,
+             static_cast<double>(userIndex),
+             respectLocks ? 1.0 : 0.0,
+             recordHistory ? 1.0 : 0.0) != 0.0;
+}
+
+std::string HydraNativeEditor::readPendingText() const {
+  if (slot_ < 0) return {};
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return {};
+  const double s = static_cast<double>(slot_);
+  const int32_t len = std::clamp<int32_t>(static_cast<int32_t>(ex->hydra_ui_pending_text_len(s)), 0, 128);
+  std::string out;
+  out.reserve(static_cast<size_t>(len));
+  for (int32_t i = 0; i < len; ++i) {
+    const int32_t ch = static_cast<int32_t>(ex->hydra_ui_pending_text_char(s, static_cast<double>(i)));
+    if (ch >= 32 && ch <= 126) {
+      out.push_back(static_cast<char>(ch));
     }
   }
-#else
-  (void)bpm;
-  (void)playing;
-  (void)beatPhase;
-  (void)tapStatus;
-  (void)reverseClamped;
-  (void)reverseRequestedMs;
-  (void)reverseEffectiveMs;
-#endif
+  return out;
+}
+
+int32_t HydraNativeEditor::getWorkflowInt(int32_t fieldId) const {
+  if (slot_ < 0) return 0;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return 0;
+  return static_cast<int32_t>(
+      ex->hydra_ui_get_workflow_int(static_cast<double>(slot_), static_cast<double>(fieldId)));
 }
 
 bool HydraNativeEditor::pointerDown(
@@ -562,6 +718,7 @@ size_t HydraNativeEditor::drainEvents(std::vector<warehouse::ui::WarehouseUiEven
     warehouse::ui::WarehouseUiEvent ev{};
     ev.type = static_cast<int32_t>(ex->hydra_ui_event_type(s, di));
     ev.idA = static_cast<int32_t>(ex->hydra_ui_event_id_a(s, di));
+    ev.idB = static_cast<int32_t>(ex->hydra_ui_event_id_b(s, di));
     ev.valA = ex->hydra_ui_event_val_a(s, di);
     out.push_back(ev);
   }
@@ -585,6 +742,7 @@ size_t HydraNativeEditor::drainEvents(warehouse::ui::WarehouseUiEvent* out, size
     const double di = static_cast<double>(i);
     out[i].type = static_cast<int32_t>(ex->hydra_ui_event_type(s, di));
     out[i].idA = static_cast<int32_t>(ex->hydra_ui_event_id_a(s, di));
+    out[i].idB = static_cast<int32_t>(ex->hydra_ui_event_id_b(s, di));
     out[i].valA = ex->hydra_ui_event_val_a(s, di);
   }
   ex->hydra_ui_event_clear(s);

@@ -3,13 +3,13 @@
  */
 
 #include "HydraController.h"
-#include "HydraStateCodec.h"
 #include "HydraVst3Editor.h"
 
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/base/ustring.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -118,13 +118,30 @@ Steinberg::tresult PLUGIN_API HydraController::initialize(Steinberg::FUnknown* c
   }
 
   currentPresetIndex_ = 0;
+  currentPresetIsUser_ = false;
   currentPresetModified_ = false;
+  currentPresetName_ = getFactoryPresets()[0].name;
+  abState_ = HydraAbSlotState::makeDefaults();
+  hasAbState_ = false;
+
+  prefs_ = prefsStore_.load();
+  userPresetStore_.scan();
+
   return Steinberg::kResultOk;
 }
 
 Steinberg::tresult PLUGIN_API HydraController::terminate() {
   activeEditors_.clear();
   return EditControllerEx1::terminate();
+}
+
+void HydraController::setStorageDirectoriesForTesting(
+    const std::filesystem::path& presetsDir,
+    const std::filesystem::path& prefsFile) {
+  userPresetStore_ = HydraUserPresetStore(presetsDir);
+  userPresetStore_.scan();
+  prefsStore_ = HydraPreferencesStore(prefsFile);
+  prefs_ = prefsStore_.load();
 }
 
 Steinberg::tresult PLUGIN_API HydraController::setComponentState(Steinberg::IBStream* state) {
@@ -144,7 +161,28 @@ Steinberg::tresult PLUGIN_API HydraController::setComponentState(Steinberg::IBSt
   }
 
   currentPresetIndex_ = decoded.presetIndex;
+  currentPresetIsUser_ = decoded.presetIsUser;
   currentPresetModified_ = decoded.presetModified;
+  currentPresetName_ = decoded.presetName;
+
+  if (decoded.hasAbState) {
+    hasAbState_ = true;
+    abState_ = decoded.abState;
+  } else {
+    hasAbState_ = false;
+    abState_ = HydraAbSlotState::makeDefaults();
+    abState_.activeSlot = 0;
+    abState_.slotAParams = decoded.dspParams;
+    abState_.slotBParams = decoded.dspParams;
+    abState_.slotAPresetIndex = decoded.presetIndex;
+    abState_.slotAIsUser = decoded.presetIsUser;
+    abState_.slotAModified = decoded.presetModified;
+    abState_.slotAPresetName = decoded.presetName;
+    abState_.slotBPresetIndex = decoded.presetIndex;
+    abState_.slotBIsUser = decoded.presetIsUser;
+    abState_.slotBModified = decoded.presetModified;
+    abState_.slotBPresetName = decoded.presetName;
+  }
 
   for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
     if (id == HYDRA_DSP_PARAM_RESET) continue;
@@ -165,7 +203,7 @@ Steinberg::tresult PLUGIN_API HydraController::setComponentState(Steinberg::IBSt
 
   for (auto* editor : activeEditors_) {
     if (editor) {
-      editor->syncPresetMetadataFromController(currentPresetIndex_, currentPresetModified_);
+      editor->syncWorkflowStateFromController();
     }
   }
 
@@ -186,6 +224,11 @@ Steinberg::tresult PLUGIN_API HydraController::setParamNormalized(
       notifyEditorsBypassChanged(value >= 0.5);
     } else if (id < kCanonicalDspParamCount && id != HYDRA_DSP_PARAM_RESET) {
       const double plain = normalizedToPlainById(id, value);
+      if (abState_.activeSlot == 0) {
+        abState_.slotAParams[id] = plain;
+      } else {
+        abState_.slotBParams[id] = plain;
+      }
       notifyEditorsParamChanged(id, plain);
     }
   }
@@ -222,14 +265,29 @@ void HydraController::handleEditorPerformEditPlain(uint32_t paramId, double plai
   const auto* spec = findParamSpec(paramId);
   if (!spec || !spec->exposeToVstHost) return;
 
-  const double norm = plainToNormalized(*spec, plainValue);
+  const double clean = sanitizePlainValue(*spec, plainValue);
+  const double norm = plainToNormalized(*spec, clean);
   updatingFromEditor_ = true;
   EditControllerEx1::setParamNormalized(static_cast<Steinberg::Vst::ParamID>(paramId), norm);
   performEdit(static_cast<Steinberg::Vst::ParamID>(paramId), norm);
   updatingFromEditor_ = false;
+
+  if (paramId < kCanonicalDspParamCount) {
+    if (abState_.activeSlot == 0) {
+      abState_.slotAParams[paramId] = clean;
+      abState_.slotAModified = true;
+    } else {
+      abState_.slotBParams[paramId] = clean;
+      abState_.slotBModified = true;
+    }
+  }
   if (!currentPresetModified_) {
     currentPresetModified_ = true;
-    sendPresetMetadata();
+    if (hasAbState_ || currentPresetIsUser_) {
+      sendAbStateToProcessor();
+    } else {
+      sendPresetMetadata();
+    }
   }
 }
 
@@ -249,37 +307,261 @@ void HydraController::handleEditorSetBypass(bool bypassed) {
   updatingFromEditor_ = false;
 }
 
-void HydraController::handleEditorSelectFactoryPreset(int32_t presetIndex) {
+void HydraController::handleEditorApplyParameterBatch(
+    const std::array<double, kCanonicalDspParamCount>& values) {
+  updatingFromEditor_ = true;
+  // Push ONLY changed canonical parameters with balanced beginEdit/performEdit/endEdit.
+  // Momentary reset (ID 29), bypass (1000), and tempoSource (1001) are never touched.
+  for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
+    if (id == HYDRA_DSP_PARAM_RESET) continue;
+    const auto* spec = findParamSpec(id);
+    if (!spec || !spec->exposeToVstHost) continue;
+    const double clean = sanitizePlainValue(*spec, values[id]);
+    const double newNorm = plainToNormalized(*spec, clean);
+    const double curNorm = EditControllerEx1::getParamNormalized(id);
+    if (std::fabs(curNorm - newNorm) > 1e-7) {
+      beginEdit(id);
+      EditControllerEx1::setParamNormalized(id, newNorm);
+      performEdit(id, newNorm);
+      endEdit(id);
+    }
+  }
+  updatingFromEditor_ = false;
+}
+
+void HydraController::handleEditorSelectFactoryPreset(
+    int32_t presetIndex,
+    const std::array<double, kCanonicalDspParamCount>* lockFilteredValues) {
   const auto& presets = getFactoryPresets();
   const int32_t count = static_cast<int32_t>(presets.size());
   int32_t wrapped = presetIndex % count;
   if (wrapped < 0) wrapped += count;
 
   const auto& preset = presets[static_cast<size_t>(wrapped)];
-  updatingFromEditor_ = true;
-  // Push all 37 canonical preset parameters to DAW + Processor while preserving bypass & tempoSource
-  for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
-    if (id == HYDRA_DSP_PARAM_RESET) continue;
-    const auto* spec = findParamSpec(id);
-    if (!spec || !spec->exposeToVstHost) continue;
-    const double norm = plainToNormalized(*spec, preset.values[id]);
-    beginEdit(id);
-    EditControllerEx1::setParamNormalized(id, norm);
-    performEdit(id, norm);
-    endEdit(id);
-  }
-  updatingFromEditor_ = false;
+  const auto& targetValues = lockFilteredValues ? *lockFilteredValues : preset.values;
+  handleEditorApplyParameterBatch(targetValues);
 
   currentPresetIndex_ = wrapped;
+  currentPresetIsUser_ = false;
   currentPresetModified_ = false;
-  sendPresetMetadata();
+  currentPresetName_ = preset.name;
+
+  if (abState_.activeSlot == 0) {
+    abState_.slotAParams = targetValues;
+    abState_.slotAPresetIndex = wrapped;
+    abState_.slotAIsUser = false;
+    abState_.slotAModified = false;
+    abState_.slotAPresetName = preset.name;
+  } else {
+    abState_.slotBParams = targetValues;
+    abState_.slotBPresetIndex = wrapped;
+    abState_.slotBIsUser = false;
+    abState_.slotBModified = false;
+    abState_.slotBPresetName = preset.name;
+  }
+
+  if (hasAbState_) {
+    sendAbStateToProcessor();
+  } else {
+    sendPresetMetadata();
+  }
+}
+
+void HydraController::handleEditorAbStateChanged(
+    const HydraAbSlotState& ab,
+    int32_t presetIndex,
+    bool isUser,
+    bool modified,
+    const std::string& presetName) {
+  hasAbState_ = true;
+  abState_ = ab;
+  currentPresetIndex_ = presetIndex;
+  currentPresetIsUser_ = isUser;
+  currentPresetModified_ = modified;
+  if (!presetName.empty()) {
+    currentPresetName_ = presetName;
+  }
+  sendAbStateToProcessor();
+}
+
+void HydraController::handleEditorPreferencesChanged(const HydraUserPreferences& prefs) {
+  prefs_.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(prefs.uiScalePercent);
+  prefs_.mixLock = prefs.mixLock;
+  prefs_.tempoLock = prefs.tempoLock;
+  prefs_.animationPaused = prefs.animationPaused;
+  prefsStore_.save(prefs_);
+}
+
+int32_t HydraController::saveCurrentUserPreset(
+    int32_t overwriteIndex,
+    const std::string& presetName,
+    const std::array<double, kCanonicalDspParamCount>& values,
+    std::string* outStatus) {
+  HydraSoundPreset preset = HydraSoundPreset::makeDefaults();
+  preset.name = presetName.empty() ? currentPresetName_ : presetName;
+  preset.category = "User";
+  preset.dspParams = values;
+  preset.dspParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+
+  std::string err;
+  const int32_t savedIdx = userPresetStore_.savePreset(preset, overwriteIndex, &err);
+  if (savedIdx < 0) {
+    if (outStatus) *outStatus = err.empty() ? "SAVE FAILED" : err;
+    return -1;
+  }
+
+  const std::string finalName = userPresetStore_.entries()[static_cast<size_t>(savedIdx)].name;
+  currentPresetIndex_ = savedIdx;
+  currentPresetIsUser_ = true;
+  currentPresetModified_ = false;
+  currentPresetName_ = finalName;
+  if (abState_.activeSlot == 0) {
+    abState_.slotAParams = preset.dspParams;
+    abState_.slotAPresetIndex = savedIdx;
+    abState_.slotAIsUser = true;
+    abState_.slotAModified = false;
+    abState_.slotAPresetName = finalName;
+  } else {
+    abState_.slotBParams = preset.dspParams;
+    abState_.slotBPresetIndex = savedIdx;
+    abState_.slotBIsUser = true;
+    abState_.slotBModified = false;
+    abState_.slotBPresetName = finalName;
+  }
+  sendAbStateToProcessor();
+  notifyEditorsUserPresetListChanged();
+  if (outStatus) *outStatus = "SAVED: " + finalName;
+  return savedIdx;
+}
+
+bool HydraController::loadUserPreset(
+    int32_t userIndex,
+    HydraSoundPreset& outPreset,
+    std::string* outStatus) {
+  std::string err;
+  if (!userPresetStore_.loadPreset(userIndex, outPreset, &err)) {
+    if (outStatus) *outStatus = err.empty() ? "LOAD FAILED" : err;
+    return false;
+  }
+  if (outStatus) *outStatus = "LOADED: " + outPreset.name;
+  return true;
+}
+
+int32_t HydraController::renameUserPreset(
+    int32_t userIndex,
+    const std::string& newName,
+    std::string* outStatus) {
+  std::string err;
+  const int32_t renamedIdx = userPresetStore_.renamePreset(userIndex, newName, &err);
+  if (renamedIdx < 0) {
+    if (outStatus) *outStatus = err.empty() ? "RENAME FAILED" : err;
+    return -1;
+  }
+  const std::string finalName = userPresetStore_.entries()[static_cast<size_t>(renamedIdx)].name;
+  if (currentPresetIsUser_ && currentPresetIndex_ == userIndex) {
+    currentPresetIndex_ = renamedIdx;
+    currentPresetName_ = finalName;
+    if (abState_.activeSlot == 0) {
+      abState_.slotAPresetIndex = renamedIdx;
+      abState_.slotAPresetName = finalName;
+    } else {
+      abState_.slotBPresetIndex = renamedIdx;
+      abState_.slotBPresetName = finalName;
+    }
+    sendAbStateToProcessor();
+  }
+  notifyEditorsUserPresetListChanged();
+  if (outStatus) *outStatus = "RENAMED: " + finalName;
+  return renamedIdx;
+}
+
+bool HydraController::deleteUserPreset(int32_t userIndex, std::string* outStatus) {
+  std::string err;
+  if (!userPresetStore_.deletePreset(userIndex, &err)) {
+    if (outStatus) *outStatus = err.empty() ? "DELETE FAILED" : err;
+    return false;
+  }
+  if (currentPresetIsUser_) {
+    if (currentPresetIndex_ == userIndex) {
+      currentPresetIsUser_ = false;
+      currentPresetIndex_ = 0;
+      currentPresetModified_ = true;
+    } else if (currentPresetIndex_ > userIndex) {
+      --currentPresetIndex_;
+    }
+    sendAbStateToProcessor();
+  }
+  notifyEditorsUserPresetListChanged();
+  if (outStatus) *outStatus = "PRESET DELETED";
+  return true;
+}
+
+int32_t HydraController::importUserPresetFromFile(
+    const std::filesystem::path& sourcePath,
+    HydraSoundPreset& outPreset,
+    std::string* outStatus) {
+  std::string err;
+  const int32_t importedIdx = userPresetStore_.importFromFile(sourcePath, outPreset, &err);
+  if (importedIdx < 0) {
+    if (outStatus) *outStatus = err.empty() ? "IMPORT FAILED" : err;
+    return -1;
+  }
+  outPreset.name = userPresetStore_.entries()[static_cast<size_t>(importedIdx)].name;
+  notifyEditorsUserPresetListChanged();
+  if (outStatus) *outStatus = "IMPORTED: " + outPreset.name;
+  return importedIdx;
+}
+
+bool HydraController::exportPresetToFile(
+    const std::string& presetName,
+    const std::array<double, kCanonicalDspParamCount>& values,
+    const std::filesystem::path& destinationPath,
+    std::string* outStatus) const {
+  HydraSoundPreset preset = HydraSoundPreset::makeDefaults();
+  preset.name = presetName.empty() ? currentPresetName_ : presetName;
+  preset.category = "User";
+  preset.dspParams = values;
+  preset.dspParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+
+  std::string err;
+  if (!userPresetStore_.exportToFile(preset, destinationPath, &err)) {
+    if (outStatus) *outStatus = err.empty() ? "EXPORT FAILED" : err;
+    return false;
+  }
+  if (outStatus) *outStatus = "EXPORTED JSON";
+  return true;
+}
+
+void HydraController::rescanUserPresets() {
+  userPresetStore_.scan();
+  notifyEditorsUserPresetListChanged();
 }
 
 void HydraController::sendPresetMetadata() {
   if (Steinberg::IPtr<Steinberg::Vst::IMessage> msg = owned(allocateMessage())) {
     msg->setMessageID(kMsgPreset);
     if (auto* attrs = msg->getAttributes()) {
-      attrs->setInt("tag", 2 * currentPresetIndex_ + (currentPresetModified_ ? 1 : 0));
+      const int32_t clampedIdx = std::clamp<int32_t>(
+          currentPresetIndex_, 0, static_cast<int32_t>(kFactoryPresetCount - 1));
+      attrs->setInt("tag", 2 * clampedIdx + (currentPresetModified_ ? 1 : 0));
+      sendMessage(msg);
+    }
+  }
+}
+
+void HydraController::sendAbStateToProcessor() {
+  if (Steinberg::IPtr<Steinberg::Vst::IMessage> msg = owned(allocateMessage())) {
+    msg->setMessageID(kMsgAbState);
+    if (auto* attrs = msg->getAttributes()) {
+      HydraPluginState tmp = HydraPluginState::makeDefaults();
+      tmp.presetIndex = currentPresetIndex_;
+      tmp.presetIsUser = currentPresetIsUser_;
+      tmp.presetModified = currentPresetModified_;
+      tmp.presetName = currentPresetName_;
+      tmp.hasAbState = hasAbState_;
+      tmp.abState = abState_;
+      const std::vector<uint8_t> bytes = serializeStateBinary(tmp);
+      attrs->setBinary("state", bytes.data(), static_cast<Steinberg::uint32>(bytes.size()));
       sendMessage(msg);
     }
   }
@@ -355,6 +637,14 @@ double HydraController::getPlainValue(uint32_t paramId) const {
   return normalizedToPlain(*spec, norm);
 }
 
+std::array<double, kCanonicalDspParamCount> HydraController::captureCurrentPlainParams() const {
+  std::array<double, kCanonicalDspParamCount> vals{};
+  for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
+    vals[id] = (id == HYDRA_DSP_PARAM_RESET) ? 0.0 : getPlainValue(id);
+  }
+  return vals;
+}
+
 bool HydraController::isBypassed() const {
   return const_cast<HydraController*>(this)->getParamNormalized(kParamIdBypass) >= 0.5;
 }
@@ -371,6 +661,14 @@ void HydraController::notifyEditorsBypassChanged(bool bypassed) {
   for (auto* editor : activeEditors_) {
     if (editor) {
       editor->syncBypassFromController(bypassed);
+    }
+  }
+}
+
+void HydraController::notifyEditorsUserPresetListChanged() {
+  for (auto* editor : activeEditors_) {
+    if (editor) {
+      editor->syncUserPresetsFromController();
     }
   }
 }

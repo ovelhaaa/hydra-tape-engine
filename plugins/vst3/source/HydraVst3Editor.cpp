@@ -4,29 +4,68 @@
 
 #include "HydraVst3Editor.h"
 #include "HydraController.h"
+#include "HydraPreferencesStore.h"
+#include "HydraUserPresetStore.h"
 #include "WarehouseVstguiPlatform.h"
 
+#include "vstgui/lib/cfileselector.h"
 #include "vstgui/lib/cframe.h"
 
 #if defined(__linux__)
 #include "pluginterfaces/gui/iplugview.h"
 #include "vstgui/lib/platform/platform_x11.h"
-#include <algorithm>
 #include <vector>
 #endif
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 
 namespace hydra::vst3 {
 namespace {
 
 constexpr int32_t kDefaultEditorWidth = 1200;
 constexpr int32_t kDefaultEditorHeight = 760;
-constexpr int32_t kMinEditorWidth = 720;
-constexpr int32_t kMaxEditorWidth = 2400;
+constexpr int32_t kMinEditorWidth = 900;  // 75%
+constexpr int32_t kMaxEditorWidth = 1800; // 150%
 constexpr double kEditorAspect =
     static_cast<double>(kDefaultEditorWidth) / static_cast<double>(kDefaultEditorHeight);
+
+hydra::native_ui::HydraNativeEditor::AbWorkflowSnapshot toNativeAbSnapshot(
+    const HydraAbSlotState& ab) {
+  hydra::native_ui::HydraNativeEditor::AbWorkflowSnapshot snap{};
+  snap.activeSlot = ab.activeSlot;
+  snap.slotAParams = ab.slotAParams;
+  snap.slotBParams = ab.slotBParams;
+  snap.slotAPresetIndex = ab.slotAPresetIndex;
+  snap.slotAIsUser = ab.slotAIsUser;
+  snap.slotAModified = ab.slotAModified;
+  snap.slotAPresetName = ab.slotAPresetName;
+  snap.slotBPresetIndex = ab.slotBPresetIndex;
+  snap.slotBIsUser = ab.slotBIsUser;
+  snap.slotBModified = ab.slotBModified;
+  snap.slotBPresetName = ab.slotBPresetName;
+  return snap;
+}
+
+HydraAbSlotState fromNativeAbSnapshot(
+    const hydra::native_ui::HydraNativeEditor::AbWorkflowSnapshot& snap) {
+  HydraAbSlotState ab = HydraAbSlotState::makeDefaults();
+  ab.activeSlot = (snap.activeSlot == 1) ? 1 : 0;
+  ab.slotAParams = snap.slotAParams;
+  ab.slotBParams = snap.slotBParams;
+  ab.slotAParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+  ab.slotBParams[HYDRA_DSP_PARAM_RESET] = 0.0;
+  ab.slotAPresetIndex = snap.slotAPresetIndex;
+  ab.slotAIsUser = snap.slotAIsUser;
+  ab.slotAModified = snap.slotAModified;
+  ab.slotAPresetName = snap.slotAPresetName;
+  ab.slotBPresetIndex = snap.slotBPresetIndex;
+  ab.slotBIsUser = snap.slotBIsUser;
+  ab.slotBModified = snap.slotBModified;
+  ab.slotBPresetName = snap.slotBPresetName;
+  return ab;
+}
 
 #if defined(__linux__)
 /**
@@ -149,7 +188,17 @@ void HydraVst3Editor::moduleAddressAnchor() noexcept {}
 
 HydraVst3Editor::HydraVst3Editor(HydraController* controller)
     : Steinberg::Vst::VSTGUIEditor(controller), hydraController_(controller) {
-  Steinberg::ViewRect defaultRect(0, 0, kDefaultEditorWidth, kDefaultEditorHeight);
+  int32_t scale = 100;
+  if (hydraController_) {
+    scale = HydraUserPreferences::sanitizeScalePercent(hydraController_->preferences().uiScalePercent);
+  }
+  const int32_t initW = std::clamp<int32_t>(
+      static_cast<int32_t>(std::lround(static_cast<double>(kDefaultEditorWidth) * scale / 100.0)),
+      kMinEditorWidth,
+      kMaxEditorWidth);
+  const int32_t initH = std::max<int32_t>(
+      1, static_cast<int32_t>(std::lround(static_cast<double>(initW) / kEditorAspect)));
+  Steinberg::ViewRect defaultRect(0, 0, initW, initH);
   setRect(defaultRect);
 }
 
@@ -166,10 +215,9 @@ bool PLUGIN_API HydraVst3Editor::open(
     return true;
   }
 
-  const int32_t width = std::max<int32_t>(kMinEditorWidth, rect.getWidth());
+  const int32_t width = std::clamp<int32_t>(rect.getWidth(), kMinEditorWidth, kMaxEditorWidth);
   const int32_t height = std::max<int32_t>(
-      static_cast<int32_t>(std::lround(static_cast<double>(kMinEditorWidth) / kEditorAspect)),
-      rect.getHeight());
+      1, static_cast<int32_t>(std::lround(static_cast<double>(width) / kEditorAspect)));
   const VSTGUI::CRect frameRect(0.0, 0.0, static_cast<double>(width), static_cast<double>(height));
 
   frame = new VSTGUI::CFrame(frameRect, this);
@@ -293,18 +341,83 @@ Steinberg::tresult PLUGIN_API HydraVst3Editor::onSize(Steinberg::ViewRect* newSi
   return rc;
 }
 
+void HydraVst3Editor::applyScalePercent(int32_t scalePercent, bool requestHostResize) {
+  const int32_t cleanScale = HydraUserPreferences::sanitizeScalePercent(scalePercent);
+  const int32_t targetW = std::clamp<int32_t>(
+      static_cast<int32_t>(std::lround(static_cast<double>(kDefaultEditorWidth) * cleanScale / 100.0)),
+      kMinEditorWidth,
+      kMaxEditorWidth);
+  const int32_t targetH = std::max<int32_t>(
+      1, static_cast<int32_t>(std::lround(static_cast<double>(targetW) / kEditorAspect)));
+
+  Steinberg::ViewRect targetRect(0, 0, targetW, targetH);
+  setRect(targetRect);
+  if (requestHostResize && plugFrame) {
+    plugFrame->resizeView(this, &targetRect);
+  }
+  if (frame) {
+    frame->setSize(static_cast<double>(targetW), static_cast<double>(targetH));
+    if (nativeView_) {
+      nativeView_->setViewSize(
+          VSTGUI::CRect(0.0, 0.0, static_cast<double>(targetW), static_cast<double>(targetH)),
+          true);
+      nativeView_->invalid();
+    }
+  }
+}
+
+void HydraVst3Editor::syncUserPresetsFromController() {
+  if (!hydraController_ || !nativeView_ || !nativeView_->isEditorReady()) return;
+  const auto& entries = hydraController_->userPresets();
+  std::vector<hydra::native_ui::HydraNativeEditor::UserPresetMeta> metas;
+  metas.reserve(entries.size());
+  for (const auto& entry : entries) {
+    metas.push_back({entry.name, entry.category});
+  }
+  nativeView_->editor().setUserPresets(metas);
+  nativeView_->editor().renderFrame();
+  nativeView_->invalid();
+}
+
+void HydraVst3Editor::syncWorkflowStateFromController() {
+  if (!hydraController_ || !nativeView_ || !nativeView_->isEditorReady()) return;
+  auto& ed = nativeView_->editor();
+  if (hydraController_->hasAbState()) {
+    ed.syncAbState(toNativeAbSnapshot(hydraController_->abState()));
+  } else {
+    HydraAbSlotState seeded = hydraController_->abState();
+    seeded.slotAParams = hydraController_->captureCurrentPlainParams();
+    seeded.slotBParams = seeded.slotAParams;
+    seeded.slotAPresetIndex = hydraController_->currentPresetIndex();
+    seeded.slotAIsUser = hydraController_->isPresetUser();
+    seeded.slotAModified = hydraController_->isPresetModified();
+    seeded.slotAPresetName = hydraController_->currentPresetName();
+    seeded.slotBPresetIndex = seeded.slotAPresetIndex;
+    seeded.slotBIsUser = seeded.slotAIsUser;
+    seeded.slotBModified = seeded.slotAModified;
+    seeded.slotBPresetName = seeded.slotAPresetName;
+    ed.syncAbState(toNativeAbSnapshot(seeded));
+  }
+  ed.renderFrame();
+  nativeView_->invalid();
+}
+
 void HydraVst3Editor::syncAllFromController() {
   if (!hydraController_ || !nativeView_ || !nativeView_->isEditorReady()) return;
 
   auto& ed = nativeView_->editor();
+  const auto& prefs = hydraController_->preferences();
+  ed.syncPreferences(prefs.mixLock, prefs.tempoLock, prefs.uiScalePercent, prefs.animationPaused);
+  nativeView_->setAnimationEnabled(!prefs.animationPaused);
+
   for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
     if (id == HYDRA_DSP_PARAM_RESET) continue;
     ed.setParameter(static_cast<int32_t>(id), hydraController_->getPlainValue(id));
   }
   ed.setBypass(hydraController_->isBypassed());
-  ed.setPresetMetadata(hydraController_->currentPresetIndex(), hydraController_->isPresetModified());
-  ed.renderFrame();
-  nativeView_->invalid();
+
+  syncUserPresetsFromController();
+  syncWorkflowStateFromController();
 }
 
 void HydraVst3Editor::syncParameterFromController(uint32_t paramId, double plainValue) {
@@ -351,6 +464,93 @@ void HydraVst3Editor::endActiveGestureIfAny() {
   } else {
     activeGestureParamId_ = -1;
   }
+}
+
+std::array<double, kCanonicalDspParamCount> HydraVst3Editor::readEditorPlainParams() const {
+  std::array<double, kCanonicalDspParamCount> vals{};
+  if (!nativeView_ || !nativeView_->isEditorReady()) {
+    return hydraController_ ? hydraController_->captureCurrentPlainParams()
+                            : HydraPluginState::makeDefaults().dspParams;
+  }
+  const auto& ed = nativeView_->editor();
+  for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
+    vals[id] = (id == HYDRA_DSP_PARAM_RESET) ? 0.0 : ed.getParameter(static_cast<int32_t>(id));
+  }
+  return vals;
+}
+
+void HydraVst3Editor::openImportPresetDialog() {
+  if (!frame || !hydraController_ || !nativeView_) return;
+  auto selector = VSTGUI::owned(
+      VSTGUI::CNewFileSelector::create(frame, VSTGUI::CNewFileSelector::kSelectFile));
+  if (!selector) return;
+
+  selector->setTitle("Import HYDRA Preset JSON");
+  selector->setDefaultExtension(VSTGUI::CFileExtension("HYDRA Preset JSON", "json"));
+  selector->addFileExtension(VSTGUI::CFileExtension("HYDRA Preset JSON", "json"));
+
+  const std::string initialDir = HydraUserPresetStore::defaultPresetDirectory().string();
+  if (!initialDir.empty()) {
+    selector->setInitialDirectory(initialDir.c_str());
+  }
+
+  selector->run([this](VSTGUI::CNewFileSelector* fs) {
+    if (!fs || fs->getNumSelectedFiles() == 0 || !hydraController_ || !nativeView_) return;
+    const VSTGUI::UTF8StringPtr selected = fs->getSelectedFile(0);
+    if (!selected || selected[0] == '\0') return;
+
+    HydraSoundPreset imported{};
+    std::string status;
+    const int32_t idx =
+        hydraController_->importUserPresetFromFile(std::filesystem::path(selected), imported, &status);
+    if (idx >= 0) {
+      nativeView_->editor().applyUserPreset(imported.dspParams, idx, imported.name, true, true);
+      // Drain events queued by applyUserPreset (APPLY_PARAM_BATCH + AB_STATE_CHANGED)
+      std::vector<warehouse::ui::WarehouseUiEvent> evs;
+      nativeView_->editor().drainEvents(evs);
+      for (const auto& ev : evs) {
+        handleUiEvent(ev);
+      }
+    }
+    nativeView_->editor().setBrowserStatus(status);
+    nativeView_->editor().renderFrame();
+    nativeView_->invalid();
+  });
+}
+
+void HydraVst3Editor::openExportPresetDialog(const std::string& suggestedName) {
+  if (!frame || !hydraController_ || !nativeView_) return;
+  auto selector = VSTGUI::owned(
+      VSTGUI::CNewFileSelector::create(frame, VSTGUI::CNewFileSelector::kSelectSaveFile));
+  if (!selector) return;
+
+  selector->setTitle("Export HYDRA Preset JSON");
+  selector->setDefaultExtension(VSTGUI::CFileExtension("HYDRA Preset JSON", "json"));
+  selector->addFileExtension(VSTGUI::CFileExtension("HYDRA Preset JSON", "json"));
+  const std::string safeStem = HydraUserPresetStore::sanitizeFilenameStem(suggestedName);
+  selector->setDefaultSaveName((safeStem + ".json").c_str());
+
+  const std::string initialDir = HydraUserPresetStore::defaultPresetDirectory().string();
+  if (!initialDir.empty()) {
+    selector->setInitialDirectory(initialDir.c_str());
+  }
+
+  const auto snapshotValues = readEditorPlainParams();
+  selector->run([this, suggestedName, snapshotValues](VSTGUI::CNewFileSelector* fs) {
+    if (!fs || fs->getNumSelectedFiles() == 0 || !hydraController_ || !nativeView_) return;
+    const VSTGUI::UTF8StringPtr selected = fs->getSelectedFile(0);
+    if (!selected || selected[0] == '\0') return;
+
+    std::filesystem::path dest(selected);
+    if (dest.extension().empty()) {
+      dest += ".json";
+    }
+    std::string status;
+    hydraController_->exportPresetToFile(suggestedName, snapshotValues, dest, &status);
+    nativeView_->editor().setBrowserStatus(status);
+    nativeView_->editor().renderFrame();
+    nativeView_->invalid();
+  });
 }
 
 void HydraVst3Editor::handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev) {
@@ -421,10 +621,128 @@ void HydraVst3Editor::handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev) {
       hydraController_->handleEditorTriggerTapTempo();
       break;
 
-    case kUiEventSelectPreset:
+    case kUiEventSelectPreset: {
       endActiveGestureIfAny();
-      hydraController_->handleEditorSelectFactoryPreset(ev.idA);
+      const auto lockFiltered = readEditorPlainParams();
+      hydraController_->handleEditorSelectFactoryPreset(ev.idA, &lockFiltered);
       break;
+    }
+
+    case kUiEventApplyParamBatch: {
+      endActiveGestureIfAny();
+      const auto batchVals = readEditorPlainParams();
+      hydraController_->handleEditorApplyParameterBatch(batchVals);
+      break;
+    }
+
+    case kUiEventAbStateChanged: {
+      if (!nativeView_ || !nativeView_->isEditorReady()) break;
+      const auto& ed = nativeView_->editor();
+      const auto snap = ed.captureAbState();
+      const HydraAbSlotState ab = fromNativeAbSnapshot(snap);
+      const bool activeIsUser = (ab.activeSlot == 0) ? ab.slotAIsUser : ab.slotBIsUser;
+      const int32_t activeIdx = (ab.activeSlot == 0) ? ab.slotAPresetIndex : ab.slotBPresetIndex;
+      const bool activeMod = (ab.activeSlot == 0) ? ab.slotAModified : ab.slotBModified;
+      const std::string& activeName =
+          (ab.activeSlot == 0) ? ab.slotAPresetName : ab.slotBPresetName;
+      hydraController_->handleEditorAbStateChanged(ab, activeIdx, activeIsUser, activeMod, activeName);
+      break;
+    }
+
+    case kUiEventPresetSave:
+    case kUiEventPresetSaveAs: {
+      if (!nativeView_ || !nativeView_->isEditorReady()) break;
+      endActiveGestureIfAny();
+      const std::string desiredName = nativeView_->editor().readPendingText();
+      const int32_t overwriteIdx = (ev.type == kUiEventPresetSave) ? ev.idA : -1;
+      const auto vals = readEditorPlainParams();
+      std::string status;
+      const int32_t savedIdx =
+          hydraController_->saveCurrentUserPreset(overwriteIdx, desiredName, vals, &status);
+      if (savedIdx >= 0) {
+        const auto& entries = hydraController_->userPresets();
+        const std::string finalName =
+            (savedIdx < static_cast<int32_t>(entries.size())) ? entries[static_cast<size_t>(savedIdx)].name : desiredName;
+        nativeView_->editor().applyUserPreset(vals, savedIdx, finalName, false, false);
+      }
+      nativeView_->editor().setBrowserStatus(status);
+      nativeView_->editor().renderFrame();
+      nativeView_->invalid();
+      break;
+    }
+
+    case kUiEventPresetLoadUser:
+    case kUiEventSelectUserPreset: {
+      if (!nativeView_ || !nativeView_->isEditorReady()) break;
+      endActiveGestureIfAny();
+      HydraSoundPreset loaded{};
+      std::string status;
+      if (hydraController_->loadUserPreset(ev.idA, loaded, &status)) {
+        nativeView_->editor().applyUserPreset(loaded.dspParams, ev.idA, loaded.name, true, true);
+        std::vector<warehouse::ui::WarehouseUiEvent> queued;
+        nativeView_->editor().drainEvents(queued);
+        for (const auto& qev : queued) {
+          handleUiEvent(qev);
+        }
+      }
+      nativeView_->editor().setBrowserStatus(status);
+      nativeView_->editor().renderFrame();
+      nativeView_->invalid();
+      break;
+    }
+
+    case kUiEventPresetRename: {
+      if (!nativeView_ || !nativeView_->isEditorReady()) break;
+      const std::string newName = nativeView_->editor().readPendingText();
+      std::string status;
+      hydraController_->renameUserPreset(ev.idA, newName, &status);
+      syncWorkflowStateFromController();
+      nativeView_->editor().setBrowserStatus(status);
+      nativeView_->editor().renderFrame();
+      nativeView_->invalid();
+      break;
+    }
+
+    case kUiEventPresetDelete: {
+      if (!nativeView_ || !nativeView_->isEditorReady()) break;
+      std::string status;
+      hydraController_->deleteUserPreset(ev.idA, &status);
+      syncWorkflowStateFromController();
+      nativeView_->editor().setBrowserStatus(status);
+      nativeView_->editor().renderFrame();
+      nativeView_->invalid();
+      break;
+    }
+
+    case kUiEventPresetImport: {
+      openImportPresetDialog();
+      break;
+    }
+
+    case kUiEventPresetExport: {
+      const std::string suggestedName =
+          nativeView_ ? nativeView_->editor().readPendingText() : hydraController_->currentPresetName();
+      openExportPresetDialog(suggestedName.empty() ? hydraController_->currentPresetName() : suggestedName);
+      break;
+    }
+
+    case kUiEventSetUiScale: {
+      applyScalePercent(ev.idA, true);
+      break;
+    }
+
+    case kUiEventPrefsChanged: {
+      HydraUserPreferences prefs{};
+      prefs.mixLock = (ev.idA & 1) != 0;
+      prefs.tempoLock = (ev.idA & 2) != 0;
+      prefs.animationPaused = (ev.idA & 4) != 0;
+      prefs.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(ev.idB);
+      hydraController_->handleEditorPreferencesChanged(prefs);
+      if (nativeView_) {
+        nativeView_->setAnimationEnabled(!prefs.animationPaused);
+      }
+      break;
+    }
 
     case kUiEventToggleBypass:
       hydraController_->handleEditorSetBypass(ev.valA >= 0.5);

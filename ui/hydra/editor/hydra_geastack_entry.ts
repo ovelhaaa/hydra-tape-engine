@@ -1,16 +1,16 @@
 /**
- * HYDRA — GeaStack Native UI Entry Point (C++20 / VSTGUI Bridge Surface)
+ * HYDRA — GeaStack Native UI Entry Point (C++20 / VSTGUI Bridge Surface, M3.1)
  *
- * Adapted from MORSE's `experiments/geastack-ui/src/morse_ui_entry.ts` architecture.
  * Compiles with `@geastack/compiler@1.0.101` (STRICT mode — NO `--dynamic-fallback`)
  * into a self-contained C++20 translation unit bridged to native VSTGUI hosts.
  *
- * Exposes slot-based lifecycle, pointer/wheel dispatch, animation ticking,
- * host parameter synchronization, RenderCommandBuffer SoA inspection, and
- * UiEventQueue draining using flat numeric primitives.
+ * Preserves ALL 42 M2/M3.0 flat numeric exports and appends M3.1 keyboard,
+ * A/B, Undo/Redo, Mix/Tempo Lock, User Preset, and UI Scale flat-primitive exports.
  */
 
 import { HydraEditor } from './HydraEditor';
+import { HYDRA_MAX_USER_PRESETS } from '../model/HydraEditorState';
+import { HYDRA_PARAM_COUNT } from '../model/HydraParamIds';
 
 export const HYDRA_MAX_UI_SLOTS = 16;
 
@@ -83,6 +83,18 @@ export class HydraUiNativeApi {
     return ed.onWheel(x, y, deltaY, modifiers | 0);
   }
 
+  public hydra_ui_key_down(slot: number, keyCode: number, charCode: number, modifiers: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.onKeyDown(keyCode | 0, charCode | 0, modifiers | 0);
+  }
+
+  public hydra_ui_focus_lost(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.onFocusLost();
+  }
+
   public hydra_ui_sync_param(slot: number, paramId: number, value: number): number {
     const ed = this.getSlot(slot);
     if (ed === null) return 0;
@@ -100,6 +112,173 @@ export class HydraUiNativeApi {
     if (ed === null) return 0;
     ed.syncHostBypass(bypassed !== 0);
     return 1;
+  }
+
+  public hydra_ui_sync_telemetry(
+    slot: number,
+    bpm: number,
+    playing: number,
+    beatPhase: number,
+    tapStatus: number,
+    revClamped: number,
+    revReqMs: number,
+    revEffMs: number
+  ): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.syncTransportTelemetry(bpm, playing !== 0, beatPhase, tapStatus | 0, revClamped !== 0, revReqMs, revEffMs);
+    return 1;
+  }
+
+  public hydra_ui_sync_prefs(
+    slot: number,
+    mixLock: number,
+    tempoLock: number,
+    uiScalePercent: number,
+    animPaused: number
+  ): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.syncHostPreferences(mixLock | 0, tempoLock | 0, uiScalePercent | 0, animPaused | 0);
+    return 1;
+  }
+
+  public hydra_ui_get_slot_param(slot: number, abSlot: number, paramId: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0.0;
+    const pid = paramId | 0;
+    if (pid < 0 || pid >= HYDRA_PARAM_COUNT) return 0.0;
+    ed.state.flushActiveToSlot();
+    return abSlot === 1 ? ed.state.slotBParams[pid] : ed.state.slotAParams[pid];
+  }
+
+  public hydra_ui_set_slot_param(slot: number, abSlot: number, paramId: number, value: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    const pid = paramId | 0;
+    if (pid < 0 || pid >= HYDRA_PARAM_COUNT) return 0;
+    if (abSlot === 1) {
+      ed.state.slotBParams[pid] = value;
+      if (ed.state.activeSlot === 1) ed.state.params[pid] = value;
+    } else {
+      ed.state.slotAParams[pid] = value;
+      if (ed.state.activeSlot === 0) ed.state.params[pid] = value;
+    }
+    ed.state.dirty.markFull(ed.state.width, ed.state.height);
+    return 1;
+  }
+
+  public hydra_ui_sync_ab_meta(
+    slot: number,
+    activeSlot: number,
+    aPresetIdx: number,
+    aIsUser: number,
+    aMod: number,
+    bPresetIdx: number,
+    bIsUser: number,
+    bMod: number
+  ): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.state.activeSlot = activeSlot === 1 ? 1 : 0;
+    ed.state.slotAPresetIndex = aPresetIdx | 0;
+    ed.state.slotAIsUser = aIsUser !== 0 ? 1 : 0;
+    ed.state.slotAModified = aMod !== 0 ? 1 : 0;
+    ed.state.slotBPresetIndex = bPresetIdx | 0;
+    ed.state.slotBIsUser = bIsUser !== 0 ? 1 : 0;
+    ed.state.slotBModified = bMod !== 0 ? 1 : 0;
+    ed.state.loadActiveFromSlot();
+    ed.state.dirty.markFull(ed.state.width, ed.state.height);
+    return 1;
+  }
+
+  public hydra_ui_get_workflow_int(slot: number, fieldId: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    const st = ed.state;
+    const f = fieldId | 0;
+    if (f === 0) return st.activeSlot;
+    if (f === 1) return st.slotAPresetIndex;
+    if (f === 2) return st.slotAIsUser;
+    if (f === 3) return st.slotAModified;
+    if (f === 4) return st.slotBPresetIndex;
+    if (f === 5) return st.slotBIsUser;
+    if (f === 6) return st.slotBModified;
+    if (f === 7) return st.history.canUndo();
+    if (f === 8) return st.history.canRedo();
+    if (f === 9) return st.mixLock;
+    if (f === 10) return st.tempoLock;
+    if (f === 11) return st.uiScalePercent;
+    if (f === 12) return st.animationPaused;
+    if (f === 13) return st.browserOpen;
+    if (f === 14) return st.settingsOpen;
+    if (f === 15) return st.numericParamId;
+    if (f === 16) return st.presetIsUser;
+    return 0;
+  }
+
+  public hydra_ui_set_user_preset_count(slot: number, count: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    let c = count | 0;
+    if (c < 0) c = 0;
+    if (c > HYDRA_MAX_USER_PRESETS) c = HYDRA_MAX_USER_PRESETS;
+    ed.state.userPresetCount = c;
+    ed.state.dirty.markFull(ed.state.width, ed.state.height);
+    return 1;
+  }
+
+  public hydra_ui_text_buf_clear(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.ffiTextClear();
+    return 1;
+  }
+
+  public hydra_ui_text_buf_push(slot: number, charCode: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.ffiTextPushChar(charCode | 0);
+    return 1;
+  }
+
+  public hydra_ui_text_buf_commit(slot: number, targetKind: number, index: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.ffiTextCommit(targetKind | 0, index | 0);
+    return 1;
+  }
+
+  public hydra_ui_pending_text_len(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.state.pendingHostText.length;
+  }
+
+  public hydra_ui_pending_text_char(slot: number, idx: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    const i = idx | 0;
+    if (i < 0 || i >= ed.state.pendingHostText.length) return 0;
+    return ed.state.pendingHostText.charCodeAt(i);
+  }
+
+  public hydra_ui_stage_user_param(slot: number, paramId: number, value: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.ffiStageUserParam(paramId | 0, value);
+    return 1;
+  }
+
+  public hydra_ui_commit_user_preset(
+    slot: number,
+    userIndex: number,
+    respectLocks: number,
+    recordHistory: number
+  ): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.ffiCommitStagedUserPreset(userIndex | 0, respectLocks | 0, recordHistory | 0);
   }
 
   public hydra_ui_render(slot: number): number {
@@ -256,6 +435,14 @@ export class HydraUiNativeApi {
     return ed.events.idA[i];
   }
 
+  public hydra_ui_event_id_b(slot: number, index: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    const i = index | 0;
+    if (i < 0 || i >= ed.events.count) return 0;
+    return ed.events.idB[i];
+  }
+
   public hydra_ui_event_val_a(slot: number, index: number): number {
     const ed = this.getSlot(slot);
     if (ed === null) return 0.0;
@@ -340,11 +527,66 @@ export const HYDRA_UI_EXPORTS = {
   hydra_ui_pointer_leave: (slot: number): number => gApi.hydra_ui_pointer_leave(slot),
   hydra_ui_wheel: (slot: number, x: number, y: number, dy: number, mod: number): number =>
     gApi.hydra_ui_wheel(slot, x, y, dy, mod),
+  hydra_ui_key_down: (slot: number, keyCode: number, charCode: number, mod: number): number =>
+    gApi.hydra_ui_key_down(slot, keyCode, charCode, mod),
+  hydra_ui_focus_lost: (slot: number): number => gApi.hydra_ui_focus_lost(slot),
   hydra_ui_sync_param: (slot: number, id: number, val: number): number =>
     gApi.hydra_ui_sync_param(slot, id, val),
   hydra_ui_get_param: (slot: number, id: number): number => gApi.hydra_ui_get_param(slot, id),
   hydra_ui_sync_bypass: (slot: number, bypassed: number): number =>
     gApi.hydra_ui_sync_bypass(slot, bypassed),
+  hydra_ui_sync_telemetry: (
+    slot: number,
+    bpm: number,
+    playing: number,
+    beatPhase: number,
+    tapStatus: number,
+    revClamped: number,
+    revReqMs: number,
+    revEffMs: number
+  ): number =>
+    gApi.hydra_ui_sync_telemetry(slot, bpm, playing, beatPhase, tapStatus, revClamped, revReqMs, revEffMs),
+  hydra_ui_sync_prefs: (
+    slot: number,
+    mixLock: number,
+    tempoLock: number,
+    uiScalePercent: number,
+    animPaused: number
+  ): number => gApi.hydra_ui_sync_prefs(slot, mixLock, tempoLock, uiScalePercent, animPaused),
+  hydra_ui_get_slot_param: (slot: number, abSlot: number, id: number): number =>
+    gApi.hydra_ui_get_slot_param(slot, abSlot, id),
+  hydra_ui_set_slot_param: (slot: number, abSlot: number, id: number, val: number): number =>
+    gApi.hydra_ui_set_slot_param(slot, abSlot, id, val),
+  hydra_ui_sync_ab_meta: (
+    slot: number,
+    activeSlot: number,
+    aIdx: number,
+    aUser: number,
+    aMod: number,
+    bIdx: number,
+    bUser: number,
+    bMod: number
+  ): number => gApi.hydra_ui_sync_ab_meta(slot, activeSlot, aIdx, aUser, aMod, bIdx, bUser, bMod),
+  hydra_ui_get_workflow_int: (slot: number, fieldId: number): number =>
+    gApi.hydra_ui_get_workflow_int(slot, fieldId),
+  hydra_ui_set_user_preset_count: (slot: number, count: number): number =>
+    gApi.hydra_ui_set_user_preset_count(slot, count),
+  hydra_ui_text_buf_clear: (slot: number): number => gApi.hydra_ui_text_buf_clear(slot),
+  hydra_ui_text_buf_push: (slot: number, charCode: number): number =>
+    gApi.hydra_ui_text_buf_push(slot, charCode),
+  hydra_ui_text_buf_commit: (slot: number, targetKind: number, index: number): number =>
+    gApi.hydra_ui_text_buf_commit(slot, targetKind, index),
+  hydra_ui_pending_text_len: (slot: number): number => gApi.hydra_ui_pending_text_len(slot),
+  hydra_ui_pending_text_char: (slot: number, idx: number): number =>
+    gApi.hydra_ui_pending_text_char(slot, idx),
+  hydra_ui_stage_user_param: (slot: number, id: number, val: number): number =>
+    gApi.hydra_ui_stage_user_param(slot, id, val),
+  hydra_ui_commit_user_preset: (
+    slot: number,
+    userIndex: number,
+    respectLocks: number,
+    recordHistory: number
+  ): number => gApi.hydra_ui_commit_user_preset(slot, userIndex, respectLocks, recordHistory),
   hydra_ui_render: (slot: number): number => gApi.hydra_ui_render(slot),
   hydra_ui_cmd_count: (slot: number): number => gApi.hydra_ui_cmd_count(slot),
   hydra_ui_cmd_overflow: (slot: number): number => gApi.hydra_ui_cmd_overflow(slot),
@@ -374,13 +616,11 @@ export const HYDRA_UI_EXPORTS = {
   hydra_ui_event_count: (slot: number): number => gApi.hydra_ui_event_count(slot),
   hydra_ui_event_type: (slot: number, idx: number): number => gApi.hydra_ui_event_type(slot, idx),
   hydra_ui_event_id_a: (slot: number, idx: number): number => gApi.hydra_ui_event_id_a(slot, idx),
+  hydra_ui_event_id_b: (slot: number, idx: number): number => gApi.hydra_ui_event_id_b(slot, idx),
   hydra_ui_event_val_a: (slot: number, idx: number): number => gApi.hydra_ui_event_val_a(slot, idx),
   hydra_ui_event_clear: (slot: number): number => gApi.hydra_ui_event_clear(slot),
 };
 
-// Guarded non-executing reference using opaque Uint8Array(0) length (matching MORSE's
-// `morse_ui_entry.ts`) so `@geastack/compiler` retains the complete `HYDRA_UI_EXPORTS`
-// record struct and the entire `HydraEditor` render/interaction call graph.
 declare const console: { log(value: number): void };
 
 const __hydraKeepAlive = new Uint8Array(0);
@@ -393,9 +633,25 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_pointer_up(s) +
     HYDRA_UI_EXPORTS.hydra_ui_pointer_leave(s) +
     HYDRA_UI_EXPORTS.hydra_ui_wheel(s, 100.0, 100.0, -10.0, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_key_down(s, 13, 0, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_focus_lost(s) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_param(s, 12, 500.0) +
     HYDRA_UI_EXPORTS.hydra_ui_get_param(s, 12) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_bypass(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_sync_telemetry(s, 120.0, 1, 0.0, 0, 0, 0.0, 0.0) +
+    HYDRA_UI_EXPORTS.hydra_ui_sync_prefs(s, 0, 0, 100, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_get_slot_param(s, 0, 12) +
+    HYDRA_UI_EXPORTS.hydra_ui_set_slot_param(s, 1, 12, 420.0) +
+    HYDRA_UI_EXPORTS.hydra_ui_sync_ab_meta(s, 0, 0, 0, 0, 0, 0, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_get_workflow_int(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_set_user_preset_count(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_text_buf_clear(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_text_buf_push(s, 65) +
+    HYDRA_UI_EXPORTS.hydra_ui_text_buf_commit(s, 0, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_pending_text_len(s) +
+    HYDRA_UI_EXPORTS.hydra_ui_pending_text_char(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_stage_user_param(s, 12, 350.0) +
+    HYDRA_UI_EXPORTS.hydra_ui_commit_user_preset(s, 0, 1, 1) +
     HYDRA_UI_EXPORTS.hydra_ui_render(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_count(s) +
     HYDRA_UI_EXPORTS.hydra_ui_cmd_overflow(s) +
@@ -425,6 +681,7 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_event_count(s) +
     HYDRA_UI_EXPORTS.hydra_ui_event_type(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_event_id_a(s, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_event_id_b(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_event_val_a(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_event_clear(s) +
     HYDRA_UI_EXPORTS.hydra_ui_destroy(s);

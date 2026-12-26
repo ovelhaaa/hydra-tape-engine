@@ -61,9 +61,10 @@ jobs:
           cmake --build build-vst3-linux \
             --target HYDRA validator \
             HydraVst3ParamContractTest HydraVst3StateCodecTest \
-            HydraVst3DspEquivalenceTest HydraVst3HostLifecycleTest -j
+            HydraVst3DspEquivalenceTest HydraVst3TempoSyncTest \
+            HydraVst3UserPresetStoreTest HydraVst3HostLifecycleTest -j
 
-      - name: Run all 4 native VST3 CTest suites
+      - name: Run all 6 native VST3 CTest suites
         run: |
           mkdir -p artifacts/linux-validation
           xvfb-run -a -s "-screen 0 1920x1080x24" \

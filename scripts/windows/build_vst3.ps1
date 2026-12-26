@@ -93,8 +93,8 @@ Write-Host "[HYDRA-VST3-Win] Configuring CMake..."
 & cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
 
-Write-Host "[HYDRA-VST3-Win] Building HYDRA.vst3, validator, and native test suites..."
-& cmake --build $BuildPath --target HYDRA validator HydraVst3ParamContractTest HydraVst3StateCodecTest HydraVst3DspEquivalenceTest HydraVst3HostLifecycleTest --parallel
+Write-Host "[HYDRA-VST3-Win] Building HYDRA.vst3, validator, and all 6 native test suites..."
+& cmake --build $BuildPath --target HYDRA validator HydraVst3ParamContractTest HydraVst3StateCodecTest HydraVst3DspEquivalenceTest HydraVst3TempoSyncTest HydraVst3UserPresetStoreTest HydraVst3HostLifecycleTest --parallel
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed ($LASTEXITCODE)" }
 
 $auditDir = Join-Path $BuildPath "audit"

@@ -46,11 +46,14 @@ async function loadPortableModules() {
     export * from './ui/hydra/model/HydraParamIds.ts';
     export * from './ui/hydra/model/HydraParamCatalog.ts';
     export * from './ui/hydra/model/HydraFactoryPresets.ts';
+    export * from './ui/hydra/model/HydraNumericParser.ts';
+    export * from './ui/hydra/model/HydraWorkflowHistory.ts';
     export * from './ui/hydra/model/HydraEditorState.ts';
     export * from './ui/hydra/editor/HydraLayout.ts';
     export * from './ui/warehouse/theme/WarehouseTheme.ts';
     export * from './ui/hydra/editor/HydraEditor.ts';
     export * from './host/web/warehouse/HydraWebBridge.ts';
+    export * from './host/web/warehouse/WebPresetStore.ts';
   `;
   const built = await esbuild.build({
     stdin: {
@@ -753,8 +756,11 @@ test('Preset prev/next stepper coordinates derive cleanly from HydraLayout and s
   const presetY = M.PRESET_BAR_Y + M.PRESET_BAR_H * 0.5;
 
   // Confirm historical buggy coordinate (892, 41) does NOT hit HIT_PRESET_NEXT
+  // (In M3.1 the center Preset Display is clickable to open the Preset Browser -> HIT_PRESET_DISPLAY)
   const out = new M.HitTestResult();
-  assert.equal(editor.hits.hitTest(892, 41, out), 0, 'Historical buggy coordinate (892, 41) must not hit preset next');
+  assert.equal(editor.hits.hitTest(892, 41, out), 1);
+  assert.notEqual(out.kind, M.HIT_PRESET_NEXT, 'Historical buggy coordinate (892, 41) must not hit preset next');
+  assert.equal(out.kind, M.HIT_PRESET_DISPLAY, 'Center preset display must open Preset Browser');
   assert.equal(editor.hits.hitTest(nextX, presetY, out), 1);
   assert.equal(out.kind, M.HIT_PRESET_NEXT);
   assert.equal(editor.hits.hitTest(prevX, presetY, out), 1);
@@ -1125,3 +1131,231 @@ test('M1.2.1: rendering stays below the command guard on every tab', () => {
     assert.equal(e.commands.polyOverflowCount, 0);
   }
 });
+
+// ============================================================================
+// M3.1 Professional Workflow: A/B, Undo/Redo, Mix/Tempo Locks, Numeric Entry,
+// Preset Browser, UI Scaling & WebPresetStore
+// ============================================================================
+test('M3.1: A/B comparison slots switch, copy, preserve modified badges, and undo losslessly', () => {
+  const e = new M.HydraEditor();
+  e.events.clear();
+
+  // Edit Slot A
+  e.setParameterValue(M.HYDRA_PARAM_DELAY_MS, 310);
+  e.setParameterValue(M.HYDRA_PARAM_FEEDBACK, 33);
+  assert.equal(e.state.activeSlot, 0);
+  assert.equal(e.state.presetModified, 1);
+
+  // Switch to Slot B (seeded initially from default -> unmodified)
+  assert.equal(e.switchAbSlot(1), 1);
+  assert.equal(e.state.activeSlot, 1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 500);
+
+  // Edit Slot B independently
+  e.setParameterValue(M.HYDRA_PARAM_DELAY_MS, 860);
+  e.setParameterValue(M.HYDRA_PARAM_FEEDBACK, 79);
+
+  // Switch back to A -> exact Slot A values restored without losing Slot B
+  assert.equal(e.switchAbSlot(0), 1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 310);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_FEEDBACK), 33);
+
+  // Copy A -> B -> Slot B receives Slot A values
+  assert.equal(e.copyAbSlot(), 1);
+  assert.equal(e.switchAbSlot(1), 1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 310);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_FEEDBACK), 33);
+
+  // Undo switch + undo copy restores Slot B's 860ms / 79%
+  assert.equal(e.performUndo(), 1); // back to slot A
+  assert.equal(e.performUndo(), 1); // undo copy A->B
+  assert.equal(e.switchAbSlot(1), 1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 860);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_FEEDBACK), 79);
+});
+
+test('M3.1: Undo/Redo ring buffer coalesces drags/wheels, suppresses no-ops, clears redo, evicts at 64, and ignores host sync', () => {
+  const e = new M.HydraEditor();
+  e.renderFrame();
+
+  // Host sync must NOT pollute Undo stack
+  e.syncHostParameter(M.HYDRA_PARAM_DRIVE, 75);
+  assert.equal(e.state.history.canUndo(), 0);
+
+  // Drag gesture with 10 pointerMove steps produces a SINGLE Undo step
+  const knobX = M.PERF_PANEL_X + (M.PERF_PANEL_W / 5) * 0.5;
+  const knobY = M.PERF_PANEL_Y + 114;
+  const startTime = e.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  e.onPointerDown(knobX, knobY, M.POINTER_MOD_NONE, 100);
+  for (let i = 1; i <= 10; i++) {
+    e.onPointerMove(knobX, knobY - i * 4, M.POINTER_MOD_NONE);
+  }
+  e.onPointerUp();
+  const afterDrag = e.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  assert.ok(afterDrag > startTime + 50);
+  assert.equal(e.state.history.getUndoCount(), 1, 'Multi-move drag must coalesce into 1 Undo entry');
+
+  // Wheel ticks within 650ms on same param coalesce into 1 Undo entry
+  e.state.hostTimeMs = 1000;
+  e.onWheel(knobX, knobY, -1, M.POINTER_MOD_NONE);
+  e.state.hostTimeMs = 1100;
+  e.onWheel(knobX, knobY, -1, M.POINTER_MOD_NONE);
+  assert.equal(e.state.history.getUndoCount(), 2, 'Rapid wheel ticks must coalesce into 1 Undo entry');
+
+  // Undo & Redo round-trip
+  assert.equal(e.performUndo(), 1);
+  assert.ok(Math.abs(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS) - afterDrag) < 1e-4);
+  assert.equal(e.state.history.canRedo(), 1);
+
+  // New user edit (inline numeric entry) invalidates redo stack
+  e.openNumericEntry(M.HYDRA_PARAM_TONE, 100, 100);
+  e.state.numericText = '22';
+  e.onKeyDown(M.KEY_ENTER, 0, M.KEY_MOD_NONE);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_TONE), 22);
+  assert.equal(e.state.history.canRedo(), 0, 'New user edit must invalidate redo stack');
+
+  // No-op user edit does not push duplicate entry
+  const countBeforeNoop = e.state.history.getUndoCount();
+  e.openNumericEntry(M.HYDRA_PARAM_TONE, 100, 100);
+  e.state.numericText = '22';
+  e.onKeyDown(M.KEY_ENTER, 0, M.KEY_MOD_NONE);
+  assert.equal(e.state.history.getUndoCount(), countBeforeNoop, 'No-op edit must not record Undo entry');
+
+  // Push 80 distinct user edits -> fixed 64-op ring buffer bounds history cleanly
+  for (let i = 0; i < 80; i++) {
+    e.openNumericEntry(M.HYDRA_PARAM_DELAY_MS, 100, 100);
+    e.state.numericText = String(100 + i * 10);
+    e.onKeyDown(M.KEY_ENTER, 0, M.KEY_MOD_NONE);
+  }
+  assert.equal(e.state.history.getUndoCount(), M.HYDRA_HISTORY_CAPACITY);
+  let steps = 0;
+  while (e.performUndo() !== 0) steps++;
+  assert.equal(steps, M.HYDRA_HISTORY_CAPACITY);
+});
+
+test('M3.1: Mix Lock & Tempo Lock protect ONLY canonical locked params during preset recall while allowing manual edits', () => {
+  const e = new M.HydraEditor();
+  e.setParameterValue(M.HYDRA_PARAM_DRY_WET, 83);
+  e.setParameterValue(M.HYDRA_PARAM_BPM, 142);
+  e.setParameterValue(M.HYDRA_PARAM_HEADS_MUSICAL, 1);
+  e.setParameterValue(M.HYDRA_PARAM_REVERSE_DIVISION, 6);
+
+  e.toggleMixLock();
+  e.toggleTempoLock();
+  assert.equal(e.state.mixLock, 1);
+  assert.equal(e.state.tempoLock, 1);
+
+  // Recall Dub Tri-Head Echo (index 1) -> locked params preserved, unlocked params change
+  e.recallFactoryPreset(1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DRY_WET), 83, 'Mix Lock must preserve dryWet on recall');
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_BPM), 142, 'Tempo Lock must preserve bpm on recall');
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_HEADS_MUSICAL), 1, 'Tempo Lock must preserve headsMusical');
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_REVERSE_DIVISION), 6, 'Tempo Lock must preserve reverseDivision');
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 460, 'Unlocked delayTimeMs must recall normally');
+
+  // Direct manual edits remain fully allowed while locked
+  e.setParameterValue(M.HYDRA_PARAM_DRY_WET, 27);
+  e.setParameterValue(M.HYDRA_PARAM_BPM, 95);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DRY_WET), 27);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_BPM), 95);
+});
+
+test('M3.1: Inline Numeric Parser & Editor Keyboard Entry handle units, commas, clamping, NaN rejection, Escape, and focus loss', () => {
+  // Parser unit tests using canonical GeaStack-compatible NumericParseResult
+  const parse = (paramId, raw) => {
+    const res = new M.NumericParseResult();
+    const ok = M.parseHydraNumericInput(paramId, raw, res);
+    return ok === 1 ? res.value : Number.NaN;
+  };
+  assert.equal(parse(M.HYDRA_PARAM_DELAY_MS, '375 ms'), 375);
+  assert.equal(parse(M.HYDRA_PARAM_DELAY_MS, '0.75s'), 750);
+  assert.equal(parse(M.HYDRA_PARAM_DELAY_MS, '1,25 s'), 1250);
+  assert.equal(parse(M.HYDRA_PARAM_DELAY_MS, '99999'), 2000);
+  assert.equal(parse(M.HYDRA_PARAM_DELAY_MS, '-10'), 10);
+  assert.equal(parse(M.HYDRA_PARAM_DRY_WET, '62.5%'), 62.5);
+  assert.equal(parse(M.HYDRA_PARAM_BPM, '128,5 bpm'), 128.5);
+  assert.equal(parse(M.HYDRA_PARAM_WARP_SPEED, '1,5x'), 1.5);
+  assert.ok(Number.isNaN(parse(M.HYDRA_PARAM_DELAY_MS, 'abc')));
+  assert.ok(Number.isNaN(parse(M.HYDRA_PARAM_DELAY_MS, '')));
+  assert.ok(Number.isNaN(parse(M.HYDRA_PARAM_DELAY_MS, 'NaN')));
+  assert.ok(Number.isNaN(parse(M.HYDRA_PARAM_DELAY_MS, 'Infinity')));
+
+  // Interactive numeric entry in HydraEditor
+  const e = new M.HydraEditor();
+  e.openNumericEntry(M.HYDRA_PARAM_DELAY_MS, 100, 500);
+  assert.equal(e.state.numericParamId, M.HYDRA_PARAM_DELAY_MS);
+  // Clear prefilled text and type "750" + Enter
+  e.state.numericText = '';
+  e.onKeyDown(55, 55, M.KEY_MOD_NONE); // '7'
+  e.onKeyDown(53, 53, M.KEY_MOD_NONE); // '5'
+  e.onKeyDown(48, 48, M.KEY_MOD_NONE); // '0'
+  assert.equal(e.onKeyDown(M.KEY_ENTER, 0, M.KEY_MOD_NONE), 1);
+  assert.equal(e.state.numericParamId, -1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 750);
+
+  // Spacebar when NO text input is active must return 0 (never steal DAW transport!)
+  assert.equal(e.onKeyDown(32, 32, M.KEY_MOD_NONE), 0, 'Spacebar must not be consumed when not typing');
+
+  // Focus loss safely cancels active numeric entry without modifying parameter
+  e.openNumericEntry(M.HYDRA_PARAM_DELAY_MS, 100, 500);
+  e.state.numericText = '123';
+  assert.equal(e.onFocusLost(), 1);
+  assert.equal(e.state.numericParamId, -1);
+  assert.equal(e.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 750);
+});
+
+test('M3.1: Preset Browser overlay, Settings/Scale overlay, and WebPresetStore CRUD + JSON v2/v1 interop', () => {
+  // In-memory Storage shim for deterministic Node test
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+    clear: () => mem.clear(),
+    key: (i) => Array.from(mem.keys())[i] ?? null,
+    get length() {
+      return mem.size;
+    },
+  };
+
+  const store = new M.WebPresetStore(fakeStorage);
+  store.savePreferences({ uiScalePercent: 125, mixLock: true, tempoLock: false, animationPaused: true });
+  const reloadedPrefs = store.loadPreferences();
+  assert.deepEqual(reloadedPrefs, {
+    uiScalePercent: 125,
+    mixLock: true,
+    tempoLock: false,
+    animationPaused: true,
+  });
+
+  // Save, duplicate collision, rename, export, import, delete
+  const s1 = store.savePreset('Warm Plate', { ...DEFAULT_CONTROL_STATE, delayTimeMs: 410 }, -1);
+  assert.equal(s1.index, 0);
+  const s2 = store.savePreset('Warm Plate', { ...DEFAULT_CONTROL_STATE, delayTimeMs: 620 }, -1);
+  assert.equal(s2.record.name, 'Warm Plate (2)');
+
+  const json = M.serializePortablePresetJson(s1.record);
+  assert.ok(!json.includes('"ab"') && !json.includes('"vst3"') && !json.includes('"reset"'));
+
+  const imp = store.importJsonText(json);
+  assert.ok(imp.index >= 0);
+  assert.equal(imp.record.name, 'Warm Plate (3)');
+
+  const badImp = store.importJsonText('{"version": 99, "engineParams": {"delayTimeMs": 500}}');
+  assert.equal(badImp.index, -1);
+
+  // Verify overlays render within RenderCommandBuffer ceiling with zero overflows
+  const e = new M.HydraEditor();
+  e.state.browserOpen = 1;
+  e.renderFrame();
+  assert.equal(e.commands.overflowCount, 0);
+  assert.equal(e.commands.textOverflowCount, 0);
+  assert.ok(e.commands.count < 2200, `Browser overlay command count ${e.commands.count} below safe cap`);
+
+  e.closeAllOverlays();
+  e.state.settingsOpen = 1;
+  e.renderFrame();
+  assert.equal(e.commands.overflowCount, 0);
+  assert.equal(e.commands.textOverflowCount, 0);
+});
+

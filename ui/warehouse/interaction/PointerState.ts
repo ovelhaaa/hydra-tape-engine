@@ -11,6 +11,19 @@ export const POINTER_MOD_ALT = 2;
 export const POINTER_MOD_DOUBLE_CLICK = 4;
 export const POINTER_MOD_RIGHT_OR_CTRL = 8;
 
+// Portable keyboard codes & modifiers (shared Web + Native VSTGUI)
+export const KEY_MOD_NONE = 0;
+export const KEY_MOD_SHIFT = 1;
+export const KEY_MOD_CTRL = 2;
+export const KEY_MOD_ALT = 4;
+export const KEY_MOD_META = 8;
+
+export const KEY_BACKSPACE = 8;
+export const KEY_TAB = 9;
+export const KEY_ENTER = 13;
+export const KEY_ESCAPE = 27;
+export const KEY_DELETE = 127;
+
 export const MAX_VALID_POINTER_ABS = 8192.0;
 
 export function hasPointerModifier(modifiers: number, flag: number): boolean {

@@ -74,7 +74,7 @@ AllowNoIcons=yes
 ; Keep uninstaller files & release docs OUTSIDE the HYDRA.vst3 bundle so the
 ; VST3 bundle retains the strict official Steinberg directory structure.
 ; Supports optional `/SUPPORTDIR=<path>` for isolated CI testing.
-UninstallFilesDir={code:GetSupportDir}
+UninstallFilesDir={param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}
 UninstallDisplayName={#AppName} ({#AppVersion})
 CreateUninstallRegKey=yes
 
@@ -110,16 +110,16 @@ Source: "{#SourceStageDir}\{#BundleName}\*"; DestDir: "{app}"; Flags: ignorevers
 
 ; User documentation, notices, manifest & checksums stored in HYDRA's dedicated support folder
 ; (never mixed into the VST3 bundle and never deleting the general Warehouse Plugins folder)
-Source: "{#SourceStageDir}\README.txt"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\QUICK_START.md"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\INSTALL.md"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\CHANGELOG.md"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\KNOWN_ISSUES.md"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\LICENSE_NOTICE.txt"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\BUILD_INFO.json"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\CHECKSUMS.sha256"; DestDir: "{code:GetSupportDir}"; Flags: ignoreversion
-Source: "{#SourceStageDir}\licenses\*"; DestDir: "{code:GetSupportDir}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceStageDir}\README.txt"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\QUICK_START.md"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\INSTALL.md"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\CHANGELOG.md"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\KNOWN_ISSUES.md"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\LICENSE_NOTICE.txt"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\BUILD_INFO.json"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\CHECKSUMS.sha256"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"; Flags: ignoreversion
+Source: "{#SourceStageDir}\licenses\*"; DestDir: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [UninstallDelete]
 ; Remove ONLY files/directories strictly belonging to HYDRA's installation.
@@ -130,28 +130,13 @@ Type: dirifempty; Name: "{app}\Contents\Resources"
 Type: dirifempty; Name: "{app}\Contents\x86_64-win"
 Type: dirifempty; Name: "{app}\Contents"
 Type: dirifempty; Name: "{app}"
-Type: dirifempty; Name: "{code:GetSupportDir}\licenses"
-Type: dirifempty; Name: "{code:GetSupportDir}"
+Type: dirifempty; Name: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}\licenses"
+Type: dirifempty; Name: "{param:SUPPORTDIR|{autopf}\{#AppPublisher}\{#ProductName}}"
 
 [Code]
 var
   PreviousInstallPath: string;
   PreviousVersion: string;
-
-function GetSupportDir(Param: string): string;
-var
-  OverrideDir: string;
-begin
-  OverrideDir := Trim(ExpandConstant('{param:SUPPORTDIR|}'));
-  if OverrideDir <> '' then
-  begin
-    Result := RemoveBackslashUnlessRoot(OverrideDir);
-  end
-  else
-  begin
-    Result := ExpandConstant('{autopf}\{#AppPublisher}\{#ProductName}');
-  end;
-end;
 
 function ReadPreviousInstallInfo(): Boolean;
 var

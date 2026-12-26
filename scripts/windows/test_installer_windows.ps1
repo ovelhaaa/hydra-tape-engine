@@ -52,10 +52,15 @@ function Assert-Condition([bool]$Cond, [string]$Msg) {
   if (-not $Cond) { throw "[INSTALLER-TEST FAIL] $Msg" }
 }
 
-function Invoke-ProcessChecked([string]$FilePath, [string[]]$Arguments, [string]$Label) {
+function Invoke-ProcessChecked([string]$FilePath, [string]$ArgLine, [string]$LogFile, [string]$Label) {
   Write-Host "[INSTALLER-TEST] Running $Label..."
-  $p = Start-Process -FilePath $FilePath -ArgumentList $Arguments -Wait -PassThru -NoNewWindow
+  $p = Start-Process -FilePath $FilePath -ArgumentList $ArgLine -Wait -PassThru -NoNewWindow
   if ($p.ExitCode -ne 0) {
+    if ($LogFile -and (Test-Path $LogFile)) {
+      Write-Host "--- Inno Setup log ($LogFile) ---"
+      Get-Content -Path $LogFile | Select-Object -Last 80 | ForEach-Object { Write-Host $_ }
+      Write-Host "--- End Inno Setup log ---"
+    }
     throw "[INSTALLER-TEST FAIL] $Label exited with code $($p.ExitCode)"
   }
 }
@@ -75,17 +80,12 @@ try {
 
   $env:APPDATA = $fakeAppData
 
-  $commonInstallArgs = @(
-    "/VERYSILENT",
-    "/SUPPRESSMSGBOXES",
-    "/NORESTART",
-    "/CURRENTUSER",
-    "/DIR=$targetBundle",
-    "/SUPPORTDIR=$supportDir"
-  )
+  $installLog = Join-Path $sandboxRoot "inno_install.log"
+  $uninstallLog = Join-Path $sandboxRoot "inno_uninstall.log"
+  $commonInstallArgLine = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER `"/DIR=$targetBundle`" `"/SUPPORTDIR=$supportDir`" `"/LOG=$installLog`""
 
   # 1. Clean silent installation
-  Invoke-ProcessChecked -FilePath $SetupFullPath -Arguments $commonInstallArgs -Label "Clean silent install"
+  Invoke-ProcessChecked -FilePath $SetupFullPath -ArgLine $commonInstallArgLine -LogFile $installLog -Label "Clean silent install"
 
   Assert-Condition (Test-Path (Join-Path $targetBundle "Contents\x86_64-win\$($vars.BUNDLE_NAME)")) "Missing installed plugin binary"
   foreach ($font in @("Barlow-Medium.ttf", "Barlow-Bold.ttf", "IBMPlexMono-Medium.ttf", "IBMPlexMono-Bold.ttf")) {
@@ -118,14 +118,14 @@ try {
   }
 
   # 2. Reinstallation over same version (no duplicate bundles)
-  Invoke-ProcessChecked -FilePath $SetupFullPath -Arguments $commonInstallArgs -Label "Reinstallation (same version)"
+  Invoke-ProcessChecked -FilePath $SetupFullPath -ArgLine $commonInstallArgLine -LogFile $installLog -Label "Reinstallation (same version)"
   $hydraBundles = @(Get-ChildItem -Path $vst3VendorDir -Directory -Filter "*HYDRA*")
   Assert-Condition ($hydraBundles.Count -eq 1) "Expected exactly 1 HYDRA bundle after reinstall, found $($hydraBundles.Count)"
 
   # 3. Simulated upgrade from previous version (obsolete file inside old HYDRA.vst3 must be cleaned up)
   $staleMarker = Join-Path $targetBundle "Contents\Resources\obsolete_v0_2_marker.txt"
   Set-Content -Path $staleMarker -Value "stale-previous-version-file" -Encoding ASCII
-  Invoke-ProcessChecked -FilePath $SetupFullPath -Arguments $commonInstallArgs -Label "Simulated upgrade from previous version"
+  Invoke-ProcessChecked -FilePath $SetupFullPath -ArgLine $commonInstallArgLine -LogFile $installLog -Label "Simulated upgrade from previous version"
   Assert-Condition (-not (Test-Path $staleMarker)) "Stale file from simulated previous version was not cleaned on upgrade"
   Assert-Condition (Test-Path (Join-Path $targetBundle "Contents\x86_64-win\$($vars.BUNDLE_NAME)")) "Plugin binary missing after upgrade"
 
@@ -136,7 +136,8 @@ try {
 
   # 4. Silent uninstallation
   $uninstaller = Join-Path $supportDir "unins000.exe"
-  Invoke-ProcessChecked -FilePath $uninstaller -Arguments @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Label "Silent uninstall"
+  $uninstallArgLine = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/LOG=$uninstallLog`""
+  Invoke-ProcessChecked -FilePath $uninstaller -ArgLine $uninstallArgLine -LogFile $uninstallLog -Label "Silent uninstall"
   Start-Sleep -Seconds 2
 
   # Verify HYDRA files & registry entry completely removed

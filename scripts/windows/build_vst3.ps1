@@ -17,6 +17,7 @@ param(
   [string]$BuildDir = "build-vst3-win",
   [string]$Vst3SdkDir = "",
   [string]$BuildType = "Release",
+  [switch]$EmitDebugSymbols,
   [switch]$SkipTests,
   [switch]$SkipDumpbin,
   [switch]$SkipValidator
@@ -85,6 +86,10 @@ $cmakeArgs = @(
   "-DHYDRA_RUN_VST_VALIDATOR_POST_BUILD=OFF"
 )
 
+if ($EmitDebugSymbols) {
+  $cmakeArgs += "-DHYDRA_EMIT_SEPARATE_DEBUG_SYMBOLS=ON"
+}
+
 if ($Vst3SdkDir -and (Test-Path $Vst3SdkDir)) {
   $cmakeArgs += "-DHYDRA_VST3_SDK_DIR=$Vst3SdkDir"
 }
@@ -93,8 +98,8 @@ Write-Host "[HYDRA-VST3-Win] Configuring CMake..."
 & cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
 
-Write-Host "[HYDRA-VST3-Win] Building HYDRA.vst3, validator, and all 6 native test suites..."
-& cmake --build $BuildPath --target HYDRA validator HydraVst3ParamContractTest HydraVst3StateCodecTest HydraVst3DspEquivalenceTest HydraVst3TempoSyncTest HydraVst3UserPresetStoreTest HydraVst3HostLifecycleTest --parallel
+Write-Host "[HYDRA-VST3-Win] Building HYDRA.vst3, validator, and all native CTest suites..."
+& cmake --build $BuildPath --target HYDRA validator HydraVst3MetadataTest HydraVst3CompatibilityTest HydraVst3ParamContractTest HydraVst3StateCodecTest HydraVst3DspEquivalenceTest HydraVst3TempoSyncTest HydraVst3UserPresetStoreTest HydraVst3HostLifecycleTest --parallel
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed ($LASTEXITCODE)" }
 
 $auditDir = Join-Path $BuildPath "audit"

@@ -1,0 +1,19 @@
+Warehouse Plugins — HYDRA Magnetic Tape Echo
+Distribution & Copyright Notice (Beta Candidate)
+================================================
+
+Copyright (c) Warehouse Plugins / Alexandre Lunelli da Silva.
+All rights reserved unless explicitly stated otherwise by the copyright holder.
+
+IMPORTANT NOTICE:
+- This distribution is a controlled beta candidate build provided strictly for
+  testing and evaluation. It is NOT a general public or commercial release.
+- The HYDRA source repository does not currently declare an open-source license
+  for the main HYDRA codebase; redistribution rights for the HYDRA plugin itself
+  remain subject to maintainer authorization.
+- Third-party open-source components and fonts bundled with or compiled into
+  HYDRA are governed by their respective licenses. See THIRD_PARTY_NOTICES.md
+  and the `licenses/` directory for full attributions and license texts.
+
+VST is a trademark of Steinberg Media Technologies GmbH, registered in Europe
+and other countries.

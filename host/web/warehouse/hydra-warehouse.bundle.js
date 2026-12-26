@@ -6282,7 +6282,14 @@ var WebPresetStore = class {
     return `${base} (Copy)`;
   }
   savePreset(name, engineParams, overwriteIndex) {
-    const isOverwrite = overwriteIndex >= 0 && overwriteIndex < this.presets.length;
+    const isOverwrite = overwriteIndex >= 0;
+    if (isOverwrite) {
+      const matches = this.presets.filter((entry) => entry.name === name);
+      if (matches.length !== 1) {
+        return { index: -1, status: "PRESET CHANGED - USE SAVE AS" };
+      }
+      overwriteIndex = this.presets.indexOf(matches[0]);
+    }
     if (!isOverwrite && this.presets.length >= HYDRA_MAX_USER_PRESETS) {
       return { index: -1, status: "USER BANK FULL (64)" };
     }

@@ -22,6 +22,7 @@
 #include "vstgui/lib/cvstguitimer.h"
 
 #include <cstdint>
+#include <memory>
 
 namespace hydra::vst3 {
 
@@ -59,6 +60,8 @@ class HydraVst3Editor : public Steinberg::Vst::VSTGUIEditor {
       double reverseEffectiveMs);
 
  private:
+  // Scoped to one editor attachment. Selectors can finish after close/reopen.
+  std::shared_ptr<int> dialogLifetime_;
   static void moduleAddressAnchor() noexcept;
   void handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev);
   void endActiveGestureIfAny();

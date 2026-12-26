@@ -1204,7 +1204,7 @@ async function main() {
 
       // Import the previously exported JSON via the real WebHostControls file input
       const fileInput = page.locator(
-        '#warehouseHostRoot input[type="file"][accept=".json,application/json"]'
+        '#warehouseHostRoot .wh-host-bar input[type="file"][accept=".json,application/json"]'
       );
       await fileInput.setInputFiles(tmpJsonPath);
       await page.waitForTimeout(100);

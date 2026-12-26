@@ -99,7 +99,7 @@ class HydraUserPresetStore {
   bool writeFileAtomic(
       const std::filesystem::path& targetPath,
       const std::string& content,
-      std::string* outError) const;
+      std::string* outError, bool replace = true) const;
   std::string makeUniqueName(const std::string& desiredName, int32_t ignoreIndex) const;
   std::filesystem::path makeUniqueFilePath(
       const std::string& displayName,

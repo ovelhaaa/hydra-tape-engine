@@ -4,6 +4,7 @@
 
 #include "HydraUserPresetStore.h"
 
+#include "HydraAtomicFile.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -79,10 +80,10 @@ bool readFileBounded(const std::filesystem::path& path, std::string& outText, st
 
 std::filesystem::path HydraUserPresetStore::defaultAppDataDirectory() {
 #if defined(_WIN32)
-  if (const char* appData = std::getenv("APPDATA"); appData && appData[0] != '\0') {
+  if (const wchar_t* appData = _wgetenv(L"APPDATA"); appData && appData[0] != '\0') {
     return std::filesystem::path(appData) / "Warehouse Plugins" / "HYDRA";
   }
-  if (const char* userProfile = std::getenv("USERPROFILE"); userProfile && userProfile[0] != '\0') {
+  if (const wchar_t* userProfile = _wgetenv(L"USERPROFILE"); userProfile && userProfile[0] != '\0') {
     return std::filesystem::path(userProfile) / "AppData" / "Roaming" / "Warehouse Plugins" / "HYDRA";
   }
   return std::filesystem::temp_directory_path() / "Warehouse Plugins" / "HYDRA";
@@ -133,7 +134,7 @@ std::string HydraUserPresetStore::sanitizeFilenameStem(const std::string& rawNam
     }
     out.push_back(static_cast<char>(c));
     prevUnderscore = false;
-    if (out.size() >= 48) break;
+    if (out.size() >= 64) break;
   }
 
   while (!out.empty() && (out.back() == ' ' || out.back() == '_' || out.back() == '.')) {
@@ -174,7 +175,7 @@ bool HydraUserPresetStore::ensureDirectoryExists(std::string* outError) const {
 bool HydraUserPresetStore::writeFileAtomic(
     const std::filesystem::path& targetPath,
     const std::string& content,
-    std::string* outError) const {
+    std::string* outError, bool replace) const {
   std::error_code ec;
   const auto parent = targetPath.parent_path();
   if (!parent.empty() && !std::filesystem::exists(parent, ec)) {
@@ -185,37 +186,9 @@ bool HydraUserPresetStore::writeFileAtomic(
     }
   }
 
-  const auto tmpPath = targetPath.parent_path() / (targetPath.filename().string() + ".tmp");
-  {
-    std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-      if (outError) *outError = "Unable to open temporary preset file for writing";
-      return false;
-    }
-    out.write(content.data(), static_cast<std::streamsize>(content.size()));
-    out.flush();
-    if (!out.good()) {
-      out.close();
-      std::filesystem::remove(tmpPath, ec);
-      if (outError) *outError = "Disk write failed while saving preset";
-      return false;
-    }
-  }
-
-  std::filesystem::rename(tmpPath, targetPath, ec);
-  if (ec) {
-    // Windows rename fails if destination already exists -> replace safely
-    std::error_code rmEc;
-    std::filesystem::remove(targetPath, rmEc);
-    ec.clear();
-    std::filesystem::rename(tmpPath, targetPath, ec);
-    if (ec) {
-      std::filesystem::remove(tmpPath, rmEc);
-      if (outError) *outError = "Atomic rename failed while saving preset";
-      return false;
-    }
-  }
-  return true;
+  if (files::write(targetPath, content, replace)) return true;
+  if (outError) *outError = "Could not commit preset file. Existing file preserved.";
+  return false;
 }
 
 bool HydraUserPresetStore::scan() {
@@ -229,7 +202,7 @@ bool HydraUserPresetStore::scan() {
     if (ec) break;
     if (!dirEntry.is_regular_file(ec)) continue;
     const auto& path = dirEntry.path();
-    if (toLowerAscii(path.extension().string()) != ".json") continue;
+    if (toLowerAscii(files::utf8(path.extension())) != ".json") continue;
 
     std::string raw;
     if (!readFileBounded(path, raw, nullptr)) continue;
@@ -242,7 +215,7 @@ bool HydraUserPresetStore::scan() {
     }
 
     UserPresetEntry item{};
-    item.name = parsed.name.empty() ? path.stem().string() : parsed.name;
+    item.name = parsed.name.empty() ? files::utf8(path.stem()) : parsed.name;
     item.category = parsed.category.empty() ? "User" : parsed.category;
     item.author = parsed.author;
     item.description = parsed.description;
@@ -258,7 +231,7 @@ bool HydraUserPresetStore::scan() {
     const std::string la = toLowerAscii(a.name);
     const std::string lb = toLowerAscii(b.name);
     if (la != lb) return la < lb;
-    return a.filePath.filename().string() < b.filePath.filename().string();
+    return a.filePath.filename().native() < b.filePath.filename().native();
   });
 
   return true;
@@ -292,17 +265,17 @@ std::filesystem::path HydraUserPresetStore::makeUniqueFilePath(
     const std::filesystem::path& ignorePath) const {
   const std::string stem = sanitizeFilenameStem(displayName);
   std::error_code ec;
-  auto candidate = rootDir_ / (stem + ".json");
+  auto candidate = rootDir_ / files::fromUtf8(stem + ".json");
   if (candidate == ignorePath || !std::filesystem::exists(candidate, ec)) {
     return candidate;
   }
   for (int suffix = 2; suffix < 999; ++suffix) {
-    candidate = rootDir_ / (stem + "_" + std::to_string(suffix) + ".json");
+    candidate = rootDir_ / files::fromUtf8(stem + "_" + std::to_string(suffix) + ".json");
     if (candidate == ignorePath || !std::filesystem::exists(candidate, ec)) {
       return candidate;
     }
   }
-  return rootDir_ / (stem + "_copy.json");
+  return rootDir_ / files::fromUtf8(stem + "_copy.json");
 }
 
 int32_t HydraUserPresetStore::findIndexByPath(const std::filesystem::path& path) const {
@@ -322,6 +295,26 @@ int32_t HydraUserPresetStore::savePreset(
     return -1;
   }
 
+  // A restored project or an inactive A/B slot can refer to a previous sort order.
+  // Only overwrite a uniquely identified existing sound, never its old neighbour.
+  if (overwriteIndex >= 0) {
+    const auto& expected = preset.name;
+    int32_t match = -1;
+    for (size_t i = 0; i < entries_.size(); ++i) {
+      if (entries_[i].name != expected) continue;
+      if (match >= 0) {
+        if (outError) *outError = "Ambiguous preset name. Use Save As.";
+        return -1;
+      }
+      match = static_cast<int32_t>(i);
+    }
+    HydraSoundPreset current{};
+    if (match < 0 || !loadPreset(match, current, outError) || current.name != expected) {
+      if (outError) *outError = "Preset changed or missing. Use Save As.";
+      return -1;
+    }
+    overwriteIndex = match;
+  }
   const bool isOverwrite =
       overwriteIndex >= 0 && overwriteIndex < static_cast<int32_t>(entries_.size());
   if (!isOverwrite && static_cast<int32_t>(entries_.size()) >= kMaxUserPresetCount) {
@@ -331,7 +324,7 @@ int32_t HydraUserPresetStore::savePreset(
 
   HydraSoundPreset clean = preset;
   clean.dspParams[HYDRA_DSP_PARAM_RESET] = 0.0;
-  clean.name = makeUniqueName(preset.name, isOverwrite ? overwriteIndex : -1);
+  clean.name = isOverwrite ? preset.name : makeUniqueName(preset.name, -1);
   if (clean.category.empty()) clean.category = "User";
 
   const std::filesystem::path targetPath = isOverwrite
@@ -339,7 +332,7 @@ int32_t HydraUserPresetStore::savePreset(
       : makeUniqueFilePath(clean.name, {});
 
   const std::string json = serializeSoundPresetJson(clean);
-  if (!writeFileAtomic(targetPath, json, outError)) {
+  if (!writeFileAtomic(targetPath, json, outError, isOverwrite)) {
     return -1;
   }
 
@@ -392,12 +385,16 @@ int32_t HydraUserPresetStore::renamePreset(
   const std::filesystem::path newPath = makeUniqueFilePath(loaded.name, oldPath);
   const std::string json = serializeSoundPresetJson(loaded);
 
-  if (!writeFileAtomic(newPath, json, outError)) {
+  if (!writeFileAtomic(newPath, json, outError, newPath == oldPath)) {
     return -1;
   }
   if (newPath != oldPath) {
     std::error_code ec;
-    std::filesystem::remove(oldPath, ec);
+    if (!std::filesystem::remove(oldPath, ec)) {
+      if (outError) *outError = "New copy saved, original could not be removed.";
+      scan();
+      return -1;
+    }
   }
 
   scan();
@@ -433,7 +430,7 @@ int32_t HydraUserPresetStore::importFromFile(
     return -1;
   }
   if (trimDisplayName(outPreset.name).empty()) {
-    outPreset.name = sourcePath.stem().string();
+    outPreset.name = files::utf8(sourcePath.stem());
   }
   return savePreset(outPreset, -1, outError);
 }

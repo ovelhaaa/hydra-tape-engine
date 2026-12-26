@@ -268,6 +268,17 @@ int main() {
     controller->handleEditorApplyParameterBatch(ab.slotBParams);
     controller->handleEditorAbStateChanged(ab, 0, false, true, "Slot B Live");
 
+    // Simulate the host echoing B and then automating TIME with the UI closed.
+    auto automateTime = [&](double ms) {
+      ParameterChanges changes;
+      int32 index = 0, point = 0;
+      auto* queue = changes.addParameterData(HYDRA_DSP_PARAM_DELAY_MS, index);
+      queue->addPoint(0, plainToNormalizedById(HYDRA_DSP_PARAM_DELAY_MS, ms), point);
+      ProcessData flush{};
+      flush.inputParameterChanges = &changes;
+      processor->process(flush);
+    };
+    automateTime(785.0);
     MemoryStream abStream;
     check(processor->getState(&abStream) == kResultOk, "Processor getState with A/B failed");
 
@@ -281,6 +292,14 @@ int main() {
     check(std::fabs(controller2->abState().slotAParams[HYDRA_DSP_PARAM_DELAY_MS] - 310.0) < 0.05 &&
               std::fabs(controller2->abState().slotBParams[HYDRA_DSP_PARAM_DELAY_MS] - 785.0) < 0.05,
           "Both A and B parameter snapshots must survive project reload");
+    automateTime(613.0);
+    MemoryStream automated;
+    check(processor->getState(&automated) == kResultOk, "Save automated state");
+    automated.seek(0, IBStream::kIBSeekSet, nullptr);
+    check(controller2->setComponentState(&automated) == kResultOk, "Restore automated state");
+    check(std::fabs(controller2->abState().slotAParams[HYDRA_DSP_PARAM_DELAY_MS] - 310.0) < 0.05 &&
+          std::fabs(controller2->abState().slotBParams[HYDRA_DSP_PARAM_DELAY_MS] - 613.0) < 0.05,
+          "Host automation must update only the active A/B slot on project save");
     check(controller2->terminate() == kResultOk, "Controller2 terminate failed");
     controller->disconnect(processor.get());
   }

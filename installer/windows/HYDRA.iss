@@ -275,6 +275,8 @@ begin
   end;
 
   Result :=
+    (LowRel = 'desktop.ini') or
+    (LowRel = 'plugin.ico') or
     (LowRel = 'contents\moduleinfo.json') or
     (LowRel = 'contents\x86_64-win\' + Lowercase('{#BundleName}')) or
     (LowRel = 'contents\resources\moduleinfo.json') or

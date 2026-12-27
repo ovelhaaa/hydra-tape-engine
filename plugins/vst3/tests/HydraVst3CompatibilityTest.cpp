@@ -24,15 +24,23 @@
 #include "HydraUserPresetStore.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 using namespace hydra::vst3;
 
@@ -46,6 +54,32 @@ void check(bool cond, const std::string& msg) {
     ++g_failures;
   }
 }
+
+struct ScopedTempDir {
+  std::filesystem::path dir;
+  explicit ScopedTempDir(const std::string& prefix) {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+#if defined(_WIN32)
+    const auto pid = static_cast<unsigned long>(_getpid());
+#else
+    const auto pid = static_cast<unsigned long>(getpid());
+#endif
+    std::random_device rd;
+    std::mt19937_64 rng(rd() ^ static_cast<uint64_t>(stamp) ^ (static_cast<uint64_t>(pid) << 16));
+    std::ostringstream name;
+    name << prefix << "_p" << pid << "_" << stamp << "_" << std::hex << rng();
+    dir = std::filesystem::temp_directory_path() / name.str();
+    std::filesystem::create_directories(dir);
+  }
+  ScopedTempDir(const ScopedTempDir&) = delete;
+  ScopedTempDir& operator=(const ScopedTempDir&) = delete;
+  ~ScopedTempDir() {
+    if (!dir.empty()) {
+      std::error_code ec;
+      std::filesystem::remove_all(dir, ec);
+    }
+  }
+};
 
 bool readBytes(const std::filesystem::path& path, std::vector<uint8_t>& out) {
   std::ifstream in(path, std::ios::binary);
@@ -155,9 +189,9 @@ int main() {
 
   // 4. Authentic 7ce2a8c user preset v2 & preferences v1 + legacy Web v1 preset
   {
-    const auto tempRoot = std::filesystem::temp_directory_path() / "hydra_m33_compat_test";
+    ScopedTempDir scopedTmp("hydra_m33_compat_test");
+    const auto& tempRoot = scopedTmp.dir;
     std::error_code ec;
-    std::filesystem::remove_all(tempRoot, ec);
     std::filesystem::create_directories(tempRoot / "Presets", ec);
 
     std::filesystem::copy_file(
@@ -204,8 +238,6 @@ int main() {
     const HydraUserPreferences fallbackPrefs = prefStore.load();
     check(fallbackPrefs.uiScalePercent == 100 && !fallbackPrefs.mixLock && !fallbackPrefs.tempoLock,
           "Corrupt preferences.json must fall back safely to defaults");
-
-    std::filesystem::remove_all(tempRoot, ec);
   }
 
   // 5. Invalid/corrupted state recovery (bad magic, CRC bit-flip, truncated, oversized)

@@ -101,21 +101,33 @@ function main() {
     `Unsupported releaseChannel '${meta.releaseChannel}'`
   );
 
-  // 2. SemVer & prerelease alignment
+  // 2. SemVer & prerelease alignment (compare complete numeric core, never by prefix)
   const numericPrefix = `${meta.versionMajor}.${meta.versionMinor}.${meta.versionPatch}`;
+  const semverMatch =
+    typeof meta.productVersion === 'string'
+      ? meta.productVersion.match(/^(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.-]+))?$/)
+      : null;
   check(
-    typeof meta.productVersion === 'string' && meta.productVersion.startsWith(numericPrefix),
-    `productVersion '${meta.productVersion}' must start with '${numericPrefix}'`
+    semverMatch !== null,
+    `productVersion '${meta.productVersion}' must match SemVer 'MAJOR.MINOR.PATCH[-prerelease]'`
   );
-  if (meta.releaseChannel === 'stable') {
-    check(meta.isPrerelease === false, 'Stable channel must set isPrerelease=false');
-    check(meta.productVersion === numericPrefix, `Stable productVersion must equal '${numericPrefix}'`);
-  } else {
-    check(meta.isPrerelease === true, `Prerelease channel '${meta.releaseChannel}' must set isPrerelease=true`);
+  if (semverMatch) {
+    const [, numericCore, prereleaseSuffix] = semverMatch;
     check(
-      meta.productVersion.includes(`-${meta.releaseChannel}`),
-      `productVersion '${meta.productVersion}' must contain '-${meta.releaseChannel}'`
+      numericCore === numericPrefix,
+      `productVersion '${meta.productVersion}' numeric core '${numericCore}' must exactly equal '${numericPrefix}'`
     );
+    if (meta.releaseChannel === 'stable') {
+      check(meta.isPrerelease === false, 'Stable channel must set isPrerelease=false');
+      check(!prereleaseSuffix, `Stable productVersion must not include prerelease suffix: '${meta.productVersion}'`);
+    } else {
+      check(meta.isPrerelease === true, `Prerelease channel '${meta.releaseChannel}' must set isPrerelease=true`);
+      check(
+        typeof prereleaseSuffix === 'string' &&
+          (prereleaseSuffix === meta.releaseChannel || prereleaseSuffix.startsWith(`${meta.releaseChannel}.`)),
+        `productVersion '${meta.productVersion}' prerelease suffix must start with '${meta.releaseChannel}'`
+      );
+    }
   }
 
   // 3. VST3 FUID structure
@@ -199,8 +211,8 @@ function main() {
       if (expectedAppId) {
         const escapedAppId = expectedAppId.replace(/^\{/, '{{');
         check(
-          issText.includes(escapedAppId),
-          `installer/windows/HYDRA.iss AppId mismatch (expected ${escapedAppId})`
+          issText.includes(`#define AppId "${expectedAppId}"`) || issText.includes(escapedAppId),
+          `installer/windows/HYDRA.iss AppId mismatch (expected ${expectedAppId})`
         );
       }
       check(

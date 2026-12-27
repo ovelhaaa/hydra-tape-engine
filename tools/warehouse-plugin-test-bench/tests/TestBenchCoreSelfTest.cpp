@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -169,6 +170,35 @@ int main() {
   CHECK(perf.maxUs == 1000.0, "Max calculation mismatch");
   CHECK(perf.budgetPct > 0.0 && perf.offlineRealtimeFactor > 0.0, "Budget/xRT must be positive");
   CHECK(PerformanceMonitor::queryProcessRssMb() > 0.0, "Linux/Windows process RSS query must be > 0");
+
+  // 4b. Per-channel NaN/Inf & failed-block stability counter unit tests (synthetic inputs)
+  {
+    PerfBlockStabilityStats st{};
+    const float qnan = std::numeric_limits<float>::quiet_NaN();
+    const float pinf = std::numeric_limits<float>::infinity();
+    const float ninf = -std::numeric_limits<float>::infinity();
+
+    // Block 1: clean audio, processOk = true
+    std::vector<float> cleanL{0.1f, -0.2f, 0.3f, 0.0f};
+    std::vector<float> cleanR{-0.1f, 0.2f, -0.3f, 0.0f};
+    recordPerfBlockStability(st, true, cleanL.data(), cleanR.data(), cleanL.size());
+    CHECK(st.checkedBlocks == 1u && st.failedBlocks == 0u &&
+              st.leftNonFiniteSamples == 0u && st.rightNonFiniteSamples == 0u &&
+              st.totalNonFiniteSamples == 0u && st.affectedFrames == 0u,
+          "Clean block must record zero failures and zero non-finite samples");
+
+    // Block 2: frame 0 = both NaN, frame 1 = L +Inf only, frame 2 = R -Inf only, frame 3 = clean; processOk = false
+    std::vector<float> badL{qnan, pinf, 0.25f, 0.5f};
+    std::vector<float> badR{qnan, -0.5f, ninf, 0.5f};
+    recordPerfBlockStability(st, false, badL.data(), badR.data(), badL.size());
+    CHECK(st.checkedBlocks == 2u, "Expected 2 checked blocks");
+    CHECK(st.failedBlocks == 1u, "Expected 1 failed block");
+    CHECK(st.leftNonFiniteSamples == 2u, "Expected 2 left-channel non-finite samples (frame 0 NaN + frame 1 +Inf)");
+    CHECK(st.rightNonFiniteSamples == 2u, "Expected 2 right-channel non-finite samples (frame 0 NaN + frame 2 -Inf)");
+    CHECK(st.totalNonFiniteSamples == 4u,
+          "Both channels non-finite on same frame must count as 2 samples (total=4)");
+    CHECK(st.affectedFrames == 3u, "Expected 3 affected frames (frames 0, 1, 2)");
+  }
 
   // 5. ReportWriter JSON, Markdown & Self-Contained Offline HTML
   TestBenchReport report;

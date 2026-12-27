@@ -16,46 +16,78 @@
   - X11/XCB & keyboard (`DT_NEEDED`): `libxcb.so.1`, `libxcb-util.so.1`, `libxcb-cursor.so.0`, `libxcb-xkb.so.1`, `libxkbcommon.so.0`, `libxkbcommon-x11.so.0`.
   - 2D Graphics & Text (`DT_NEEDED`): `libcairo.so.2`, `libpangocairo-1.0.so.0`, `libpangoft2-1.0.so.0`, `libpango-1.0.so.0`, `libfontconfig.so.1`, `libglib-2.0.so.0`, `libgobject-2.0.so.0`.
 - **Distribution Portability Notice:** Because this beta binary is compiled on Ubuntu 24.04 LTS and requires `GLIBC_2.38` / `GLIBCXX_3.4.32`, older distributions with older `glibc` or `libstdc++` (such as Ubuntu 20.04/22.04 or Debian 11/12) are **not guaranteed** to load the binary.
-- **Fonts:** Barlow and IBM Plex Mono TrueType fonts are bundled inside `HYDRA.vst3/Contents/Resources/Fonts/` and registered privately for the plugin process.
+- **Fonts & Licenses:** Barlow and IBM Plex Mono TrueType fonts and all five third-party license texts (`OFL-Barlow.txt`, `OFL-IBMPlex.txt`, `VSTGUI-LICENSE.txt`, `VST3-SDK-MIT-LICENSE.txt`, `GEASTACK-APACHE-2.0.txt`) are bundled inside `HYDRA.vst3/Contents/Resources/`.
 - **Offline:** Works 100% offline. No account, no DRM, no telemetry, and no root privileges required for local installation.
+
+---
+
+## Before Installing: Verify Beta Candidate Provenance
+
+Pull request CI builds are **development/verification builds**, not approved external beta releases. Before installing a beta archive:
+1. Obtain the **Candidate ID**, **full Commit SHA**, **GitHub Actions Run ID**, and **SHA-256** published by the maintainer through a trusted channel.
+2. Verify your downloaded archive matches that trusted digest:
+   ```bash
+   sha256sum Warehouse-HYDRA-0.3.0-beta.1-Linux-x64.tar.gz
+   ```
+   *(A `.sha256` file downloaded alongside an archive detects transfer corruption, but does not by itself prove maintainer approval.)*
 
 ---
 
 ## Option 1: Using `install.sh` (Recommended — No `sudo` Required)
 
-1. Extract the release archive:
+1. Close any DAW currently using HYDRA.
+2. Extract the release archive:
    ```bash
    tar -xzf Warehouse-HYDRA-0.3.0-beta.1-Linux-x64.tar.gz
    ```
-2. Optional — preview the installation without modifying any files:
+3. Optional — preview the installation without modifying any files:
    ```bash
    ./install.sh --dry-run
    ```
-3. Run the installer (installs into `~/.vst3/Warehouse Plugins/HYDRA.vst3`):
+4. Run the installer (default destination: `~/.vst3/Warehouse Plugins/HYDRA.vst3`):
    ```bash
    ./install.sh
    ```
    To install into a custom VST3 folder (spaces are handled safely):
    ```bash
-   ./install.sh --dest "$HOME/.vst3/Warehouse Plugins"
+   ./install.sh --dest "/path/to/custom/VST3/Warehouse Plugins"
    ```
-4. Open your DAW (REAPER, Bitwig Studio, or Ardour), rescan VST3 plugins, and insert **HYDRA (Warehouse Plugins)** on a stereo track.
+   > **Important for `--dest`:** If you install with `--dest`, you **must pass the exact same `--dest` path** when updating or uninstalling later.
+5. Open your DAW (REAPER, Bitwig Studio, or Ardour), rescan VST3 plugins, and insert **HYDRA (Warehouse Plugins)** on a stereo track.
+
+---
+
+## Migrating From Legacy Alpha (`~/.vst3/HYDRA.vst3`)
+
+Earlier alpha builds were installed at `~/.vst3/HYDRA.vst3`, whereas `0.3.0-beta.1` installs to `~/.vst3/Warehouse Plugins/HYDRA.vst3`. Leaving both copies on disk exposes **duplicate HYDRA VST3 FUIDs** to your DAW.
+
+- `install.sh` automatically inspects `~/.vst3/HYDRA.vst3` (and `<parent>/HYDRA.vst3` when using a custom `.../Warehouse Plugins` `--dest`) by verifying the binary and immutable VST3 class IDs — never trusting the folder name alone.
+- **Verified legacy HYDRA alpha bundle:**
+  - In interactive terminals, `install.sh` asks for confirmation before migrating and removing the legacy copy after the new bundle is verified.
+  - In non-interactive / scripted runs, pass `--migrate-legacy` to perform transactional migration (rolls back if install fails):
+    ```bash
+    ./install.sh --migrate-legacy
+    ```
+  - Or remove the verified alpha bundle manually first before running `./install.sh`.
+- **Unrecognized or ambiguous folder (contains unknown files, extra binaries, or symlinks):**
+  - `install.sh` **refuses** automatic removal (even with `--migrate-legacy`) to protect unknown files. Inspect and move that folder aside manually before installing.
 
 ---
 
 ## Option 2: Manual Installation
 
 1. Extract `Warehouse-HYDRA-0.3.0-beta.1-Linux-x64.tar.gz`.
-2. Optional — verify file checksums:
+2. Verify internal package checksums:
    ```bash
    sha256sum -c CHECKSUMS.sha256
    ```
-3. Create the recommended user VST3 folder and copy the complete `HYDRA.vst3` bundle:
+3. If you have a previous alpha copy at `~/.vst3/HYDRA.vst3`, remove or move it aside first so your DAW does not scan duplicate FUIDs.
+4. Create the recommended user VST3 folder and copy the complete `HYDRA.vst3` bundle:
    ```bash
    mkdir -p "$HOME/.vst3/Warehouse Plugins"
    cp -a HYDRA.vst3 "$HOME/.vst3/Warehouse Plugins/"
    ```
-4. Rescan VST3 plugins in your DAW.
+5. Rescan VST3 plugins in your DAW.
 
 ---
 
@@ -66,12 +98,28 @@
 
 ---
 
-## Updating & Uninstalling
+## Updating, Replacement Contract & Uninstalling
 
-- **Updating:** Run `./install.sh` from the new archive. It atomically replaces only `HYDRA.vst3`, leaving your user presets, preferences, and other Warehouse Plugins untouched.
-- **Uninstalling:**
+- **Shared Locking & Recovery Contract:** `install.sh` and `uninstall.sh` share a per-product, per-destination advisory exclusive lock (`flock`) so concurrent install/update/uninstall invocations never race.
+- **Atomic Swap vs Journaled Fallback:**
+  - When updating an existing verified HYDRA bundle on Linux filesystems supporting `renameat2(RENAME_EXCHANGE)`, `install.sh` swaps the staged bundle and live bundle in a **single atomic kernel operation** (zero gap where `HYDRA.vst3` is missing).
+  - On filesystems where `renameat2(RENAME_EXCHANGE)` is unavailable (e.g., certain network/FUSE mounts), `install.sh` explicitly logs that it is using a **non-atomic journaled backup-and-replace fallback**; if forcibly interrupted (`SIGKILL` / power loss), the next `./install.sh` or `./uninstall.sh` detects the pending backup and recovers cleanly while refusing to delete unrecognized/ambiguous backups.
+- **Updating (default destination):**
+  ```bash
+  ./install.sh
+  ```
+- **Updating (custom `--dest` installation):**
+  ```bash
+  ./install.sh --dest "/path/to/custom/VST3/Warehouse Plugins"
+  ```
+- **Uninstalling (default destination):**
   ```bash
   ./uninstall.sh --dry-run   # preview first
   ./uninstall.sh             # removes ONLY HYDRA.vst3
   ```
-  `uninstall.sh` never recursively deletes `~/.vst3/Warehouse Plugins` and always preserves your user presets, preferences, and any sibling plugins.
+- **Uninstalling (custom `--dest` installation — reuse the exact install path):**
+  ```bash
+  ./uninstall.sh --dest "/path/to/custom/VST3/Warehouse Plugins" --dry-run
+  ./uninstall.sh --dest "/path/to/custom/VST3/Warehouse Plugins"
+  ```
+  `uninstall.sh` never recursively deletes `Warehouse Plugins`, never removes unrecognized or ambiguous folders, and always preserves your user presets, preferences, and any sibling Warehouse Plugins.

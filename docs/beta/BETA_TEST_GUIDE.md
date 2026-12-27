@@ -17,15 +17,16 @@ Thank you for helping test **HYDRA Magnetic Tape Echo (`0.3.0-beta.1`)**! Your m
 
 ## 2. Quick Testing Checklist (15–30 Minutes)
 
-1. **Installation & First Scan**
-   - Verify package SHA-256 checksum (optional, recommended).
-   - Install using `Setup.exe` (Windows) or `./install.sh` (Linux), or manually extract `HYDRA.vst3`.
+1. **Candidate Provenance Verification & Installation**
+   - Confirm you are testing a **maintainer-approved Beta Candidate** (NOT an ordinary `HYDRA-PR-Verification-*` PR CI build).
+   - Verify that your downloaded package's **SHA-256** matches the exact **Candidate ID**, **full Commit SHA**, **GitHub Actions Run ID**, and **SHA-256** published by the maintainer through a trusted channel. Do **not** override Windows SmartScreen based solely on a `.sha256` file bundled beside the installer.
+   - Install using `Setup.exe` (Windows) or `./install.sh` (Linux), or manually extract `HYDRA.vst3`. If upgrading from an alpha copy, follow the installer's legacy-migration prompt (`--migrate-legacy` / `/MIGRATELEGACY=1`) so duplicate FUIDs are not left behind.
    - Confirm your DAW detects **HYDRA (Warehouse Plugins)** cleanly without blacklisting or crashes.
 2. **Core DAW Workflow**
    - Insert HYDRA on a stereo track and on a stereo send/return bus.
    - Try all 7 Factory Presets (`Init Studio Tape` through `Spring Chamber Tails`).
    - Save a custom User Preset, rename it, export it, and verify it persists after restarting your DAW.
-   - Test **A/B comparison**, **Undo/Redo**, **Mix Lock**, **Tempo Lock**, **UI Scale** (`75%–150%`), **Bypass**, and **Automation** (TIME, FEEDBACK, MIX, active heads, Reverse, Warp, Spring).
+   - Test **A/B comparison**, **Undo/Redo**, **Mix Lock**, **Tempo Lock**, **UI Scale** (`75%–150%`), **Bypass**, and **Automation** (TIME, FEEDBACK, MIX, ECHO LVL, active heads, Reverse, Warp, Spring, Tempo Source).
    - Save your DAW project, close the DAW completely, reopen the project, and verify every parameter and A/B slot recalls identically.
    - Render/bounce a short stereo pass offline and compare it against real-time playback.
    - Record your results in **[DAW_TEST_MATRIX.md](DAW_TEST_MATRIX.md)**.
@@ -47,7 +48,7 @@ Spend 15–30 minutes actually making music with HYDRA on your primary instrumen
 3. **Accidental Warp Textures:** Load `Accidental Warp Octave`, adjust **WRP SPD** (`0.50x` to `2.00x`), **GRAIN**, and **WRP FB**. Does it inspire usable textures?
 
 ### For Mix Engineers & Producers
-1. **Aux Send Workflow:** Insert HYDRA on a stereo send at `100% MIX` with **Mix Lock** ON. Audition presets on drums (snare throws), vocals, and guitars.
+1. **Aux Send & Insert Workflow:** Test HYDRA both as an insert (`MIX = 0%` with `ECHO LVL` controlling repeats for clean uncolored dry pass-through) and on a stereo send (`MIX = 100%` with **Mix Lock** ON, noting that the short ~200-sample modulated tape texture remains present alongside echoes unless Warp is active). Audition presets on drums (snare throws), vocals, and guitars.
 2. **Stereo Image & Clarity:** Toggle **PING-PONG** and **TONE** (`30%–70%`) in a dense mix. Do repeats remain readable without clouding the low mids?
 3. **Automation & Offline Bounce:** Automate **FEEDBACK**, **TIME**, and **BYPASS** over an 8-bar transition, then render offline. Confirm zero clicks, stuck tails, or recall drift.
 

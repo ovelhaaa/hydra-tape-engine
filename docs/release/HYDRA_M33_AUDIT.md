@@ -19,7 +19,7 @@
 | Full Display Name / Subtitle | `HYDRA Magnetic Tape Echo` (`Magnetic Tape Echo`) | `plugins/vst3/source/HydraPluginIds.h:35` |
 | Internal CMake / Bundle Target | `HYDRA` (`HYDRA.vst3`) | `plugins/vst3/CMakeLists.txt:273` |
 | VST3 Controller Class Name | `HYDRA Controller` | `plugins/vst3/source/HydraPluginFactory.cpp:47` |
-| VST3 SubCategories | `Fx|Delay` | `plugins/vst3/source/HydraPluginIds.h:37` |
+| VST3 SubCategories | `Fx\|Delay` | `plugins/vst3/source/HydraPluginIds.h:37` |
 | Copyright String | `Copyright (c) Warehouse Plugins` | `plugins/vst3/source/HydraPluginIds.h:38`, `plugins/vst3/resources/HydraVst3.rc:24` |
 
 ### 1.2 Current Version Strings (Scattered — Pre-M3.3)

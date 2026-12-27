@@ -4,15 +4,16 @@
 
 ---
 
-## 1. My DAW Does Not See HYDRA After Installing
+## 1. My DAW Does Not See HYDRA After Installing (or Loads an Old Alpha Copy)
 
 1. **Confirm the installation path:**
    - **Windows:** `C:\Program Files\Common Files\VST3\Warehouse Plugins\HYDRA.vst3\Contents\x86_64-win\HYDRA.vst3`
-   - **Linux:** `~/.vst3/Warehouse Plugins/HYDRA.vst3/Contents/x86_64-linux/HYDRA.so`
-2. **Keep the full `.vst3` folder intact:** Do not move only the inner `.vst3`/`.so` file out of `Contents/`; VST3 hosts require the complete bundle structure.
-3. **Trigger a full VST3 rescan** (clear cached/blacklisted plugin scan entries if your DAW skipped a previous copy).
-4. **Check architecture:** HYDRA is **64-bit (`x64`) only**. 32-bit DAWs or ARM-only hosts without x64 support cannot load it.
-5. **Linux only — check missing system libraries:**
+   - **Linux:** `~/.vst3/Warehouse Plugins/HYDRA.vst3/Contents/x86_64-linux/HYDRA.so` (or your custom `--dest` folder)
+2. **Check for a legacy alpha copy:** Earlier alpha builds lived directly under `C:\Program Files\Common Files\VST3\HYDRA.vst3` (Windows) or `~/.vst3/HYDRA.vst3` (Linux). If both copies exist, your DAW sees duplicate VST3 FUIDs and may load the older alpha. Remove or migrate the legacy copy (see **[INSTALL.md](INSTALL.md)**).
+3. **Keep the full `.vst3` folder intact:** Do not move only the inner `.vst3`/`.so` file out of `Contents/`; VST3 hosts require the complete bundle structure.
+4. **Trigger a full VST3 rescan** (clear cached/blacklisted plugin scan entries if your DAW skipped a previous copy).
+5. **Check architecture:** HYDRA is **64-bit (`x64`) only**. 32-bit DAWs or ARM-only hosts without x64 support cannot load it.
+6. **Linux only — check missing system libraries:**
    ```bash
    ldd "$HOME/.vst3/Warehouse Plugins/HYDRA.vst3/Contents/x86_64-linux/HYDRA.so" | grep "not found"
    ```
@@ -22,23 +23,24 @@
 
 ## 2. Windows SmartScreen Warns About an Unrecognized App
 
-- `0.3.0-beta.1` is an **unsigned beta candidate**. Verify the SHA-256 hash against the provided `.sha256` file, then choose **More info → Run anyway** (see `INSTALL_WINDOWS.md`).
+- `0.3.0-beta.1` is an **unsigned beta candidate**.
+- **Never** ignore SmartScreen based solely on a `.sha256` file shipped alongside the installer. First verify the exact **Candidate ID**, **full Commit SHA**, **GitHub Actions Run ID**, and **SHA-256** published by the maintainer through a trusted channel, then choose **More info → Run anyway** (see **[INSTALL.md](INSTALL.md)**).
 
 ---
 
 ## 3. HYDRA Loads on a Track, But I Only Hear Dry Signal (No Echo)
 
 1. Check the **BYPASS** button in the top-right header (and your DAW's plugin bypass switch).
-2. Open the **ECHO** tab and confirm **ECHO** (`delayActive`) is **ON**.
-3. Check **MIX** (`dryWet`) and **ECHO LVL** (`delayWet`) — if either is at `0%`, echoes will be silent.
+2. Open the **ECHO** tab and confirm **ECHO RELAY** (`delayActive`) is **ON**.
+3. Check **ECHO LVL** (`delayWet`, bottom-left row) — **ECHO LVL** controls the repeat level independently of **MIX**. If `ECHO LVL` is at `0%`, direct echo repeats will be silent. *(Note: setting `MIX` (`dryWet`) to `0%` passes full dry input without the short ~200-sample tape texture, but does **not** silence repeats as long as `ECHO LVL > 0%`.)*
 4. Make sure HYDRA is inserted on a **stereo** track or stereo bus (HYDRA is a stereo-in / stereo-out effect).
 
 ---
 
 ## 4. Feedback Runs Away or Sounds Too Loud
 
-- Lower **FEEDBACK** (`feedback`) below `75%` or toggle **ECHO ON** / **ECHO RELAY** off briefly to let the repeats settle cleanly.
-- If using **WARP**, check **WRP FB** (`warpFeedback`) as well, since Warp feedback stacks with main tape feedback.
+- Lower **FEEDBACK** (`feedback`) below `75%` or toggle **ECHO RELAY** off briefly to let the repeats settle cleanly.
+- If using **WARP**, check **WRP FB** (`warpFeedback`) as well, since Warp uses its own pitch-shifted feedback loop.
 
 ---
 
@@ -48,7 +50,7 @@
 - If your DAW refuses a window resize request, HYDRA cleanly preserves the current working size without clipping.
 - If a saved scale preference ever becomes unusable, delete or edit `preferences.json`:
   - **Windows:** `%APPDATA%\Warehouse Plugins\HYDRA\preferences.json`
-  - **Linux:** `~/.local/share/Warehouse Plugins/HYDRA/preferences.json`
+  - **Linux:** `${XDG_DATA_HOME:-$HOME/.local/share}/Warehouse Plugins/HYDRA/preferences.json`
 
 ---
 
@@ -64,11 +66,11 @@
 - Factory presets (`7`) are read-only; use **Save As** to store modified copies in your User Preset bank (maximum `64` user presets).
 - Confirm your user account has write permission to:
   - **Windows:** `%APPDATA%\Warehouse Plugins\HYDRA\Presets\`
-  - **Linux:** `~/.local/share/Warehouse Plugins/HYDRA/Presets/`
+  - **Linux:** `${XDG_DATA_HOME:-$HOME/.local/share}/Warehouse Plugins/HYDRA/Presets/`
 - Corrupted or non-HYDRA `.json` files placed in the `Presets` folder are safely ignored during scan so they never crash your DAW.
 
 ---
 
 ## 8. Reporting a Bug
 
-Please include your `BUILD_INFO.json` (version and commit SHA), operating system, DAW name/version, sample rate, buffer size, and steps to reproduce using `docs/beta/BUG_REPORT_TEMPLATE.md`.
+Please include your `BUILD_INFO.json` (version and commit SHA), operating system, DAW name/version, sample rate, buffer size, and steps to reproduce using the repository's `docs/beta/BUG_REPORT_TEMPLATE.md`.

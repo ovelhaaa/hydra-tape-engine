@@ -18,7 +18,7 @@
  *     --run-id <github-actions-run-id> \
  *     --artifact <platform>:<path/to/file> [--artifact ...] \
  *     --check <name>=<PASS|FAIL|NOT_TESTED|BLOCKED|INCOMPLETE> [--check ...] \
- *     [--approve-by <maintainer-handle>] \
+ *     [--approve-by <maintainer-handle> --evidence beta-evidence.json] \
  *     --out-json <BETA_CANDIDATE_MANIFEST.json> \
  *     [--out-md <BETA_CANDIDATE_HANDOFF.md>]
  */
@@ -32,7 +32,7 @@ const ALLOWED_CHECK_STATUSES = new Set(['PASS', 'FAIL', 'NOT_TESTED', 'BLOCKED',
 function parseArgs(argv) {
   const opts = {
     artifacts: [],
-    checks: {},
+    checks: Object.create(null),
     product: 'plugins/vst3/product.json',
   };
   for (let i = 2; i < argv.length; i++) {
@@ -60,13 +60,14 @@ function parseArgs(argv) {
       if (idx <= 0 || idx === val.length - 1) {
         throw new Error(`--check must be formatted as '<name>=<STATUS>' (got '${val}')`);
       }
-      const name = val.slice(0, idx);
+      const name = val.slice(0, idx).trim();
+      if (!name || Object.hasOwn(opts.checks, name)) throw Error('Empty or repeated check: ' + name);
       const status = val.slice(idx + 1).toUpperCase();
       if (!ALLOWED_CHECK_STATUSES.has(status)) {
         throw new Error(`Invalid check status '${status}' for '${name}' (allowed: ${Array.from(ALLOWED_CHECK_STATUSES).join(', ')})`);
       }
       opts.checks[name] = status;
-    } else if (['product', 'candidate-id', 'commit', 'run-id', 'approve-by', 'out-json', 'out-md'].includes(key)) {
+    } else if (['evidence', 'product', 'candidate-id', 'commit', 'run-id', 'approve-by', 'out-json', 'out-md'].includes(key)) {
       opts[key] = val;
     } else {
       throw new Error(`Unknown option: --${key}`);
@@ -91,7 +92,7 @@ function main() {
   }
 
   if (opts.help) {
-    console.log('Usage: select_beta_candidate.mjs --candidate-id <id> --commit <40-hex> --run-id <num> --artifact <platform>:<path> --check <name>=<STATUS> --out-json <file> [--approve-by <maintainer>] [--out-md <file>]');
+    console.log('Usage: select_beta_candidate.mjs --candidate-id <id> --commit <40-hex> --run-id <num> --artifact <platform>:<path> --check <name>=<STATUS> --out-json <file> [--approve-by <maintainer> --evidence beta-evidence.json] [--out-md <file>]');
     process.exit(0);
   }
 
@@ -113,22 +114,37 @@ function main() {
   }
 
   const meta = JSON.parse(fs.readFileSync(opts.product, 'utf8'));
+  const fields = ['vendor', 'productName', 'productVersion', 'releaseChannel'];
+  for (const key of fields) {
+    if (typeof meta?.[key] !== 'string' || !meta[key].trim()) throw Error('Invalid product metadata: ' + key);
+  }
   const checkEntries = Object.entries(opts.checks);
   if (checkEntries.length === 0) {
     console.error('[select_beta_candidate] ERROR: At least one mandatory --check <name>=<STATUS> must be recorded.');
     process.exit(2);
   }
 
-  const allChecksPass = checkEntries.every(([, st]) => st === 'PASS');
+  const missing = ['linux-dist', 'windows-dist'].filter(key => !Object.hasOwn(opts.checks, key));
+  const allChecksPass = !missing.length && checkEntries.every(([, st]) => st === 'PASS');
   const isApproved = Boolean(opts['approve-by']);
   if (isApproved && !allChecksPass) {
     const failing = checkEntries.filter(([, st]) => st !== 'PASS').map(([n, s]) => `${n}=${s}`);
+    failing.push(...missing.map(name => name + '=MISSING'));
     console.error(
       `[select_beta_candidate] ERROR: Refusing --approve-by '${opts['approve-by']}' because mandatory checks are not all PASS: ${failing.join(', ')}`
     );
     process.exit(1);
   }
 
+  let evidence;
+  if (isApproved) {
+    if (!opts['approve-by'].trim() || !opts.evidence) throw Error('Approval requires a maintainer and --evidence beta-evidence.json');
+    evidence = JSON.parse(fs.readFileSync(opts.evidence, 'utf8'));
+    if (evidence.commit !== opts.commit.toLowerCase() || evidence.runId !== opts['run-id'] ||
+        fields.some(k => evidence.product?.[k] !== meta[k]) || !Array.isArray(evidence.artifacts)) {
+      throw Error('CI evidence does not match commit, run or product');
+    }
+  }
   const artifactRecords = [];
   const platformsSet = new Set();
   for (const a of opts.artifacts) {
@@ -138,11 +154,16 @@ function main() {
     }
     const stat = fs.statSync(a.filePath);
     platformsSet.add(a.platform);
+    const sha256 = sha256File(a.filePath);
+    if (isApproved && !evidence.artifacts.some(row => row.platform === a.platform &&
+        row.filename === path.basename(a.filePath) && row.sha256 === sha256)) {
+      throw Error('Artifact does not match the selected CI run: ' + a.filePath);
+    }
     artifactRecords.push({
       platform: a.platform,
       filename: path.basename(a.filePath),
       sizeBytes: stat.size,
-      sha256: sha256File(a.filePath),
+      sha256,
     });
   }
 

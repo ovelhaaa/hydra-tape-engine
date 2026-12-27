@@ -81,6 +81,11 @@ Get-ChildItem -Path $stagedBundle -Recurse -File | Where-Object {
 } | Remove-Item -Force
 
 # Package separate debug symbols (.pdb) ONLY after strict PE CodeView/RSDS <-> PDB GUID & Age verification
+$symZipName = "$($vars.PACKAGE_BASE_NAME)-Windows-x64-Symbols.zip"
+$symZipPath = Join-Path $SymOutPath $symZipName
+foreach ($stale in @($symZipPath, "$symZipPath.sha256")) {
+  if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force -ErrorAction Stop }
+}
 $pdbCandidate = Join-Path $BuildPath "debug_symbols\$($vars.PRODUCT_NAME).pdb"
 if (-not (Test-Path $pdbCandidate)) {
   $foundPdb = Get-ChildItem -Path $BuildPath -File -Filter "$($vars.PRODUCT_NAME).pdb" -Recurse | Select-Object -First 1
@@ -98,9 +103,9 @@ if (Test-Path $pdbCandidate) {
     Write-Warning "[$($vars.PRODUCT_NAME)-VST3-Pkg] Rejecting stale/mismatched residual PDB '$pdbCandidate' (does not match packaged PE binary); symbols archive will NOT be created."
   } else {
     New-Item -ItemType Directory -Force -Path $SymOutPath | Out-Null
-    $symZipName = "$($vars.PACKAGE_BASE_NAME)-Windows-x64-Symbols.zip"
-    $symZipPath = Join-Path $SymOutPath $symZipName
-    if (Test-Path $symZipPath) { Remove-Item -Force $symZipPath }
+
+
+
     Compress-Archive -Path $pdbCandidate -DestinationPath $symZipPath -CompressionLevel Optimal
     $symHash = (Get-FileHash -Path $symZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -Path "$symZipPath.sha256" -Value "$symHash  $symZipName" -Encoding ASCII

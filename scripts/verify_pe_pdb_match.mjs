@@ -268,7 +268,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectRun = process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
 if (isDirectRun) {
   try {
     const opts = parseArgs(process.argv);

@@ -565,7 +565,7 @@ begin
         if not RenameFile(InstallTarget, InstallTarget + '.incomplete') then
         begin
           Log('Cannot clear target. Recover HYDRA from ' + BackupPath);
-          Exit;
+          { Continue to the independent legacy rollback even if this target is blocked. }
         end;
     end;
     if not RenameFile(BackupPath, InstallTarget) then

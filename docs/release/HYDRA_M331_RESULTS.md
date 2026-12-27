@@ -194,3 +194,7 @@ Verified via `git diff --stat` against `main` (`eb8ec09`):
 - **VST3 Plugin DSP/Identity/Parameters/State/Factory Presets (`plugins/vst3/source/*`, `plugins/vst3/product.json`):** **0 lines modified** (commercial version remains `0.3.0-beta.1`, FUIDs & 39 exposed parameters untouched)
 - **Editor Layout & Visual Identity (`ui/hydra/*`, `ui/warehouse/*`):** **0 lines modified**
 - **Dependencies & Lockfile (`package.json`, `package-lock.json`):** **0 lines modified**
+
+## PR 81 follow-up
+
+The measurements above remain the historical results for the referenced runs. The revised Freeze benchmark primes 18 seconds of tape and checks every timed block after stopping its timer. Consult the latest distribution workflow for updated block counts. Approval now requires both distribution checks and the matching CI-generated `beta-evidence.json`. The Linux recovery tests also cover interrupted promotion, partial cleanup and unsafe lock files.

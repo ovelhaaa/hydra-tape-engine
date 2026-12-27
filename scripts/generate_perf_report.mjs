@@ -212,21 +212,17 @@ function evaluatePlatformPerf(report) {
     };
   }
 
-  // Validate benchmark row numeric integrity if rows exist
+  if (!benchmarks.length) {
+    return { status: 'INCOMPLETE', reason: 'No benchmark rows recorded',
+      checkedBlocks, failedBlocks, nanTotal, nanLeft, nanRight, nanFrames };
+  }
+  const fields = ['sampleRate', 'blockSize', 'meanUs', 'maxUs', 'p95Us', 'p99Us', 'budgetPct', 'rssMb'];
   for (const b of benchmarks) {
-    if (
-      typeof b.sampleRate !== 'number' ||
-      !Number.isFinite(b.sampleRate) ||
-      typeof b.blockSize !== 'number' ||
-      !Number.isFinite(b.blockSize) ||
-      typeof b.meanUs !== 'number' ||
-      !Number.isFinite(b.meanUs) ||
-      typeof b.maxUs !== 'number' ||
-      !Number.isFinite(b.maxUs)
-    ) {
+    if (!b || !fields.every(k => Number.isFinite(b[k]) && b[k] >= 0) ||
+        b.sampleRate === 0 || b.blockSize === 0) {
       return {
         status: 'INCOMPLETE',
-        reason: `Benchmark row '${b.modeName || 'unknown'}' contains non-numeric latency values`,
+        reason: `Benchmark row '${b?.modeName || 'unknown'}' contains invalid latency values`,
         checkedBlocks,
         failedBlocks,
         nanTotal,
@@ -292,6 +288,7 @@ function renderPlatformSection(label, report, evalInfo) {
     lines.push('| Scenario | SR (Hz) | Block | GUI | Inst | Mean (µs) | P95 (µs) | P99 (µs) | Max (µs) | Budget % | RSS (MB) |');
     lines.push('| :--- | ---: | ---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
     for (const b of benchmarks) {
+    if (!b) continue;
       const gui = b.editorOpen ? 'Open' : 'Closed';
       const inst = b.parallel ? `${b.instanceCount}p` : `${b.instanceCount}`;
       const srTxt = typeof b.sampleRate === 'number' && Number.isFinite(b.sampleRate) ? String(Math.round(b.sampleRate)) : 'N/A';

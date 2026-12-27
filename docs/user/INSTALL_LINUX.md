@@ -123,3 +123,5 @@ Earlier alpha builds were installed at `~/.vst3/HYDRA.vst3`, whereas `0.3.0-beta
   ./uninstall.sh --dest "/path/to/custom/VST3/Warehouse Plugins"
   ```
   `uninstall.sh` never recursively deletes `Warehouse Plugins`, never removes unrecognized or ambiguous folders, and always preserves your user presets, preferences, and any sibling Warehouse Plugins.
+
+Use an owned mode-700 directory for `HYDRA_INSTALL_LOCK_DIR` if overriding the per-user default. Legacy migration starts only after the new installation passes verification. If an interruption leaves a hidden `.HYDRA.vst3.legacy-migrating.*` directory, inspect it and move it outside the scan path before retrying. Both commands preserve such directories for manual review.

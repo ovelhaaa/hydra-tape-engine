@@ -291,6 +291,9 @@ function Invoke-InstallerSuite {
     }
   }
 }
+if ($UseIsolatedTestAppId -and $RunIsolationRegression) {
+  throw "-UseIsolatedTestAppId and -RunIsolationRegression are mutually exclusive."
+}
 
 # Mode A: Isolated test AppId installer (safe on developer machines with a real HYDRA install)
 if ($UseIsolatedTestAppId) {

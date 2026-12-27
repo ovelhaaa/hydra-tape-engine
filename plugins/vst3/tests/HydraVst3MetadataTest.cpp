@@ -146,7 +146,8 @@ class MiniJsonParser {
     const size_t start = pos_;
     if (s_[pos_] == '-') ++pos_;
     if (pos_ >= s_.size() || !std::isdigit(static_cast<unsigned char>(s_[pos_]))) return false;
-    while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_;
+    if (s_[pos_] == '0') ++pos_;
+    else while (pos_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[pos_]))) ++pos_;
     bool isFloat = false;
     if (pos_ < s_.size() && s_[pos_] == '.') {
       isFloat = true;

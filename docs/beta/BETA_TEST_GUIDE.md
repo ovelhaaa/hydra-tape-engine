@@ -68,3 +68,7 @@ When filling out **[FEEDBACK_FORM.md](FEEDBACK_FORM.md)**, please comment honest
 - **Continued Use** — Would you keep HYDRA in your regular plugin folder?
 
 If you hit a bug, crash, or recall mismatch, please submit **[BUG_REPORT_TEMPLATE.md](BUG_REPORT_TEMPLATE.md)**.
+
+## Maintainer approval evidence
+
+Download `beta-evidence.json` directly from the successful **Validation-And-Performance** artifact of the trusted distribution run. Verify the repository, workflow, full commit and run ID in Actions. Use `--evidence beta-evidence.json --check linux-dist=PASS --check windows-dist=PASS` with `--approve-by` only after reviewing both jobs. The selector compares the selected files against that run's recorded hashes. This JSON is unsigned. Never accept a substitute supplied alongside an untrusted installer.

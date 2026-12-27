@@ -198,7 +198,7 @@ classify_hydra_bundle() {
     return 0
   fi
 
-  if [[ "${has_binary}" -eq 0 || "${has_proc_cid}" -eq 0 || "${has_ctrl_cid}" -eq 0 ]]; then
+  if [[ "${2:-}" != retiring && ( "$has_binary" -eq 0 || "$has_proc_cid" -eq 0 || "$has_ctrl_cid" -eq 0 ) ]]; then
     if [[ "${has_binary}" -eq 1 || "${has_proc_cid}" -eq 1 || "${has_ctrl_cid}" -eq 1 ]]; then
       printf 'AMBIGUOUS:incomplete HYDRA markers (binary=%d, procCID=%d, ctrlCID=%d)\n' "${has_binary}" "${has_proc_cid}" "${has_ctrl_cid}"
     else
@@ -250,16 +250,27 @@ compute_lock_path() {
   local dir_path="$1"
   local canon
   canon="$(realpath -m -- "${dir_path}" 2>/dev/null || printf '%s' "${dir_path}")"
-  local lock_dir="${HYDRA_INSTALL_LOCK_DIR:-${XDG_RUNTIME_DIR:-/tmp}/warehouse-plugins-locks}"
-  mkdir -p "${lock_dir}"
-  chmod 700 "${lock_dir}" 2>/dev/null || true
+  local lock_dir="${HYDRA_INSTALL_LOCK_DIR:-${XDG_RUNTIME_DIR:-/tmp}/warehouse-plugins-locks-${EUID}}"
+  if [[ ! -e "$lock_dir" ]]; then
+    mkdir -m 700 -- "$lock_dir" 2>/dev/null || [[ -d "$lock_dir" ]] || return 1
+  fi
+  if [[ -L "$lock_dir" || ! -d "$lock_dir" || ! -O "$lock_dir" || "$(stat -c %a -- "$lock_dir")" != 700 ]]; then
+    echo "[ERROR] Expected a private, owned lock directory (mode 700): $lock_dir" >&2
+    return 1
+  fi
+
   local hash
   if command -v sha256sum >/dev/null 2>&1; then
     hash="$(printf '%s' "WarehousePlugins:${PRODUCT_NAME}:${canon}" | sha256sum | awk '{print $1}')"
   else
     hash="$(printf '%s' "WarehousePlugins:${PRODUCT_NAME}:${canon}" | cksum | awk '{print $1 "_" $2}')"
   fi
-  printf '%s/hydra-%s.lock\n' "${lock_dir}" "${hash}"
+  local file="$lock_dir/hydra-$hash.lock"
+  if [[ -L "$file" || ( -e "$file" && ( ! -f "$file" || ! -O "$file" ) ) ]]; then
+    echo "[ERROR] Unsafe lock file: $file" >&2
+    return 1
+  fi
+  printf '%s\n' "$file"
 }
 
 if ! command -v flock >/dev/null 2>&1; then
@@ -268,7 +279,7 @@ if ! command -v flock >/dev/null 2>&1; then
 fi
 
 LOCK_FILE="$(compute_lock_path "${DEST_ROOT}")"
-exec 9>"${LOCK_FILE}"
+exec 9>>"${LOCK_FILE}"
 if [[ "${LOCK_TIMEOUT}" -eq 0 ]]; then
   if ! flock -n 9; then
     echo "[ERROR] Another ${PRODUCT_NAME} install/uninstall operation is active for ${DEST_ROOT} (lock: ${LOCK_FILE})." >&2
@@ -285,8 +296,36 @@ TARGET_BUNDLE="${DEST_ROOT}/${BUNDLE_NAME}"
 TXN_FILE="${DEST_ROOT}/.${BUNDLE_NAME}.txn"
 USER_DATA_DIR="${XDG_DATA_HOME:-${HOME:-}/.local/share}/${VENDOR_DIR_NAME}/${PRODUCT_NAME}"
 
-# A matching filename alone never establishes ownership. Only reclaim the
-# exact staged bundle recorded by an interrupted fallback transaction.
+# Never guess which legacy copy to remove after an interrupted migration.
+for parent in "${HOME:-}/.vst3" "$(dirname -- "$DEST_ROOT")"; do
+  for orphan in "$parent/.$BUNDLE_NAME.legacy-migrating."*; do
+    [[ -e "$orphan" || -L "$orphan" ]] || continue
+    echo "[ERROR] Interrupted legacy migration. Inspect and move this backup aside before retrying: $orphan" >&2
+    exit 1
+  done
+done
+
+promoted=0
+classify_pending() {
+  local backup="$PENDING_BACKUP_FOUND"
+  if [[ -f "$TXN_FILE" && ! -L "$TXN_FILE" && -O "$TXN_FILE" &&
+        "$backup" == "$DEST_ROOT/.$BUNDLE_NAME.backup.pending" &&
+        -d "$backup" && ! -L "$backup" && -O "$backup" &&
+        -d "$TARGET_BUNDLE" && ! -L "$TARGET_BUNDLE" && -O "$TARGET_BUNDLE" ]] &&
+     grep -Eq '^STATE=(MOVED_OLD|COMMITTED)$' "$TXN_FILE" &&
+     grep -Fxq "BACKUP=${backup##*/}" "$TXN_FILE" &&
+     grep -Fxq "BACKUP_ID=$(stat -c '%d:%i' -- "$backup")" "$TXN_FILE" &&
+     grep -Fxq "STAGE_ID=$(stat -c '%d:%i' -- "$TARGET_BUNDLE")" "$TXN_FILE" &&
+     [[ "$(classify_hydra_bundle "$TARGET_BUNDLE")" == VALID_HYDRA ]]; then
+    # A partial cleanup may have removed markers. Still enforce the layout and CID checks.
+    promoted=1
+    bk_class="$(classify_hydra_bundle "$backup" retiring)"
+  else
+    bk_class="$(classify_hydra_bundle "$backup")"
+  fi
+}
+
+# Only reclaim the staging directory identified by the transaction.
 recorded_stage() {
   [[ -f "$TXN_FILE" && ! -L "$TXN_FILE" && -O "$TXN_FILE" ]] || return 0
   grep -Fxq "STATE=MOVED_OLD" "$TXN_FILE" || return 0
@@ -318,7 +357,7 @@ fi
 PENDING_BACKUP_FOUND=""
 if [[ "${#BACKUP_LIST[@]}" -eq 1 ]]; then
   PENDING_BACKUP_FOUND="${BACKUP_LIST[0]}"
-  bk_class="$(classify_hydra_bundle "${PENDING_BACKUP_FOUND}")"
+  classify_pending
   if [[ "${bk_class}" != "VALID_HYDRA" ]]; then
     echo "[ERROR] Pending backup is not a recognized HYDRA bundle (${bk_class}); refusing to remove: ${PENDING_BACKUP_FOUND}" >&2
     exit 1
@@ -353,15 +392,13 @@ esac
 
 pending_stage="$(recorded_stage)"
 # If both live bundle AND pending backup exist, require explicit COMMITTED txn state to remove backup safely
-TXN_STATE=""
+
 if [[ -L "${TXN_FILE}" ]]; then
   echo "[ERROR] Refusing symlinked transaction file: ${TXN_FILE}" >&2
   exit 1
 fi
-if [[ -f "${TXN_FILE}" ]]; then
-  TXN_STATE="$(awk -F= '$1=="STATE"{print $2}' "${TXN_FILE}" 2>/dev/null | head -n 1 || true)"
-fi
-if [[ "${target_class}" == "VALID_HYDRA" && -n "${PENDING_BACKUP_FOUND}" && "${TXN_STATE}" != "COMMITTED" ]]; then
+
+if [[ "${target_class}" == "VALID_HYDRA" && -n "${PENDING_BACKUP_FOUND}" && "$promoted" -ne 1 ]]; then
   echo "[ERROR] Both live HYDRA bundle and uncommitted pending backup exist under ${DEST_ROOT}." >&2
   echo "        Inspect and resolve manually before uninstalling:" >&2
   echo "          Target : ${TARGET_BUNDLE}" >&2

@@ -560,7 +560,24 @@ jobs:
             node scripts/generate_perf_report.mjs "${ARGS[@]}"
           fi
 
+      - name: Download verified packages for candidate evidence
+        if: success() && needs.linux-distribution.result == 'success' && needs.windows-distribution.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*-x64"
+          path: artifacts/verified
+
+      - name: Bind package hashes to the successful distribution run
+        if: success() && needs.linux-distribution.result == 'success' && needs.windows-distribution.result == 'success'
+        shell: bash
+        run: |
+          node scripts/record_beta_evidence.mjs \
+            "artifacts/verified/${ARTIFACT_PREFIX}-Linux-x64" \
+            "artifacts/verified/${ARTIFACT_PREFIX}-Windows-x64" \
+            artifacts/consolidated/beta-evidence.json
+
       - name: Upload Consolidated Validation & Performance Evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-Validation-And-Performance

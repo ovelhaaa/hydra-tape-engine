@@ -183,7 +183,16 @@ try {
   assert.notEqual(r11.status, 0, 'Incompatible plugin versions across platforms must be rejected');
   assert.equal(fs.existsSync(out11), false);
 
-  console.log('[test_generate_perf_report] PASS (11/11 performance report integrity tests passed)');
+  for (const field of [null, 'p95Us', 'p99Us', 'budgetPct', 'rssMb']) {
+    const report = makeValidReport('Linux x64');
+    if (field) report.benchmarks[0][field] = -1;
+    else report.benchmarks = [];
+    fs.writeFileSync(linuxOk, JSON.stringify(report));
+    const result = runGen(['--out', out11, '--linux', linuxOk, '--windows', winOk]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(fs.readFileSync(out11, 'utf8'), /Linux x64 \| \*\*INCOMPLETE/);
+  }
+  console.log('[test_generate_perf_report] PASS');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

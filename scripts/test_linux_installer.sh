@@ -42,7 +42,7 @@ fi
 SANDBOX="$(mktemp -d "/tmp/HYDRA Linux Install Sandbox XXXXXX")"
 trap 'rm -rf "${SANDBOX}"' EXIT
 
-LOCK_DIR="${SANDBOX}/locks"
+LOCK_DIR="${SANDBOX}/locks with ' and \""
 EXTRACT_DIR="${SANDBOX}/extracted package"
 FAKE_HOME="${SANDBOX}/Fake Home Dir"
 FAKE_XDG="${FAKE_HOME}/.local/share"
@@ -55,6 +55,7 @@ FAKE_PRESET_FILE="${FAKE_PRESETS_DIR}/Beta Linux Preset.json"
 SIBLING_PLUGIN="${VENDOR_VST3_DIR}/Duna.vst3/Contents/x86_64-linux/Duna.so"
 
 mkdir -p "${LOCK_DIR}" "${EXTRACT_DIR}" "${FAKE_PRESETS_DIR}" "$(dirname "${SIBLING_PLUGIN}")"
+chmod 700 "$LOCK_DIR"
 
 PRESET_JSON='{"version":2,"name":"Beta Linux Preset","engineParams":{"delayTimeMs":420}}'
 PREFS_JSON='{"version":1,"uiScalePercent":110,"mixLock":true,"tempoLock":false,"animationPaused":false}'
@@ -333,6 +334,31 @@ if run_uninst >/dev/null 2>&1; then
 fi
 test -d "${VENDOR_VST3_DIR}/.HYDRA.vst3.backup.pending"
 rm -rf "${VENDOR_VST3_DIR}/.HYDRA.vst3.backup.pending"
+
+pending="$VENDOR_VST3_DIR/.HYDRA.vst3.backup.pending"
+journal="$VENDOR_VST3_DIR/.HYDRA.vst3.txn"
+for state in MOVED_OLD COMMITTED; do
+  cp -a "$TARGET_BUNDLE" "$pending"
+  printf 'STATE=%s\nBACKUP=%s\nBACKUP_ID=%s\nSTAGE_ID=%s\n' "$state" "${pending##*/}" \
+    "$(stat -c %d:%i "$pending")" "$(stat -c %d:%i "$TARGET_BUNDLE")" > "$journal"
+  if [[ "$state" == COMMITTED ]]; then
+    rm "$pending/Contents/x86_64-linux/HYDRA.so"
+    touch "$pending/foreign"
+    if run_uninst; then exit 1; fi
+    test -f "$pending/foreign"
+    rm "$pending/foreign"
+    run_uninst
+  fi
+  run_inst
+  test ! -e "$pending" && test ! -e "$journal" || exit 1
+done
+for file in "$LOCK_DIR"/*.lock; do
+  mv "$file" "$file.orig"
+  ln -s "$FAKE_PREFS_FILE" "$file"
+done
+if run_inst || run_uninst; then exit 1; fi
+assert_preserved
+for file in "$LOCK_DIR"/*.lock; do mv -T "$file.orig" "$file"; done
 
 # Unrecognized pending backup (foreign file inside) must also be refused
 mkdir -p "${VENDOR_VST3_DIR}/.HYDRA.vst3.backup.pending"

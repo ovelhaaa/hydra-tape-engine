@@ -59,12 +59,19 @@ try {
   assert.equal(fs.existsSync(outRefused), false);
 
   // 3. Explicit maintainer approval with all mandatory checks PASS succeeds & emits JSON + MD
+  const evidence = path.join(tmpDir, 'beta-evidence.json');
+  fs.writeFileSync(path.join(tmpDir, 'portable.zip'), 'portable');
+  const recorded = spawnSync(process.execPath, ['scripts/record_beta_evidence.mjs', tmpDir, tmpDir, evidence], {
+    cwd: REPO_ROOT, env: { ...process.env, TARGET_SHA: sha, GITHUB_RUN_ID: '999999' },
+  });
+  assert.equal(recorded.status, 0, recorded.stderr.toString());
   const outApproved = path.join(tmpDir, 'approved.json');
   const outMd = path.join(tmpDir, 'approved.md');
   const r3 = runTool([
     '--candidate-id', 'hydra-0.3.0-beta.1-c1',
     '--commit', sha,
     '--run-id', '999999',
+    '--evidence', evidence,
     '--artifact', `Windows-x64:${fakeWin}`,
     '--artifact', `Linux-x64:${fakeLin}`,
     '--check', 'linux-dist=PASS',
@@ -94,7 +101,20 @@ try {
   ]);
   assert.notEqual(r4.status, 0);
 
-  console.log('[test_select_beta_candidate] PASS (4/4 beta candidate selection tests passed)');
+  const args = ['--candidate-id', 'test', '--commit', sha, '--run-id', '999999',
+    '--artifact', 'Windows-x64:' + fakeWin, '--approve-by', 'tester', '--evidence', evidence,
+    '--out-json', path.join(tmpDir, 'negative.json'), '--check', 'linux-dist=PASS'];
+  assert.notEqual(runTool(args).status, 0);
+  args.push('--check', 'windows-dist=PASS');
+  assert.equal(runTool(args).status, 0);
+  assert.notEqual(runTool([...args, '--check', 'linux-dist=PASS']).status, 0);
+  assert.notEqual(runTool(args.map(v => v === '999999' ? '888888' : v)).status, 0);
+  const invalid = path.join(tmpDir, 'invalid.json');
+  fs.writeFileSync(invalid, '{}');
+  assert.notEqual(runTool([...args, '--product', invalid]).status, 0);
+  fs.appendFileSync(fakeWin, 'different bytes');
+  assert.notEqual(runTool(args).status, 0);
+  console.log('[test_select_beta_candidate] PASS');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

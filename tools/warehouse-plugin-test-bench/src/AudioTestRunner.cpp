@@ -683,11 +683,11 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
 
     if (pc.freezePreRoll) {
       // Preparation phase (NOT included in timed performance stats):
-      // 1) Feed deterministic stimulus for ~1.2 s with Freeze OFF to populate the delay tape
+      // 1) Feed deterministic stimulus for 18 s (prime the full tape before timing) with Freeze OFF to populate the delay tape
       // 2) Verify audible repeat energy before engaging Freeze
       // 3) Engage Freeze and silence the input
       // 4) Run warmup blocks and verify sustained frozen tape energy
-      const size_t preRollFrames = static_cast<size_t>(pc.sr * 1.2);
+      const size_t preRollFrames = static_cast<size_t>(pc.sr * 18.0);
       const size_t preRollBlocks = std::max<size_t>(1u, (preRollFrames + static_cast<size_t>(pc.bs) - 1u) / static_cast<size_t>(pc.bs));
       std::vector<float> stimL, stimR;
       generateTestSignal(TestSignalKind::Sine440, pc.sr, preRollBlocks * static_cast<size_t>(pc.bs), config.seed, stimL, stimR);
@@ -728,7 +728,7 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
         checkBlock(inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs), outL, outR);
       }
     }
-
+    int silentFreezeBlocks = 0;
     std::vector<double> timesUs;
     timesUs.reserve(static_cast<size_t>(iterations));
     for (int i = 0; i < iterations; ++i) {
@@ -737,9 +737,13 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
       const auto b1 = std::chrono::steady_clock::now();
       timesUs.push_back(std::chrono::duration<double, std::micro>(b1 - b0).count());
       checkBlock(processed, outL, outR);
+      if (pc.freezePreRoll && blockRms(outL, outR) < 1e-4) ++silentFreezeBlocks;
       if (editorOpened && (i & 31) == 0) editor.pumpEventsMs(1);
     }
-
+    if (silentFreezeBlocks > 0) {
+      failures.push_back("Perf case '" + pc.name + "' lost frozen audio in " +
+                         std::to_string(silentFreezeBlocks) + " timed blocks");
+    }
     const auto rec = PerformanceMonitor::summarize(pc.name, pc.sr, pc.bs, editorOpened, 1, false, timesUs);
     report.benchmarks.push_back(rec);
     if (editorOpened) {

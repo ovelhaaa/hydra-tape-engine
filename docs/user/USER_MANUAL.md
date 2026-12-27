@@ -92,7 +92,7 @@ Key practical consequences:
 #### Tape Mechanics Sub-Plate (Bottom Row)
 | Control | Range | Default | Musical Function |
 | :--- | :--- | :--- | :--- |
-| **ECHO LVL** (`delayWet`) | `0–100%` | `50%` | Independent output level of the echo repeats (`0%` mutes direct echo repeats while preserving short tape texture when `MIX > 0%`). |
+| **ECHO LVL** (`delayWet`) | `0–100%` | `50%` | Independent output level of the echo repeats (`0%` mutes direct echo repeats while preserving short tape texture when `MIX > 0%` and Warp is off). |
 | **SPEED** (`tapeSpeed`) | `0–100%` | `50%` | Virtual tape transport speed affecting bandwidth and tape response. |
 | **AGE** (`tapeAge`) | `0–100%` | `40%` | Simulates magnetic oxide aging and high-frequency wear across repeats. |
 | **HISS** (`noise`) | `0–100%` | `30%` | Subtle analog tape noise floor. Turn to `0%` for clean modern mixes. |
@@ -101,7 +101,7 @@ Key practical consequences:
 ### 3.4 Character & Sound-Design Bay (Bottom-Right Tabs)
 
 #### ECHO Tab
-- **ECHO RELAY (`delayActive`):** Engages or disengages the delay path while keeping tape coloration active when `MIX > 0%`.
+- **ECHO RELAY (`delayActive`):** Engages or disengages the delay path while keeping tape coloration active when `MIX > 0%` and Warp is off.
 - **GUITAR FOCUS (`guitarFocus`):** Shapes the echo midrange response so repeats sit behind electric guitars without muddying the low end.
 - **HEAD ALIGNMENT:** Direct access to **HEAD BUMP** (`0–100%`), **AZIMUTH** (`0–100%`), and **DROPOUT** (`0–40%`), plus live status readouts for **REVERSE**, **WARP**, and **SPRING**.
 
@@ -193,7 +193,7 @@ Key practical consequences:
    - **MIX:** `0%` · **ECHO LVL:** `55%` · **ECHO RELAY:** `ON` · **Heads:** `H3`
    - **TIME:** `380 ms` · **FEEDBACK:** `35%` · **TONE:** `55%` · **DRIVE:** `30%` · **HISS:** `0%` · **WOW / FLUTTER:** `0%`
 2. **Tape Color Only** *(Short magnetic tape saturation & warmth with zero echo repeats)*
-   - **MIX:** `65–100%` · **ECHO LVL:** `0%` · **WARP:** `OFF`
+   - **MIX:** `65–100%` · **ECHO LVL:** `0%` · **WARP:** `OFF` · **ECHO RELAY:** `OFF` · **FEEDBACK:** `0%`
    - **DRIVE:** `55%` · **TONE:** `48%` · **AGE:** `45%` · **HEAD BUMP:** `42%` · **WOW:** `6%` · **FLUTTER:** `8%` · **HISS:** `12%`
 3. **Subtle Tape Doubling** *(Uses the ~200-sample modulated texture read for subtle ADT-like thickness)*
    - **MIX:** `35%` · **ECHO LVL:** `0%` (or `15%` for faint room tail) · **WARP:** `OFF`

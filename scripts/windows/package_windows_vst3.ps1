@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
   Package HYDRA.vst3 (or another Warehouse Plugins product.json) into a self-contained
-  versioned Windows x64 ZIP with docs, notices, BUILD_INFO.json, CHECKSUMS.sha256,
-  separate debug symbol artifact handling, and clean-directory validation.
+  versioned Windows x64 ZIP with docs, manual images, notices, BUILD_INFO.json,
+  CHECKSUMS.sha256, verified separate debug symbol (PE CodeView/RSDS <-> PDB GUID+Age)
+  artifact handling, and clean-directory validation.
 
 .EXAMPLE
-  pwsh -File scripts/windows/package_windows_vst3.ps1 -BuildDir build-vst3-win -OutDir artifacts/windows-vst3 -RunValidatorSmoke
+  pwsh -File scripts/windows/package_windows_vst3.ps1 -BuildDir build-vst3-win -OutDir artifacts/windows-vst3 -RequireSymbols -RunValidatorSmoke
 #>
 
 [CmdletBinding()]
@@ -15,6 +16,7 @@ param(
   [string]$SymbolsDir = "",
   [string]$ProductJson = "plugins\vst3\product.json",
   [string]$BuildType = "Release",
+  [switch]$RequireSymbols,
   [switch]$RunValidatorSmoke
 )
 
@@ -78,21 +80,39 @@ Get-ChildItem -Path $stagedBundle -Recurse -File | Where-Object {
   $_.Extension -in @(".pdb", ".ilk", ".exp", ".lib")
 } | Remove-Item -Force
 
-# Package separate debug symbols (.pdb) if emitted during build
+# Package separate debug symbols (.pdb) ONLY after strict PE CodeView/RSDS <-> PDB GUID & Age verification
+$symZipName = "$($vars.PACKAGE_BASE_NAME)-Windows-x64-Symbols.zip"
+$symZipPath = Join-Path $SymOutPath $symZipName
+foreach ($stale in @($symZipPath, "$symZipPath.sha256")) {
+  if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force -ErrorAction Stop }
+}
 $pdbCandidate = Join-Path $BuildPath "debug_symbols\$($vars.PRODUCT_NAME).pdb"
 if (-not (Test-Path $pdbCandidate)) {
   $foundPdb = Get-ChildItem -Path $BuildPath -File -Filter "$($vars.PRODUCT_NAME).pdb" -Recurse | Select-Object -First 1
   if ($foundPdb) { $pdbCandidate = $foundPdb.FullName }
 }
+
 if (Test-Path $pdbCandidate) {
-  New-Item -ItemType Directory -Force -Path $SymOutPath | Out-Null
-  $symZipName = "$($vars.PACKAGE_BASE_NAME)-Windows-x64-Symbols.zip"
-  $symZipPath = Join-Path $SymOutPath $symZipName
-  if (Test-Path $symZipPath) { Remove-Item -Force $symZipPath }
-  Compress-Archive -Path $pdbCandidate -DestinationPath $symZipPath -CompressionLevel Optimal
-  $symHash = (Get-FileHash -Path $symZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-  Set-Content -Path "$symZipPath.sha256" -Value "$symHash  $symZipName" -Encoding ASCII
-  Write-Host "[$($vars.PRODUCT_NAME)-VST3-Pkg] Packaged separate debug symbols: $symZipPath"
+  $verifierScript = Join-Path $RepoRoot "scripts\verify_pe_pdb_match.mjs"
+  & node $verifierScript --pe $pluginBinary --pdb $pdbCandidate
+  $pdbMatchExit = $LASTEXITCODE
+  if ($pdbMatchExit -ne 0) {
+    if ($RequireSymbols) {
+      throw "[$($vars.PRODUCT_NAME)-VST3-Pkg] FATAL: PDB '$pdbCandidate' does NOT match PE binary '$pluginBinary' (CodeView/RSDS GUID or Age mismatch)."
+    }
+    Write-Warning "[$($vars.PRODUCT_NAME)-VST3-Pkg] Rejecting stale/mismatched residual PDB '$pdbCandidate' (does not match packaged PE binary); symbols archive will NOT be created."
+  } else {
+    New-Item -ItemType Directory -Force -Path $SymOutPath | Out-Null
+
+
+
+    Compress-Archive -Path $pdbCandidate -DestinationPath $symZipPath -CompressionLevel Optimal
+    $symHash = (Get-FileHash -Path $symZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -Path "$symZipPath.sha256" -Value "$symHash  $symZipName" -Encoding ASCII
+    Write-Host "[$($vars.PRODUCT_NAME)-VST3-Pkg] Packaged verified separate debug symbols: $symZipPath"
+  }
+} elseif ($RequireSymbols) {
+  throw "[$($vars.PRODUCT_NAME)-VST3-Pkg] FATAL: -RequireSymbols was specified, but no matching $($vars.PRODUCT_NAME).pdb was found under $BuildPath."
 }
 
 # Stage license texts
@@ -102,16 +122,25 @@ Copy-Item -Force (Join-Path $RepoRoot "ui\native\resources\fonts\OFL-*.txt") $to
 Copy-Item -Force (Join-Path $RepoRoot "ui\native\resources\licenses\VSTGUI-LICENSE.txt") $topLicenses
 foreach ($extraLic in @("VST3-SDK-MIT-LICENSE.txt", "GEASTACK-APACHE-2.0.txt")) {
   $licSrc = Join-Path $RepoRoot "ui\native\resources\licenses\$extraLic"
-  if (Test-Path $licSrc) { Copy-Item -Force $licSrc $topLicenses }
+  if (-not (Test-Path $licSrc)) {
+    throw "Missing required third-party license text: $licSrc"
+  }
+  Copy-Item -Force $licSrc $topLicenses
 }
 
-# Stage end-user & release documentation
+# Stage complete end-user & release documentation + manual images so all relative links resolve
 Copy-Item -Force (Join-Path $RepoRoot "docs\user\QUICK_START.md") (Join-Path $stageDir "QUICK_START.md")
+Copy-Item -Force (Join-Path $RepoRoot "docs\user\USER_MANUAL.md") (Join-Path $stageDir "USER_MANUAL.md")
 Copy-Item -Force (Join-Path $RepoRoot "docs\user\INSTALL_WINDOWS.md") (Join-Path $stageDir "INSTALL.md")
+Copy-Item -Force (Join-Path $RepoRoot "docs\user\TROUBLESHOOTING.md") (Join-Path $stageDir "TROUBLESHOOTING.md")
 Copy-Item -Force (Join-Path $RepoRoot "CHANGELOG.md") (Join-Path $stageDir "CHANGELOG.md")
 Copy-Item -Force (Join-Path $RepoRoot "docs\user\KNOWN_ISSUES.md") (Join-Path $stageDir "KNOWN_ISSUES.md")
 Copy-Item -Force (Join-Path $RepoRoot "THIRD_PARTY_NOTICES.md") (Join-Path $stageDir "THIRD_PARTY_NOTICES.md")
 Copy-Item -Force (Join-Path $RepoRoot "ui\native\resources\licenses\LICENSE_NOTICE.txt") (Join-Path $stageDir "LICENSE_NOTICE.txt")
+$imagesSrc = Join-Path $RepoRoot "docs\user\images"
+if (Test-Path $imagesSrc) {
+  Copy-Item -Recurse -Force $imagesSrc (Join-Path $stageDir "images")
+}
 
 $gitFullSha = try { (git -C $RepoRoot rev-parse HEAD 2>$null).Trim() } catch { "unknown" }
 $buildDateUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
@@ -128,8 +157,10 @@ This is a controlled beta candidate build for testing and evaluation.
 It is NOT a final public release.
 
 Windows SmartScreen notice: This beta installer/binary is not digitally signed
-with an Authenticode certificate yet. Windows may show a SmartScreen warning;
-verify the SHA-256 checksum against the official beta distribution before running.
+with an Authenticode certificate yet. Windows may display a SmartScreen warning.
+NEVER bypass SmartScreen solely from a checksum shipped alongside the installer:
+first confirm the exact commit SHA, GitHub Actions Run ID, candidate ID, and
+SHA-256 published by the maintainer through a trusted channel.
 
 INSTALLATION (Windows x64)
 --------------------------
@@ -139,11 +170,13 @@ Option A (Recommended): Run the Windows installer:
 
 Option B (Manual ZIP installation):
   1. Extract this ZIP archive.
-  2. Copy the complete folder ``$($vars.BUNDLE_NAME)`` (keeping its internal structure intact) to:
+  2. If you previously installed an alpha copy at C:\Program Files\Common Files\VST3\$($vars.BUNDLE_NAME),
+     remove that legacy folder so your DAW does not scan duplicate HYDRA FUIDs.
+  3. Copy the complete folder ``$($vars.BUNDLE_NAME)`` (keeping its internal structure intact) to:
        C:\Program Files\Common Files\VST3\$($vars.VENDOR)\$($vars.BUNDLE_NAME)
-  3. Open your DAW (REAPER, Ableton Live, Cubase, FL Studio, Studio One, Bitwig Studio)
+  4. Open your DAW (REAPER, Ableton Live, Cubase, FL Studio, Studio One, Bitwig Studio)
      and rescan VST3 plugins.
-  4. Insert "$($vars.PRODUCT_NAME) ($($vars.VENDOR))" on a stereo audio track.
+  5. Insert "$($vars.PRODUCT_NAME) ($($vars.VENDOR))" on a stereo audio track.
 
 USER DATA & PRESERVATION
 ------------------------
@@ -152,6 +185,19 @@ User presets and preferences are stored separately in:
   %APPDATA%\$($vars.VENDOR)\$($vars.PRODUCT_NAME)\preferences.json
 Upgrades and uninstallation preserve all user presets, preferences, and other
 $($vars.VENDOR) plugins.
+
+INCLUDED DOCUMENTATION
+----------------------
+- QUICK_START.md          : First steps and shortcuts
+- USER_MANUAL.md          : Full manual, MIX/ECHO LVL signal flow & musical examples
+- INSTALL.md              : Detailed Windows installation & legacy alpha migration
+- TROUBLESHOOTING.md      : Common issues & recovery steps
+- CHANGELOG.md            : Changes in $($vars.PRODUCT_VERSION)
+- KNOWN_ISSUES.md         : Verified limitations and known issues
+- THIRD_PARTY_NOTICES.md  : Open-source licenses & attributions (see licenses/)
+- LICENSE_NOTICE.txt      : Distribution and copyright notice
+- BUILD_INFO.json         : Traceable build provenance metadata
+- CHECKSUMS.sha256        : SHA-256 checksums for all packaged files
 
 NOTES
 -----

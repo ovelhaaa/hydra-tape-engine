@@ -110,7 +110,9 @@ jobs:
           ctest --test-dir build-bench-linux --output-on-failure --verbose
 
       - name: Extract packaged HYDRA.vst3 into clean unrelated directory & run Test Bench under Xvfb
+        shell: bash
         run: |
+          set -euo pipefail
           rm -rf /tmp/clean-hydra-extract /tmp/clean-bench-cwd /tmp/clean-bench-out
           mkdir -p /tmp/clean-hydra-extract /tmp/clean-bench-cwd /tmp/clean-bench-out
           LINUX_TAR="$(ls artifacts/linux-pkg/Warehouse-HYDRA-*-Linux-x64.tar.gz | head -n 1)"
@@ -199,13 +201,17 @@ jobs:
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           git clone --depth 1 --branch "$env:VST3_SDK_TAG" --recursive --shallow-submodules `
             https://github.com/steinbergmedia/vst3sdk.git C:\vst3sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C C:\vst3sdk rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build & package Windows x64 HYDRA.vst3 from exact commit
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -File scripts/windows/build_vst3.ps1 `
             -BuildDir build-vst3-win `
             -Vst3SdkDir C:\vst3sdk `
@@ -215,10 +221,12 @@ jobs:
             -BuildDir build-vst3-win `
             -OutDir artifacts\win-pkg `
             -BuildType Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Warehouse Plugin Test Bench (clang-cl + /MT) & run C++20 self-test
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           cmake -S tools/warehouse-plugin-test-bench -B build-bench-win -G Ninja `
             -DCMAKE_C_COMPILER=clang-cl `
             -DCMAKE_CXX_COMPILER=clang-cl `
@@ -229,6 +237,7 @@ jobs:
           cmake --build build-bench-win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build-bench-win --output-on-failure --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Extract packaged HYDRA.vst3 into clean directory & run Test Bench
         shell: pwsh

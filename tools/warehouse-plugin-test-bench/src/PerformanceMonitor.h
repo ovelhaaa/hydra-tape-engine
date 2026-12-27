@@ -11,11 +11,54 @@
 
 #include "TestBenchTypes.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace warehouse::testbench {
+
+/**
+ * Per-channel numerical stability and block-processing failure counters used
+ * across performance benchmark pre-roll, warmup, single-instance, and
+ * sequential/parallel multi-instance passes.
+ */
+struct PerfBlockStabilityStats {
+  uint64_t checkedBlocks = 0;
+  uint64_t failedBlocks = 0;
+  uint64_t leftNonFiniteSamples = 0;
+  uint64_t rightNonFiniteSamples = 0;
+  uint64_t totalNonFiniteSamples = 0;
+  uint64_t affectedFrames = 0;
+};
+
+inline void recordPerfBlockStability(
+    PerfBlockStabilityStats& stats,
+    bool processOk,
+    const float* left,
+    const float* right,
+    size_t frameCount) noexcept {
+  ++stats.checkedBlocks;
+  if (!processOk) {
+    ++stats.failedBlocks;
+  }
+  for (size_t i = 0; i < frameCount; ++i) {
+    const bool leftBad = (left != nullptr) && !std::isfinite(left[i]);
+    const bool rightBad = (right != nullptr) && !std::isfinite(right[i]);
+    if (leftBad) {
+      ++stats.leftNonFiniteSamples;
+      ++stats.totalNonFiniteSamples;
+    }
+    if (rightBad) {
+      ++stats.rightNonFiniteSamples;
+      ++stats.totalNonFiniteSamples;
+    }
+    if (leftBad || rightBad) {
+      ++stats.affectedFrames;
+    }
+  }
+}
 
 class PerformanceMonitor {
  public:

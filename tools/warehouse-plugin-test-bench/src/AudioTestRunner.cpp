@@ -566,6 +566,7 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     int32_t bs;
     std::vector<std::pair<uint32_t, double>> params;
     bool openEditor = false;
+    bool freezePreRoll = false;
   };
 
   std::vector<PerfCase> cases;
@@ -574,48 +575,48 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     for (double sr : {44100.0, 48000.0, 96000.0}) {
       for (int32_t bs : {32, 64, 128, 256, 512, 1024}) {
         const std::string srLbl = (sr == 44100.0) ? "44.1k" : (sr == 48000.0 ? "48k" : "96k");
-        cases.push_back({"Init Preset (" + srLbl + "/" + std::to_string(bs) + ")", sr, bs, {}, false});
+        cases.push_back({"Init Preset (" + srLbl + "/" + std::to_string(bs) + ")", sr, bs, {}, false, false});
       }
     }
     // 2. Scenario sweep at 48 kHz / 128 samples covering all M3.3 Section 10 modes
-    cases.push_back({"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false});
-    cases.push_back({"Three Heads Active (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}}, false});
+    cases.push_back({"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false, false});
+    cases.push_back({"Three Heads Active (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}}, false, false});
     cases.push_back({"High Feedback 90% (48k/128)", 48000.0, 128,
-                     {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.90}}, false});
-    cases.push_back({"Reverse Mode (48k/128)", 48000.0, 128, {{23u, 1.0}, {24u, 1.0}}, false});
-    cases.push_back({"Warp Mode (48k/128)", 48000.0, 128, {{30u, 1.0}, {31u, 0.75}, {34u, 0.65}}, false});
-    cases.push_back({"Wow & Flutter Heavy (48k/128)", 48000.0, 128, {{0u, 0.9}, {1u, 0.9}, {2u, 0.5}}, false});
+                     {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.90}}, false, false});
+    cases.push_back({"Reverse Mode (48k/128)", 48000.0, 128, {{23u, 1.0}, {24u, 1.0}}, false, false});
+    cases.push_back({"Warp Mode (48k/128)", 48000.0, 128, {{30u, 1.0}, {31u, 0.75}, {34u, 0.65}}, false, false});
+    cases.push_back({"Wow & Flutter Heavy (48k/128)", 48000.0, 128, {{0u, 0.9}, {1u, 0.9}, {2u, 0.5}}, false, false});
     cases.push_back({"Freeze Sustain (48k/128)", 48000.0, 128,
-                     {{profile.freezeParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}, false});
+                     {{profile.freezeParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}, false, true});
     cases.push_back({"Combined Intensive (48k/128, Editor Closed)", 48000.0, 128,
                      {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85},
                       {profile.pingPongParamId(), 1.0}, {23u, 1.0}, {30u, 1.0}, {25u, 1.0},
-                      {0u, 0.85}, {1u, 0.85}}, false});
+                      {0u, 0.85}, {1u, 0.85}}, false, false});
     if (config.enableGui && NativeEditorSession::isDisplayAvailable()) {
-      cases.push_back({"Init Preset (48k/128, Editor Open)", 48000.0, 128, {}, true});
+      cases.push_back({"Init Preset (48k/128, Editor Open)", 48000.0, 128, {}, true, false});
       cases.push_back({"Combined Intensive (48k/128, Editor Open)", 48000.0, 128,
                        {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85},
                         {profile.pingPongParamId(), 1.0}, {23u, 1.0}, {30u, 1.0}, {25u, 1.0},
-                        {0u, 0.85}, {1u, 0.85}}, true});
+                        {0u, 0.85}, {1u, 0.85}}, true, false});
     }
   } else if (config.runProfile == RunProfile::Quick) {
     cases = {
-        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false},
-        {"Default Single-Head (48k/128)", 48000.0, 128, {}, false},
+        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false, false},
+        {"Default Single-Head (48k/128)", 48000.0, 128, {}, false, false},
         {"Tri-Head Vintage Tape (48k/64)", 48000.0, 64,
-         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.72}, {profile.pingPongParamId(), 1.0}}, false},
+         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.72}, {profile.pingPongParamId(), 1.0}}, false, false},
         {"Combined Heavy (96k/128)", 96000.0, 128,
-         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.8}, {profile.pingPongParamId(), 1.0}}, false},
+         {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.8}, {profile.pingPongParamId(), 1.0}}, false, false},
     };
   } else {
     cases = {
-        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false},
-        {"Single-Head (44.1k/64)", 44100.0, 64, {{profile.activeHeadsParamId(), 0.0}}, false},
-        {"Single-Head (48k/64)", 48000.0, 64, {{profile.activeHeadsParamId(), 0.0}}, false},
-        {"Tri-Head Vintage (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}, false},
-        {"Freeze + Ping-Pong (48k/256)", 48000.0, 256, {{profile.freezeParamId(), 1.0}, {profile.pingPongParamId(), 1.0}}, false},
-        {"Combined Heavy (96k/128)", 96000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}, false},
-        {"Combined Heavy (96k/256)", 96000.0, 256, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}, false},
+        {"Bypass (48k/128)", 48000.0, 128, {{profile.bypassParamId(), 1.0}}, false, false},
+        {"Single-Head (44.1k/64)", 44100.0, 64, {{profile.activeHeadsParamId(), 0.0}}, false, false},
+        {"Single-Head (48k/64)", 48000.0, 64, {{profile.activeHeadsParamId(), 0.0}}, false, false},
+        {"Tri-Head Vintage (48k/128)", 48000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.75}}, false, false},
+        {"Freeze + Ping-Pong (48k/256)", 48000.0, 256, {{profile.freezeParamId(), 1.0}, {profile.pingPongParamId(), 1.0}}, false, true},
+        {"Combined Heavy (96k/128)", 96000.0, 128, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}, false, false},
+        {"Combined Heavy (96k/256)", 96000.0, 256, {{profile.activeHeadsParamId(), 1.0}, {profile.feedbackParamId(), 0.85}, {profile.pingPongParamId(), 1.0}}, false, false},
     };
   }
 
@@ -624,15 +625,21 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
                              : (config.runProfile == RunProfile::Extended ? 1500 : 400);
   const int warmup = 32;
   std::vector<std::string> failures;
-  uint64_t totalNanInf = 0;
-  uint64_t failedBlocks = 0;
-  uint64_t checkedBlocks = 0;
+  PerfBlockStabilityStats stability{};
   auto checkBlock = [&](bool ok, const std::vector<float>& left, const std::vector<float>& right) {
-    ++checkedBlocks;
-    if (!ok) ++failedBlocks;
-    for (size_t i = 0; i < left.size(); ++i) {
-      if (!std::isfinite(left[i]) || !std::isfinite(right[i])) ++totalNanInf;
+    const size_t n = std::min(left.size(), right.size());
+    recordPerfBlockStability(stability, ok, left.data(), right.data(), n);
+  };
+  auto blockRms = [](const std::vector<float>& left, const std::vector<float>& right) -> double {
+    const size_t n = std::min(left.size(), right.size());
+    if (n == 0) return 0.0;
+    double sumSq = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+      const double l = std::isfinite(left[i]) ? static_cast<double>(left[i]) : 0.0;
+      const double rS = std::isfinite(right[i]) ? static_cast<double>(right[i]) : 0.0;
+      sumSq += 0.5 * (l * l + rS * rS);
     }
+    return std::sqrt(sumSq / static_cast<double>(n));
   };
 
   for (const auto& pc : cases) {
@@ -644,8 +651,17 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     }
     inst.setActive(true);
     inst.setProcessing(true);
+
+    // Apply scenario parameters; for Freeze Sustain cases, keep Freeze OFF during pre-roll
+    // so the tape buffer is populated with real signal before freezing.
     for (const auto& [pid, val] : pc.params) {
+      if (pc.freezePreRoll && pid == profile.freezeParamId()) {
+        continue;
+      }
       inst.setHostParamNormalized(pid, val, true);
+    }
+    if (pc.freezePreRoll) {
+      inst.setHostParamNormalized(profile.freezeParamId(), 0.0, true);
     }
 
     NativeEditorSession editor;
@@ -665,10 +681,54 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     std::vector<float> outL(static_cast<size_t>(pc.bs), 0.0f);
     std::vector<float> outR(static_cast<size_t>(pc.bs), 0.0f);
 
-    for (int w = 0; w < warmup; ++w) {
-      checkBlock(inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs), outL, outR);
-    }
+    if (pc.freezePreRoll) {
+      // Preparation phase (NOT included in timed performance stats):
+      // 1) Feed deterministic stimulus for 18 s (prime the full tape before timing) with Freeze OFF to populate the delay tape
+      // 2) Verify audible repeat energy before engaging Freeze
+      // 3) Engage Freeze and silence the input
+      // 4) Run warmup blocks and verify sustained frozen tape energy
+      const size_t preRollFrames = static_cast<size_t>(pc.sr * 18.0);
+      const size_t preRollBlocks = std::max<size_t>(1u, (preRollFrames + static_cast<size_t>(pc.bs) - 1u) / static_cast<size_t>(pc.bs));
+      std::vector<float> stimL, stimR;
+      generateTestSignal(TestSignalKind::Sine440, pc.sr, preRollBlocks * static_cast<size_t>(pc.bs), config.seed, stimL, stimR);
 
+      double preRollPeakRms = 0.0;
+      const size_t halfBlocks = preRollBlocks / 2u;
+      for (size_t b = 0; b < preRollBlocks; ++b) {
+        const size_t off = b * static_cast<size_t>(pc.bs);
+        const bool ok = inst.processBlock(stimL.data() + off, stimR.data() + off, outL.data(), outR.data(), pc.bs);
+        checkBlock(ok, outL, outR);
+        if (b >= halfBlocks) {
+          preRollPeakRms = std::max(preRollPeakRms, blockRms(outL, outR));
+        }
+      }
+      if (preRollPeakRms < 1e-4) {
+        failures.push_back("Perf case '" + pc.name + "' pre-roll did not populate tape (peak RMS=" +
+                           std::to_string(preRollPeakRms) + ")");
+      }
+
+      // Engage Freeze and silence input so measurement reflects true sustained frozen playback
+      inst.setHostParamNormalized(profile.freezeParamId(), 1.0, true);
+      std::fill(inL.begin(), inL.end(), 0.0f);
+      std::fill(inR.begin(), inR.end(), 0.0f);
+
+      double sustainPeakRms = 0.0;
+      for (int w = 0; w < warmup; ++w) {
+        checkBlock(inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs), outL, outR);
+        if (w >= warmup / 2) {
+          sustainPeakRms = std::max(sustainPeakRms, blockRms(outL, outR));
+        }
+      }
+      if (sustainPeakRms < 1e-4) {
+        failures.push_back("Perf case '" + pc.name + "' did not sustain frozen tape audio after silencing input (RMS=" +
+                           std::to_string(sustainPeakRms) + ")");
+      }
+    } else {
+      for (int w = 0; w < warmup; ++w) {
+        checkBlock(inst.processBlock(inL.data(), inR.data(), outL.data(), outR.data(), pc.bs), outL, outR);
+      }
+    }
+    int silentFreezeBlocks = 0;
     std::vector<double> timesUs;
     timesUs.reserve(static_cast<size_t>(iterations));
     for (int i = 0; i < iterations; ++i) {
@@ -677,9 +737,13 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
       const auto b1 = std::chrono::steady_clock::now();
       timesUs.push_back(std::chrono::duration<double, std::micro>(b1 - b0).count());
       checkBlock(processed, outL, outR);
+      if (pc.freezePreRoll && blockRms(outL, outR) < 1e-4) ++silentFreezeBlocks;
       if (editorOpened && (i & 31) == 0) editor.pumpEventsMs(1);
     }
-
+    if (silentFreezeBlocks > 0) {
+      failures.push_back("Perf case '" + pc.name + "' lost frozen audio in " +
+                         std::to_string(silentFreezeBlocks) + " timed blocks");
+    }
     const auto rec = PerformanceMonitor::summarize(pc.name, pc.sr, pc.bs, editorOpened, 1, false, timesUs);
     report.benchmarks.push_back(rec);
     if (editorOpened) {
@@ -772,12 +836,21 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
     }
   }
 
-  r.metrics["perf_checked_blocks"] = static_cast<double>(checkedBlocks);
-  r.metrics["perf_failed_blocks"] = static_cast<double>(failedBlocks);
-  if (failedBlocks) failures.push_back("processBlock failed on " + std::to_string(failedBlocks) + " benchmark blocks");
-  r.metrics["perf_nan_inf_samples"] = static_cast<double>(totalNanInf);
-  if (totalNanInf > 0) {
-    failures.push_back("Detected " + std::to_string(totalNanInf) + " NaN/Inf sample(s) during performance benchmarks");
+  r.metrics["perf_checked_blocks"] = static_cast<double>(stability.checkedBlocks);
+  r.metrics["perf_failed_blocks"] = static_cast<double>(stability.failedBlocks);
+  if (stability.failedBlocks > 0) {
+    failures.push_back("processBlock failed on " + std::to_string(stability.failedBlocks) + " benchmark blocks");
+  }
+  r.metrics["perf_nan_inf_left_samples"] = static_cast<double>(stability.leftNonFiniteSamples);
+  r.metrics["perf_nan_inf_right_samples"] = static_cast<double>(stability.rightNonFiniteSamples);
+  r.metrics["perf_nan_inf_samples"] = static_cast<double>(stability.totalNonFiniteSamples);
+  r.metrics["perf_nan_inf_affected_frames"] = static_cast<double>(stability.affectedFrames);
+  if (stability.totalNonFiniteSamples > 0) {
+    failures.push_back("Detected " + std::to_string(stability.totalNonFiniteSamples) +
+                       " NaN/Inf sample(s) during performance benchmarks (L=" +
+                       std::to_string(stability.leftNonFiniteSamples) + ", R=" +
+                       std::to_string(stability.rightNonFiniteSamples) + ", frames=" +
+                       std::to_string(stability.affectedFrames) + ")");
   }
 
   const auto t1 = std::chrono::steady_clock::now();
@@ -786,6 +859,12 @@ void AudioTestRunner::runPerformanceAndMultiInstance(
   r.metrics["rss_mb"] = PerformanceMonitor::queryProcessRssMb();
   r.details.push_back("Recorded " + std::to_string(report.benchmarks.size()) +
                       " percentile benchmark profiles (mean, median, P95, P99, P99.9, max, budget %, xRT)");
+  r.details.push_back("Checked " + std::to_string(stability.checkedBlocks) + " blocks (failed=" +
+                      std::to_string(stability.failedBlocks) + ", nonFiniteTotal=" +
+                      std::to_string(stability.totalNonFiniteSamples) + " [L=" +
+                      std::to_string(stability.leftNonFiniteSamples) + ", R=" +
+                      std::to_string(stability.rightNonFiniteSamples) + "], affectedFrames=" +
+                      std::to_string(stability.affectedFrames) + ")");
 
   if (failures.empty()) {
     r.status = TestStatus::Pass;

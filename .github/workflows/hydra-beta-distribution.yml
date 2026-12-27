@@ -17,6 +17,11 @@ on:
         required: true
         default: true
         type: boolean
+      candidate_id:
+        description: "Optional maintainer candidate ID (leave empty for standard CI verification build)"
+        required: false
+        default: ""
+        type: string
 
 # Strictly read-only: NEVER creates tags, NEVER publishes GitHub Releases, NEVER pushes externally.
 permissions:
@@ -30,6 +35,8 @@ env:
   TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   BENCH_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.bench_profile || 'quick' }}
   RUN_PERF_MATRIX: ${{ github.event_name != 'workflow_dispatch' || inputs.perf_matrix }}
+  BUILD_CLASSIFICATION: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_id != '' && format('unapproved-beta-candidate-{0}', inputs.candidate_id) || 'pr-verification-build' }}
+  ARTIFACT_PREFIX: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_id != '' && format('Warehouse-HYDRA-BetaCandidate-{0}', inputs.candidate_id) || 'HYDRA-PR-Verification' }}
 
 jobs:
   linux-distribution:
@@ -49,15 +56,24 @@ jobs:
           cache: "npm"
           cache-dependency-path: package-lock.json
 
-      - name: Verify lockfile, product metadata & bench hit-points
+      - name: Verify lockfile, product metadata, bench points & M3.3.1 tooling self-tests
+        shell: bash
         run: |
+          set -euo pipefail
           node scripts/check_platform_lock.mjs
           npm ci
           node scripts/check_product_metadata.mjs
           node scripts/hydra_bench_points.mjs --check
+          node scripts/test_pe_pdb_match.mjs
+          node scripts/test_product_metadata_guard.mjs
+          node scripts/test_generate_perf_report.mjs
+          node scripts/test_select_beta_candidate.mjs
+          node scripts/test_packaged_docs_and_licenses.mjs
 
       - name: Install Linux VST3, VSTGUI, X11 & Xvfb dependencies
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update && sudo apt-get install -y \
             cmake ninja-build pkg-config clang \
             libx11-dev libxext-dev libxcb1-dev libxcb-util-dev libxcb-cursor-dev \
@@ -68,7 +84,9 @@ jobs:
             xvfb fonts-dejavu-core
 
       - name: Load centralized product metadata & checkout pinned Steinberg VST3 SDK
+        shell: bash
         run: |
+          set -euo pipefail
           eval "$(node scripts/warehouse_dist_manifest.mjs print-vars --product plugins/vst3/product.json --format sh)"
           echo "VST3_SDK_TAG=${VST3_SDK_TAG}" >> "$GITHUB_ENV"
           echo "LINUX_TAR_NAME=${LINUX_TAR_NAME}" >> "$GITHUB_ENV"
@@ -78,7 +96,9 @@ jobs:
           git -C /tmp/vst3sdk rev-parse HEAD
 
       - name: Build Linux x64 Release HYDRA.vst3 (separate debug symbols), validator & CTest suites
+        shell: bash
         run: |
+          set -euo pipefail
           cmake -S plugins/vst3 -B build-vst3-linux -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DHYDRA_VST3_SDK_DIR=/tmp/vst3sdk \
@@ -93,12 +113,22 @@ jobs:
             HydraVst3UserPresetStoreTest HydraVst3HostLifecycleTest -j
 
       - name: Run all native VST3 CTest suites (including metadata & cross-version compatibility)
+        shell: bash
         run: |
+          set -euo pipefail
           xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" \
             ctest --test-dir build-vst3-linux --output-on-failure --verbose
 
       - name: Package Linux x64 distribution tarball, audit deps & separate debug symbols
+        shell: bash
         run: |
+          set -euo pipefail
+          # Regression guard: non-Release config must fail fast before writing symbols/artifacts
+          if bash scripts/package_linux_vst3.sh --build-dir build-vst3-linux --out-dir /tmp/reject-debug --symbols-dir /tmp/reject-debug-sym --build-config Debug >/dev/null 2>&1; then
+            echo "[FAIL] package_linux_vst3.sh accepted Debug build config" >&2
+            exit 1
+          fi
+          test ! -e /tmp/reject-debug-sym
           bash scripts/package_linux_vst3.sh \
             --build-dir build-vst3-linux \
             --out-dir artifacts/linux-dist \
@@ -106,15 +136,20 @@ jobs:
             --symbols-dir artifacts/linux-symbols \
             --run-validator-smoke
 
-      - name: Test Linux install.sh & uninstall.sh in isolated sandbox
+      - name: Test Linux install.sh & uninstall.sh in isolated sandbox (migration, recovery, concurrency)
+        shell: bash
         run: |
+          set -euo pipefail
           VALIDATOR_BIN="$(find build-vst3-linux -type f -name validator -executable | head -n 1)"
+          test -n "${VALIDATOR_BIN}"
           bash scripts/test_linux_installer.sh \
             --tar "artifacts/linux-dist/${LINUX_TAR_NAME}" \
             --validator "${VALIDATOR_BIN}"
 
       - name: Build Warehouse Plugin Test Bench & validate extracted distribution package outside repo
+        shell: bash
         run: |
+          set -euo pipefail
           cmake -S tools/warehouse-plugin-test-bench -B build-bench-linux -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DWAREHOUSE_VST3_SDK_DIR=/tmp/vst3sdk \
@@ -126,11 +161,16 @@ jobs:
           mkdir -p /tmp/dist-extract-linux /tmp/dist-bench-cwd /tmp/dist-bench-out
           tar -xzf "artifacts/linux-dist/${LINUX_TAR_NAME}" -C /tmp/dist-extract-linux
           (cd /tmp/dist-extract-linux && sha256sum -c --quiet CHECKSUMS.sha256)
+          node scripts/warehouse_dist_manifest.mjs audit-stage \
+            --product plugins/vst3/product.json \
+            --dir /tmp/dist-extract-linux \
+            --platform Linux-x64
 
           BUNDLE_PATH="/tmp/dist-extract-linux/${BUNDLE_NAME}"
           test -d "${BUNDLE_PATH}"
 
           VALIDATOR_BIN="$(find "${GITHUB_WORKSPACE}/build-vst3-linux" -type f -name validator -executable | head -n 1)"
+          test -n "${VALIDATOR_BIN}"
           xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" \
             "${VALIDATOR_BIN}" "${BUNDLE_PATH}" | tee /tmp/dist-bench-out/steinberg_validator_linux.txt
 
@@ -152,13 +192,29 @@ jobs:
               --out /tmp/dist-bench-out
           )
 
+      - name: Preserve Linux Test Bench & validator diagnostics (including on failure)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p artifacts/linux-bench
-          cp -r /tmp/dist-bench-out/* artifacts/linux-bench/
+          if [ -d /tmp/dist-bench-out ] && [ -n "$(ls -A /tmp/dist-bench-out 2>/dev/null || true)" ]; then
+            cp -r /tmp/dist-bench-out/* artifacts/linux-bench/
+          fi
+          if [ "${{ job.status }}" != "success" ]; then
+            cat > artifacts/linux-bench/INCOMPLETE_DIAGNOSTICS.txt <<EOF
+          STATUS: INCOMPLETE / FAILED
+          JOB_STATUS: ${{ job.status }}
+          COMMIT_SHA: ${TARGET_SHA}
+          RUN_ID: ${{ github.run_id }}
+          NOTE: Diagnostic evidence preserved after a step failure; this artifact does NOT represent a passing run.
+          EOF
+          fi
 
-      - name: Upload Linux x64 Beta Distribution Package
+      - name: Upload Linux x64 Distribution Package (${{ env.BUILD_CLASSIFICATION }})
         uses: actions/upload-artifact@v4
         with:
-          name: Warehouse-HYDRA-Beta-Linux-x64
+          name: ${{ env.ARTIFACT_PREFIX }}-Linux-x64
           path: |
             artifacts/linux-dist/*.tar.gz
             artifacts/linux-dist/*.sha256
@@ -167,7 +223,7 @@ jobs:
       - name: Upload Linux x64 Diagnostic Debug Symbols (Separate)
         uses: actions/upload-artifact@v4
         with:
-          name: Warehouse-HYDRA-Beta-Linux-x64-Symbols
+          name: ${{ env.ARTIFACT_PREFIX }}-Linux-x64-Symbols
           path: artifacts/linux-symbols
           if-no-files-found: error
 
@@ -199,12 +255,24 @@ jobs:
           cache: "npm"
           cache-dependency-path: package-lock.json
 
-      - name: Verify lockfile, product metadata & bench hit-points
+      - name: Verify lockfile, product metadata, bench points & M3.3.1 tooling self-tests
+        shell: pwsh
         run: |
-          node scripts/check_platform_lock.mjs
-          npm ci
-          node scripts/check_product_metadata.mjs
-          node scripts/hydra_bench_points.mjs --check
+          $ErrorActionPreference = "Stop"
+          function Invoke-Checked([string]$Label, [scriptblock]$Cmd) {
+            Write-Host "[WIN-CHECK] $Label"
+            & $Cmd
+            if ($LASTEXITCODE -ne 0) { throw "$Label failed with exit code $LASTEXITCODE" }
+          }
+          Invoke-Checked "check_platform_lock.mjs" { node scripts/check_platform_lock.mjs }
+          Invoke-Checked "npm ci" { npm ci }
+          Invoke-Checked "check_product_metadata.mjs" { node scripts/check_product_metadata.mjs }
+          Invoke-Checked "hydra_bench_points.mjs --check" { node scripts/hydra_bench_points.mjs --check }
+          Invoke-Checked "test_pe_pdb_match.mjs" { node scripts/test_pe_pdb_match.mjs }
+          Invoke-Checked "test_product_metadata_guard.mjs" { node scripts/test_product_metadata_guard.mjs }
+          Invoke-Checked "test_generate_perf_report.mjs" { node scripts/test_generate_perf_report.mjs }
+          Invoke-Checked "test_select_beta_candidate.mjs" { node scripts/test_select_beta_candidate.mjs }
+          Invoke-Checked "test_packaged_docs_and_licenses.mjs" { node scripts/test_packaged_docs_and_licenses.mjs }
 
       - name: Activate Visual Studio 2022 x64 Developer Environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -214,6 +282,7 @@ jobs:
       - name: Verify clang-cl, Ninja & Inno Setup 6
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) {
             $llvmBin = "C:\Program Files\LLVM\bin"
             if (Test-Path (Join-Path $llvmBin "clang-cl.exe")) {
@@ -223,77 +292,119 @@ jobs:
           }
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
             choco install ninja -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install ninja failed ($LASTEXITCODE)" }
           }
           $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
           if (-not $iscc -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed ($LASTEXITCODE)" }
           }
-          clang-cl --version
-          ninja --version
-          cmake --version
+          clang-cl --version; if ($LASTEXITCODE -ne 0) { throw "clang-cl --version failed" }
+          ninja --version; if ($LASTEXITCODE -ne 0) { throw "ninja --version failed" }
+          cmake --version; if ($LASTEXITCODE -ne 0) { throw "cmake --version failed" }
 
       - name: Load centralized product metadata & checkout pinned Steinberg VST3 SDK
         shell: pwsh
         run: |
-          $vars = (& node scripts/warehouse_dist_manifest.mjs print-vars --product plugins/vst3/product.json --format json) | ConvertFrom-Json
+          $ErrorActionPreference = "Stop"
+          $metaOut = & node scripts/warehouse_dist_manifest.mjs print-vars --product plugins/vst3/product.json --format json
+          if ($LASTEXITCODE -ne 0) { throw "warehouse_dist_manifest.mjs print-vars failed ($LASTEXITCODE)" }
+          $vars = $metaOut | ConvertFrom-Json
           "VST3_SDK_TAG=$($vars.VST3_SDK_TAG)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "WINDOWS_ZIP_NAME=$($vars.WINDOWS_ZIP_NAME)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "WINDOWS_SETUP_NAME=$($vars.WINDOWS_SETUP_NAME)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "BUNDLE_NAME=$($vars.BUNDLE_NAME)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           git clone --depth 1 --branch "$($vars.VST3_SDK_TAG)" --recursive --shallow-submodules `
             https://github.com/steinbergmedia/vst3sdk.git C:\vst3sdk
+          if ($LASTEXITCODE -ne 0) { throw "git clone vst3sdk failed ($LASTEXITCODE)" }
           git -C C:\vst3sdk rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git rev-parse vst3sdk failed ($LASTEXITCODE)" }
 
       - name: Build Windows x64 Release HYDRA.vst3 (separate PDB), CTests, dumpbin & Steinberg validator
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -File scripts/windows/build_vst3.ps1 `
             -BuildDir build-vst3-win `
             -Vst3SdkDir C:\vst3sdk `
             -BuildType Release `
             -EmitDebugSymbols
+          if ($LASTEXITCODE -ne 0) { throw "build_vst3.ps1 failed ($LASTEXITCODE)" }
 
-      - name: Package Windows x64 ZIP, separate PDB symbols & clean-directory Unicode/spaces smoke
+      - name: Package Windows x64 ZIP, verify PE/PDB RSDS match & clean-directory Unicode/spaces smoke
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -File scripts/windows/package_windows_vst3.ps1 `
             -BuildDir build-vst3-win `
             -OutDir artifacts\win-dist `
             -SymbolsDir artifacts\win-symbols `
             -BuildType Release `
+            -RequireSymbols `
             -RunValidatorSmoke
+          if ($LASTEXITCODE -ne 0) { throw "package_windows_vst3.ps1 failed ($LASTEXITCODE)" }
+
+          # Real-binary PDB mismatch regression: verify a corrupted/mismatched PDB against the actual built HYDRA.vst3 is rejected
+          $realBin = (Get-ChildItem build-vst3-win\VST3 -Recurse -File -Filter HYDRA.vst3 | Select-Object -First 1).FullName
+          $realPdb = "build-vst3-win\debug_symbols\HYDRA.pdb"
+          if (-not $realBin -or -not (Test-Path $realPdb)) { throw "Missing real HYDRA.vst3 or HYDRA.pdb for symbol regression" }
+          & node scripts/verify_pe_pdb_match.mjs --pe $realBin --pdb $realPdb
+          if ($LASTEXITCODE -ne 0) { throw "Real built PE/PDB pair unexpectedly failed verification" }
+
+          $badPdb = Join-Path $env:TEMP "mismatched_hydra_test.pdb"
+          Copy-Item -Force $realPdb $badPdb
+          try {
+            # Corrupt MSF header / replace with synthetic mismatched PDB via node and confirm exit != 0
+            & node -e "const fs=require('fs'); const b=fs.readFileSync(process.argv[1]); b[0]^=0xff; fs.writeFileSync(process.argv[1], b);" $badPdb
+            if ($LASTEXITCODE -ne 0) { throw "Failed preparing corrupted test PDB" }
+            & node scripts/verify_pe_pdb_match.mjs --pe $realBin --pdb $badPdb
+            $badExit = $LASTEXITCODE
+            if ($badExit -eq 0) { throw "verify_pe_pdb_match.mjs unexpectedly accepted a corrupted/mismatched PDB!" }
+            Write-Host "[PDB-REGRESSION] PASS: verify_pe_pdb_match.mjs rejected corrupted/mismatched PDB (exit=$badExit)."
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $badPdb
+          }
+          exit 0
 
       - name: Compile Windows x64 Inno Setup 6 installer
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -File scripts/windows/build_installer_windows.ps1 `
             -ProductJson plugins\vst3\product.json `
             -IssScript installer\windows\HYDRA.iss `
             -StageDir build-vst3-win\package_stage_vst3 `
             -OutDir artifacts\win-dist
+          if ($LASTEXITCODE -ne 0) { throw "build_installer_windows.ps1 failed ($LASTEXITCODE)" }
 
-      - name: Run automated isolated Windows install / reinstall / upgrade / uninstall & preservation tests
+      - name: Run automated isolated Windows install / alpha migration / rollback / isolation / uninstall tests
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $validator = (Get-ChildItem build-vst3-win -Recurse -File -Filter validator.exe | Select-Object -First 1).FullName
+          if (-not $validator) { throw "Missing validator.exe for installer test" }
           pwsh -File scripts/windows/test_installer_windows.ps1 `
             -SetupExe "artifacts\win-dist\$env:WINDOWS_SETUP_NAME" `
-            -ValidatorExe $validator
+            -StageDir build-vst3-win\package_stage_vst3 `
+            -ValidatorExe $validator `
+            -RunIsolationRegression
+          if ($LASTEXITCODE -ne 0) { throw "test_installer_windows.ps1 failed ($LASTEXITCODE)" }
 
       - name: Build Warehouse Plugin Test Bench & validate extracted distribution ZIP outside repo
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           cmake -S tools/warehouse-plugin-test-bench -B build-bench-win -G Ninja `
             -DCMAKE_C_COMPILER=clang-cl `
             -DCMAKE_CXX_COMPILER=clang-cl `
             -DCMAKE_BUILD_TYPE=Release `
             -DWAREHOUSE_VST3_SDK_DIR=C:\vst3sdk `
             -DWAREHOUSE_TEST_BENCH_BUILD_TESTS=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { throw "cmake configure bench failed ($LASTEXITCODE)" }
           cmake --build build-bench-win
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { throw "cmake build bench failed ($LASTEXITCODE)" }
           ctest --test-dir build-bench-win --output-on-failure --verbose
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { throw "ctest bench failed ($LASTEXITCODE)" }
 
           $extractDir = "C:\dist-extract-win"
           $cwdDir = "C:\dist-bench-cwd"
@@ -306,12 +417,13 @@ jobs:
             --product plugins/vst3/product.json `
             --dir $extractDir `
             --platform Windows-x64
-          if ($LASTEXITCODE -ne 0) { throw "Extracted distribution ZIP audit failed" }
+          if ($LASTEXITCODE -ne 0) { throw "Extracted distribution ZIP audit failed ($LASTEXITCODE)" }
 
           $bundle = Join-Path $extractDir $env:BUNDLE_NAME
           $validator = (Get-ChildItem build-vst3-win -Recurse -File -Filter validator.exe | Select-Object -First 1).FullName
+          if (-not $validator) { throw "Missing validator.exe" }
           & $validator $bundle | Tee-Object -FilePath (Join-Path $outDir "steinberg_validator_windows.txt")
-          if ($LASTEXITCODE -ne 0) { throw "Steinberg validator failed on extracted Windows bundle" }
+          if ($LASTEXITCODE -ne 0) { throw "Steinberg validator failed on extracted Windows bundle ($LASTEXITCODE)" }
 
           $benchBin = Join-Path $env:GITHUB_WORKSPACE "build-bench-win\warehouse-plugin-test-bench.exe"
           $benchArgs = @(
@@ -335,13 +447,29 @@ jobs:
           }
           if ($benchExit -ne 0) { throw "Warehouse Plugin Test Bench reported FAIL (exit=$benchExit)" }
 
+      - name: Preserve Windows Test Bench & validator diagnostics (including on failure)
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path artifacts\win-bench | Out-Null
-          Copy-Item -Recurse -Force C:\dist-bench-out\* artifacts\win-bench\
+          if (Test-Path C:\dist-bench-out) {
+            Copy-Item -Recurse -Force C:\dist-bench-out\* artifacts\win-bench\ -ErrorAction SilentlyContinue
+          }
+          if ("${{ job.status }}" -ne "success") {
+            @"
+          STATUS: INCOMPLETE / FAILED
+          JOB_STATUS: ${{ job.status }}
+          COMMIT_SHA: $env:TARGET_SHA
+          RUN_ID: ${{ github.run_id }}
+          NOTE: Diagnostic evidence preserved after a step failure; this artifact does NOT represent a passing run.
+          "@ | Set-Content -Path artifacts\win-bench\INCOMPLETE_DIAGNOSTICS.txt -Encoding UTF8
+          }
 
-      - name: Upload Windows x64 Beta Distribution Packages (ZIP + Setup.exe + SHA-256)
+      - name: Upload Windows x64 Distribution Packages (${{ env.BUILD_CLASSIFICATION }})
         uses: actions/upload-artifact@v4
         with:
-          name: Warehouse-HYDRA-Beta-Windows-x64
+          name: ${{ env.ARTIFACT_PREFIX }}-Windows-x64
           path: |
             artifacts/win-dist/*.zip
             artifacts/win-dist/*.exe
@@ -351,7 +479,7 @@ jobs:
       - name: Upload Windows x64 Diagnostic PDB Symbols (Separate)
         uses: actions/upload-artifact@v4
         with:
-          name: Warehouse-HYDRA-Beta-Windows-x64-Symbols
+          name: ${{ env.ARTIFACT_PREFIX }}-Windows-x64-Symbols
           path: artifacts/win-symbols
           if-no-files-found: error
 
@@ -390,23 +518,68 @@ jobs:
           path: artifacts/raw
 
       - name: Generate consolidated HYDRA_PERFORMANCE_REPORT.md & stage summary bundle
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p artifacts/consolidated/linux artifacts/consolidated/windows
-          cp -r artifacts/raw/_internal-dist-evidence-linux/* artifacts/consolidated/linux/ 2>/dev/null || true
-          cp -r artifacts/raw/_internal-dist-evidence-windows/* artifacts/consolidated/windows/ 2>/dev/null || true
+          if [ -d artifacts/raw/_internal-dist-evidence-linux ]; then
+            cp -r artifacts/raw/_internal-dist-evidence-linux/* artifacts/consolidated/linux/ 2>/dev/null || true
+          fi
+          if [ -d artifacts/raw/_internal-dist-evidence-windows ]; then
+            cp -r artifacts/raw/_internal-dist-evidence-windows/* artifacts/consolidated/windows/ 2>/dev/null || true
+          fi
+
+          LINUX_JOB_STATUS="${{ needs.linux-distribution.result }}"
+          WIN_JOB_STATUS="${{ needs.windows-distribution.result }}"
+          if [ "${LINUX_JOB_STATUS}" != "success" ] || [ "${WIN_JOB_STATUS}" != "success" ]; then
+            cat > artifacts/consolidated/INCOMPLETE_RUN_NOTICE.md <<EOF
+          # INCOMPLETE / FAILED DISTRIBUTION RUN DIAGNOSTICS
+
+          - **Build Classification:** \`${BUILD_CLASSIFICATION}\`
+          - **Commit SHA:** \`${TARGET_SHA}\`
+          - **GitHub Actions Run ID:** \`${GITHUB_RUN_ID}\`
+          - **Linux Distribution Job:** \`${LINUX_JOB_STATUS}\`
+          - **Windows Distribution Job:** \`${WIN_JOB_STATUS}\`
+
+          This consolidated artifact preserves diagnostic evidence from an incomplete or failed run.
+          It MUST NOT be treated as a passing validation or beta approval.
+          EOF
+          fi
 
           LINUX_JSON="$(find artifacts/consolidated/linux -name report.json | head -n 1 || true)"
           WIN_JSON="$(find artifacts/consolidated/windows -name report.json | head -n 1 || true)"
           if [ -n "${LINUX_JSON}" ] || [ -n "${WIN_JSON}" ]; then
-            ARGS=(--out artifacts/consolidated/HYDRA_PERFORMANCE_REPORT.md)
+            ARGS=(
+              --out artifacts/consolidated/HYDRA_PERFORMANCE_REPORT.md
+              --expected-commit "${TARGET_SHA}"
+              --run-id "${GITHUB_RUN_ID}"
+              --build-classification "${BUILD_CLASSIFICATION}"
+            )
             [ -n "${LINUX_JSON}" ] && ARGS+=(--linux "${LINUX_JSON}")
             [ -n "${WIN_JSON}" ] && ARGS+=(--windows "${WIN_JSON}")
             node scripts/generate_perf_report.mjs "${ARGS[@]}"
           fi
 
-      - name: Upload Consolidated Beta Validation & Performance Report
+      - name: Download verified packages for candidate evidence
+        if: success() && needs.linux-distribution.result == 'success' && needs.windows-distribution.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*-x64"
+          path: artifacts/verified
+
+      - name: Bind package hashes to the successful distribution run
+        if: success() && needs.linux-distribution.result == 'success' && needs.windows-distribution.result == 'success'
+        shell: bash
+        run: |
+          node scripts/record_beta_evidence.mjs \
+            "artifacts/verified/${ARTIFACT_PREFIX}-Linux-x64" \
+            "artifacts/verified/${ARTIFACT_PREFIX}-Windows-x64" \
+            artifacts/consolidated/beta-evidence.json
+
+      - name: Upload Consolidated Validation & Performance Evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Warehouse-HYDRA-Beta-Validation-And-Performance
+          name: ${{ env.ARTIFACT_PREFIX }}-Validation-And-Performance
           path: artifacts/consolidated
           if-no-files-found: warn

@@ -37,6 +37,11 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 [[ -z "${AUDIT_DIR}" ]] && AUDIT_DIR="${BUILD_DIR}/audit"
 [[ -z "${SYMBOLS_DIR}" ]] && SYMBOLS_DIR="${OUT_DIR}/debug-symbols"
 
+if [[ "${BUILD_CONFIG}" != "Release" ]]; then
+  echo "[package_linux_vst3] ERROR: Distribution packaging requires --build-config Release (got '${BUILD_CONFIG}')." >&2
+  exit 1
+fi
+
 eval "$(node "${REPO_ROOT}/scripts/warehouse_dist_manifest.mjs" print-vars --product "${PRODUCT_JSON}" --format sh)"
 
 mkdir -p "${OUT_DIR}" "${AUDIT_DIR}"
@@ -152,23 +157,29 @@ if readelf -SW "${STAGED_SO}" | grep -F '.debug_info ' >/dev/null; then
   exit 1
 fi
 
-# Stage license texts
+# Stage license texts (all 5 third-party license texts are mandatory)
 cp -a "${REPO_ROOT}/ui/native/resources/fonts/OFL-"*.txt "${STAGE_DIR}/licenses/"
 cp -a "${REPO_ROOT}/ui/native/resources/licenses/VSTGUI-LICENSE.txt" "${STAGE_DIR}/licenses/"
-if [[ -f "${REPO_ROOT}/ui/native/resources/licenses/VST3-SDK-MIT-LICENSE.txt" ]]; then
-  cp -a "${REPO_ROOT}/ui/native/resources/licenses/VST3-SDK-MIT-LICENSE.txt" "${STAGE_DIR}/licenses/"
-fi
-if [[ -f "${REPO_ROOT}/ui/native/resources/licenses/GEASTACK-APACHE-2.0.txt" ]]; then
-  cp -a "${REPO_ROOT}/ui/native/resources/licenses/GEASTACK-APACHE-2.0.txt" "${STAGE_DIR}/licenses/"
-fi
+for extra_lic in VST3-SDK-MIT-LICENSE.txt GEASTACK-APACHE-2.0.txt; do
+  if [[ ! -f "${REPO_ROOT}/ui/native/resources/licenses/${extra_lic}" ]]; then
+    echo "[${PRODUCT_NAME}-VST3-Linux] ERROR: Missing required third-party license text: ${extra_lic}" >&2
+    exit 1
+  fi
+  cp -a "${REPO_ROOT}/ui/native/resources/licenses/${extra_lic}" "${STAGE_DIR}/licenses/"
+done
 
-# Stage end-user & release documentation
+# Stage complete end-user & release documentation + manual images so all relative links resolve
 cp -a "${REPO_ROOT}/docs/user/QUICK_START.md" "${STAGE_DIR}/QUICK_START.md"
+cp -a "${REPO_ROOT}/docs/user/USER_MANUAL.md" "${STAGE_DIR}/USER_MANUAL.md"
 cp -a "${REPO_ROOT}/docs/user/INSTALL_LINUX.md" "${STAGE_DIR}/INSTALL.md"
+cp -a "${REPO_ROOT}/docs/user/TROUBLESHOOTING.md" "${STAGE_DIR}/TROUBLESHOOTING.md"
 cp -a "${REPO_ROOT}/CHANGELOG.md" "${STAGE_DIR}/CHANGELOG.md"
 cp -a "${REPO_ROOT}/docs/user/KNOWN_ISSUES.md" "${STAGE_DIR}/KNOWN_ISSUES.md"
 cp -a "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${STAGE_DIR}/THIRD_PARTY_NOTICES.md"
 cp -a "${REPO_ROOT}/ui/native/resources/licenses/LICENSE_NOTICE.txt" "${STAGE_DIR}/LICENSE_NOTICE.txt"
+if [[ -d "${REPO_ROOT}/docs/user/images" ]]; then
+  cp -a "${REPO_ROOT}/docs/user/images" "${STAGE_DIR}/images"
+fi
 
 # Stage Linux install / uninstall helper scripts
 cp -a "${REPO_ROOT}/installer/linux/install.sh" "${STAGE_DIR}/install.sh"
@@ -185,6 +196,9 @@ BETA CANDIDATE NOTICE
 This is a controlled beta candidate build for testing and evaluation.
 It is NOT a final public release.
 
+Before installing, verify the commit SHA, GitHub Actions Run ID, candidate ID,
+and SHA-256 checksum published by the maintainer through a trusted channel.
+
 QUICK INSTALLATION (Linux x86_64 — no root required)
 ----------------------------------------------------
 Option A (Automated local installer):
@@ -193,8 +207,12 @@ Option A (Automated local installer):
   Preview first without modifying files:
   ./install.sh --dry-run
 
+  If upgrading from a legacy alpha install at ~/.vst3/${BUNDLE_NAME}:
+  ./install.sh --migrate-legacy
+
 Option B (Manual copy):
-  Copy the complete \`${BUNDLE_NAME}\` directory to:
+  Remove any legacy ~/.vst3/${BUNDLE_NAME} copy first (to avoid duplicate FUIDs),
+  then copy the complete \`${BUNDLE_NAME}\` directory to:
     ~/.vst3/${VENDOR}/${BUNDLE_NAME}
 
 After installation, rescan VST3 plugins in your DAW (REAPER, Bitwig Studio,
@@ -203,15 +221,18 @@ or Ardour) and insert "${PRODUCT_NAME} (${VENDOR})" on a stereo track.
 UNINSTALLATION
 --------------
   ./uninstall.sh
+  (If you installed with --dest <dir>, pass the same --dest <dir> when updating or uninstalling.)
 
 Your user presets and preferences in:
-  ~/.local/share/${VENDOR}/${PRODUCT_NAME}/
+  \${XDG_DATA_HOME:-\$HOME/.local/share}/${VENDOR}/${PRODUCT_NAME}/
 and any other ${VENDOR} plugins are preserved automatically.
 
 INCLUDED DOCUMENTATION
 ----------------------
-- QUICK_START.md          : First steps and musical starting points
-- INSTALL.md              : Detailed Linux installation & runtime requirements
+- QUICK_START.md          : First steps and shortcuts
+- USER_MANUAL.md          : Full manual, MIX/ECHO LVL signal flow & musical examples
+- INSTALL.md              : Detailed Linux installation, --dest & legacy alpha migration
+- TROUBLESHOOTING.md      : Common issues & recovery steps
 - CHANGELOG.md            : Changes in ${PRODUCT_VERSION}
 - KNOWN_ISSUES.md         : Verified limitations and known issues
 - THIRD_PARTY_NOTICES.md  : Open-source licenses & attributions (see licenses/)

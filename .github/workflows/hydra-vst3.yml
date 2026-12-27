@@ -140,32 +140,44 @@ jobs:
           ninja --version
           cmake --version
 
-      - name: Install root Warehouse UI dependencies
-        run: npm ci
+      - name: Install root Warehouse UI dependencies & verify metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          node scripts/check_platform_lock.mjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_product_metadata.mjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Checkout pinned official Steinberg VST3 SDK (v3.8.1_build_84)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           git clone --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules `
             https://github.com/steinbergmedia/vst3sdk.git C:\vst3sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C C:\vst3sdk rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Windows x64 HYDRA.vst3 (clang-cl + /MT), CTests, dumpbin & Steinberg validator
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -File scripts/windows/build_vst3.ps1 `
             -BuildDir build-vst3-win `
             -Vst3SdkDir C:\vst3sdk `
             -BuildType Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package Windows x64 HYDRA.vst3 ZIP & run clean-directory Unicode/spaces validator smoke
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -File scripts/windows/package_windows_vst3.ps1 `
             -BuildDir build-vst3-win `
             -OutDir artifacts\windows-vst3 `
             -BuildType Release `
             -RunValidatorSmoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows x64 VST3 Package
         uses: actions/upload-artifact@v4

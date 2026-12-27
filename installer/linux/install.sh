@@ -398,22 +398,29 @@ USER_DATA_DIR="${XDG_DATA_HOME:-${HOME:-}/.local/share}/${VENDOR_DIR_NAME}/${PRO
 
 # Discover candidate legacy alpha installation paths (e.g. ~/.vst3/HYDRA.vst3)
 LEGACY_CANDIDATES=()
+check_legacy_path() {
+  local part="$1"
+  while [[ -n "$part" && "$part" != / ]]; do
+    if [[ -L "$part" ]]; then
+      echo "[ERROR] Refusing legacy migration through a symlink: $part" >&2
+      return 1
+    fi
+    part="$(dirname -- "$part")"
+    [[ "$part" != . ]] || break
+  done
+}
+
 add_legacy_candidate() {
   local cand="$1"
-  [[ -z "${cand}" ]] && return 0
-  local canon_cand canon_target
-  canon_cand="$(realpath -m -- "${cand}" 2>/dev/null || printf '%s' "${cand}")"
-  canon_target="$(realpath -m -- "${TARGET_BUNDLE}" 2>/dev/null || printf '%s' "${TARGET_BUNDLE}")"
-  [[ "${canon_cand}" == "${canon_target}" ]] && return 0
-  if [[ "${#LEGACY_CANDIDATES[@]}" -gt 0 ]]; then
-    local existing
-    for existing in "${LEGACY_CANDIDATES[@]}"; do
-      [[ "${existing}" == "${canon_cand}" ]] && return 0
-    done
+  [[ -e "$cand" || -L "$cand" ]] || return 0
+  check_legacy_path "$cand"
+  [[ "$cand" -ef "$TARGET_BUNDLE" ]] && return 0
+  if (( ${#LEGACY_CANDIDATES[@]} )); then
+    [[ "$cand" -ef "${LEGACY_CANDIDATES[0]}" ]] && return 0
+    echo "[ERROR] Multiple legacy locations found. Resolve them before migration." >&2
+    return 1
   fi
-  if [[ -e "${cand}" || -L "${cand}" ]]; then
-    LEGACY_CANDIDATES+=("${canon_cand}")
-  fi
+  LEGACY_CANDIDATES+=("$cand")
 }
 
 if [[ -n "${HOME:-}" ]]; then
@@ -457,24 +464,29 @@ else
   acquire_flock_fd 9 "${DEST_LOCK_FILE}" "${DEST_ROOT}"
 fi
 
+# A matching filename alone never establishes ownership. Only reclaim the
+# exact staged bundle recorded by an interrupted fallback transaction.
+recorded_stage() {
+  [[ -f "$TXN_FILE" && ! -L "$TXN_FILE" && -O "$TXN_FILE" ]] || return 0
+  grep -Fxq "STATE=MOVED_OLD" "$TXN_FILE" || return 0
+  local name identity path
+  name="$(sed -n 's/^STAGE=//p' "$TXN_FILE")"
+  identity="$(sed -n 's/^STAGE_ID=//p' "$TXN_FILE")"
+  [[ "$name" =~ ^\.HYDRA\.vst3\.staging\.[a-zA-Z0-9]{6}$ ]] || return 0
+  path="$DEST_ROOT/$name"
+  [[ -d "$path" && ! -L "$path" && -O "$path" ]] || return 0
+  [[ "$identity" == "$(stat -c '%d:%i' -- "$path")" ]] || return 0
+  [[ "$(classify_hydra_bundle "$path")" == VALID_HYDRA ]] || return 0
+  printf '%s' "$path"
+}
+
 # Inspect and recover any pending backups / interrupted staging under the exclusive lock
 PENDING_RECOVERY_NEEDED=0
 PENDING_BACKUP_FOUND=""
 TXN_STATE=""
 
 if [[ -d "${DEST_ROOT}" ]]; then
-  # 1. Check stale staging directories (safe to clean under lock unless symlinked)
-  while IFS= read -r -d '' stg; do
-    if [[ -L "${stg}" ]]; then
-      echo "[ERROR] Refusing to touch symlinked staging path: ${stg}" >&2
-      exit 1
-    fi
-    if [[ "${DRY_RUN}" -eq 0 ]]; then
-      rm -rf "${stg}"
-    fi
-  done < <(find "${DEST_ROOT}" -maxdepth 1 -name ".${BUNDLE_NAME}.staging.*" -print0 2>/dev/null)
-
-  # 2. Read transaction journal if present
+  # Read transaction journal if present
   if [[ -L "${TXN_FILE}" ]]; then
     echo "[ERROR] Refusing symlinked transaction file: ${TXN_FILE}" >&2
     exit 1
@@ -483,7 +495,8 @@ if [[ -d "${DEST_ROOT}" ]]; then
     TXN_STATE="$(awk -F= '$1=="STATE"{print $2}' "${TXN_FILE}" 2>/dev/null | head -n 1 || true)"
   fi
 
-  # 3. Detect any pending backup directories (.HYDRA.vst3.backup.pending or .HYDRA.vst3.backup.*)
+  pending_stage="$(recorded_stage)"
+  # Detect any pending backup directories (.HYDRA.vst3.backup.pending or .HYDRA.vst3.backup.*)
   BACKUP_LIST=()
   while IFS= read -r -d '' bk; do
     BACKUP_LIST+=("${bk}")
@@ -506,6 +519,7 @@ if [[ -d "${DEST_ROOT}" ]]; then
       if [[ "${DRY_RUN}" -eq 0 ]]; then
         echo "[${PRODUCT_NAME}] Detected interrupted update backup; recovering previous bundle from ${PENDING_BACKUP_FOUND}..."
         mv -T -- "${PENDING_BACKUP_FOUND}" "${TARGET_BUNDLE}"
+      if [[ -n "$pending_stage" ]]; then rm -rf -- "$pending_stage"; fi
         rm -f "${TXN_FILE}"
         PENDING_BACKUP_FOUND=""
       fi
@@ -552,6 +566,7 @@ esac
 LEGACY_TO_MIGRATE=()
 if [[ "${#LEGACY_CANDIDATES[@]}" -gt 0 ]]; then
   for legacy in "${LEGACY_CANDIDATES[@]}"; do
+    check_legacy_path "$legacy"
     leg_class="$(classify_hydra_bundle "${legacy}")"
     if [[ "${leg_class}" != "VALID_HYDRA" ]]; then
       echo "[ERROR] Detected path at legacy alpha location that is NOT a clean recognized HYDRA bundle (${leg_class}):" >&2
@@ -677,6 +692,8 @@ fi
 # Move verified legacy bundle(s) aside transactionally before finalizing target
 if [[ "${#LEGACY_TO_MIGRATE[@]}" -gt 0 && "${MIGRATE_LEGACY}" -eq 1 ]]; then
   for legacy in "${LEGACY_TO_MIGRATE[@]}"; do
+    check_legacy_path "$legacy"
+    [[ "$(classify_hydra_bundle "$legacy")" == VALID_HYDRA ]] || exit 1
     leg_dir="$(dirname "${legacy}")"
     leg_bak="$(mktemp -d "${leg_dir}/.${BUNDLE_NAME}.legacy-migrating.XXXXXX")"
     rmdir "${leg_bak}"
@@ -700,7 +717,10 @@ if [[ -d "${TARGET_BUNDLE}" ]]; then
     post_class="$(classify_hydra_bundle "${TARGET_BUNDLE}")"
     if [[ "${post_class}" != "VALID_HYDRA" ]]; then
       echo "[ERROR] Post-swap validation failed (${post_class}); swapping back atomically." >&2
-      try_atomic_exchange "${TMP_STAGE}" "${TARGET_BUNDLE}" || true
+      if ! try_atomic_exchange "$TMP_STAGE" "$TARGET_BUNDLE"; then
+        echo "[ERROR] Previous bundle retained at $TMP_STAGE for manual recovery." >&2
+        TMP_STAGE=""
+      fi
       exit 1
     fi
     rm -rf "${TMP_STAGE}"
@@ -709,7 +729,8 @@ if [[ -d "${TARGET_BUNDLE}" ]]; then
     SWAP_METHOD="journaled-backup-replace"
     echo "[${PRODUCT_NAME}] Note: atomic renameat2(RENAME_EXCHANGE) unavailable; using journaled backup-and-replace with crash recovery."
     BACKUP_OLD="${PENDING_BACKUP}"
-    printf 'STATE=MOVED_OLD\nBACKUP=%s\nPID=%s\n' "$(basename "${BACKUP_OLD}")" "$$" > "${TXN_FILE}"
+    printf 'STATE=MOVED_OLD\nBACKUP=%s\nPID=%s\nSTAGE=%s\nSTAGE_ID=%s\n' \
+      "$(basename "$BACKUP_OLD")" "$$" "${TMP_STAGE##*/}" "$(stat -c '%d:%i' -- "$TMP_STAGE")" > "$TXN_FILE"
     mv -T -- "${TARGET_BUNDLE}" "${BACKUP_OLD}"
 
     if [[ -n "${HYDRA_TEST_HOOK_AFTER_BACKUP:-}" && -x "${HYDRA_TEST_HOOK_AFTER_BACKUP}" ]]; then

@@ -285,25 +285,28 @@ TARGET_BUNDLE="${DEST_ROOT}/${BUNDLE_NAME}"
 TXN_FILE="${DEST_ROOT}/.${BUNDLE_NAME}.txn"
 USER_DATA_DIR="${XDG_DATA_HOME:-${HOME:-}/.local/share}/${VENDOR_DIR_NAME}/${PRODUCT_NAME}"
 
+# A matching filename alone never establishes ownership. Only reclaim the
+# exact staged bundle recorded by an interrupted fallback transaction.
+recorded_stage() {
+  [[ -f "$TXN_FILE" && ! -L "$TXN_FILE" && -O "$TXN_FILE" ]] || return 0
+  grep -Fxq "STATE=MOVED_OLD" "$TXN_FILE" || return 0
+  local name identity path
+  name="$(sed -n 's/^STAGE=//p' "$TXN_FILE")"
+  identity="$(sed -n 's/^STAGE_ID=//p' "$TXN_FILE")"
+  [[ "$name" =~ ^\.HYDRA\.vst3\.staging\.[a-zA-Z0-9]{6}$ ]] || return 0
+  path="$DEST_ROOT/$name"
+  [[ -d "$path" && ! -L "$path" && -O "$path" ]] || return 0
+  [[ "$identity" == "$(stat -c '%d:%i' -- "$path")" ]] || return 0
+  [[ "$(classify_hydra_bundle "$path")" == VALID_HYDRA ]] || return 0
+  printf '%s' "$path"
+}
+
 # Under exclusive lock, inspect target, staging remnants, and pending backups
 BACKUP_LIST=()
-STAGING_LIST=()
 if [[ -d "${DEST_ROOT}" ]]; then
   while IFS= read -r -d '' bk; do
     BACKUP_LIST+=("${bk}")
   done < <(find "${DEST_ROOT}" -maxdepth 1 -name ".${BUNDLE_NAME}.backup.*" -print0 2>/dev/null)
-  while IFS= read -r -d '' stg; do
-    STAGING_LIST+=("${stg}")
-  done < <(find "${DEST_ROOT}" -maxdepth 1 -name ".${BUNDLE_NAME}.staging.*" -print0 2>/dev/null)
-fi
-
-if [[ "${#STAGING_LIST[@]}" -gt 0 ]]; then
-  for stg in "${STAGING_LIST[@]}"; do
-    if [[ -L "${stg}" ]]; then
-      echo "[ERROR] Refusing to touch symlinked staging path: ${stg}" >&2
-      exit 1
-    fi
-  done
 fi
 
 if [[ "${#BACKUP_LIST[@]}" -gt 1 ]]; then
@@ -325,7 +328,7 @@ fi
 target_class="$(classify_hydra_bundle "${TARGET_BUNDLE}")"
 case "${target_class}" in
   MISSING)
-    if [[ -z "${PENDING_BACKUP_FOUND}" && "${#STAGING_LIST[@]}" -eq 0 ]]; then
+    if [[ -z "${PENDING_BACKUP_FOUND}" ]]; then
       echo "[${PRODUCT_NAME}] Nothing to remove: '${TARGET_BUNDLE}' is not installed."
       echo "  User presets/preferences untouched at: ${USER_DATA_DIR}"
       exit 0
@@ -348,6 +351,7 @@ case "${target_class}" in
     ;;
 esac
 
+pending_stage="$(recorded_stage)"
 # If both live bundle AND pending backup exist, require explicit COMMITTED txn state to remove backup safely
 TXN_STATE=""
 if [[ -L "${TXN_FILE}" ]]; then
@@ -372,8 +376,8 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   if [[ -n "${PENDING_BACKUP_FOUND}" ]]; then
     echo "[DRY-RUN] Would remove verified interrupted-update backup: ${PENDING_BACKUP_FOUND}"
   fi
-  if [[ "${#STAGING_LIST[@]}" -gt 0 ]]; then
-    echo "[DRY-RUN] Would remove stale staging remnant(s): ${#STAGING_LIST[@]}"
+  if [[ -n "$pending_stage" ]]; then
+    echo "[DRY-RUN] Would remove verified transaction stage: $pending_stage"
   fi
   echo "[DRY-RUN] Would remove '${DEST_ROOT}' ONLY if completely empty (via rmdir)."
   echo "[DRY-RUN] User presets & preferences preserved at: ${USER_DATA_DIR}"
@@ -389,11 +393,7 @@ if [[ -n "${PENDING_BACKUP_FOUND}" ]]; then
   echo "[${PRODUCT_NAME}] Removing verified pending backup from interrupted update: ${PENDING_BACKUP_FOUND}"
   rm -rf "${PENDING_BACKUP_FOUND}"
 fi
-if [[ "${#STAGING_LIST[@]}" -gt 0 ]]; then
-  for stg in "${STAGING_LIST[@]}"; do
-    rm -rf "${stg}"
-  done
-fi
+if [[ -n "$pending_stage" ]]; then rm -rf -- "$pending_stage"; fi
 if [[ -f "${TXN_FILE}" ]]; then
   rm -f "${TXN_FILE}"
 fi

@@ -183,6 +183,25 @@ if run_inst --non-interactive --migrate-legacy >/dev/null 2>&1; then
 fi
 rm -f "${LEGACY_BUNDLE}"
 
+# A valid referent must never be classified or moved via the legacy link.
+external="$SANDBOX/archive/HYDRA.vst3"
+mkdir -p "$SANDBOX/archive"
+cp -a "$EXTRACT_DIR/HYDRA.vst3" "$external"
+ln -s "$external" "$LEGACY_BUNDLE"
+if run_inst --non-interactive --migrate-legacy >/dev/null 2>&1; then
+  echo "[FAIL] Followed a legacy link to an external plugin" >&2; exit 1
+fi
+test -L "$LEGACY_BUNDLE"
+diff -qr "$external" "$EXTRACT_DIR/HYDRA.vst3"
+test ! -e "$TARGET_BUNDLE"
+unlink "$LEGACY_BUNDLE"
+ln -s "$SANDBOX/nonexistent" "$LEGACY_BUNDLE"
+if run_inst --non-interactive --migrate-legacy >/dev/null 2>&1; then
+  echo "[FAIL] Accepted a dangling legacy link" >&2; exit 1
+fi
+test -L "$LEGACY_BUNDLE"
+unlink "$LEGACY_BUNDLE"
+
 # 4d. Valid legacy alpha bundle WITHOUT --migrate-legacy -> refused in non-interactive mode (prevents duplicate FUIDs)
 cp -a "${EXTRACT_DIR}/HYDRA.vst3" "${LEGACY_BUNDLE}"
 if run_inst --non-interactive >/dev/null 2>&1; then
@@ -264,8 +283,22 @@ grep -Fx "SENTINEL_LICENSE_V1" "${VENDOR_VST3_DIR}/.HYDRA.vst3.backup.pending/Co
 run_inst --dry-run | grep -q "Would recover interrupted backup"
 test ! -e "${TARGET_BUNDLE}"
 
+# A directory with the same prefix, even a valid plugin copy with a
+# six-character suffix, is not the interrupted installer's workspace.
+foreign_stage="$VENDOR_VST3_DIR/.HYDRA.vst3.staging.personal"
+foreign_copy="$VENDOR_VST3_DIR/.HYDRA.vst3.staging.ABC123"
+mkdir "$foreign_stage"
+echo keep > "$foreign_stage/notes.txt"
+cp -a "$EXTRACT_DIR/HYDRA.vst3" "$foreign_copy"
+assert_stages_preserved() {
+  grep -Fx keep "$foreign_stage/notes.txt" >/dev/null
+  diff -qr "$EXTRACT_DIR/HYDRA.vst3" "$foreign_copy"
+  test "$(find "$VENDOR_VST3_DIR" -maxdepth 1 -name '.HYDRA.vst3.staging.*' | wc -l)" -eq 2
+}
+
 # Next real install recovers the interrupted backup and updates cleanly (stale sentinel removed)
 run_inst
+assert_stages_preserved
 test -d "${TARGET_BUNDLE}"
 test ! -e "${VENDOR_VST3_DIR}/.HYDRA.vst3.backup.pending"
 test ! -e "${TARGET_BUNDLE}/Contents/Resources/licenses/SENTINEL-V1.txt"
@@ -281,6 +314,10 @@ run_uninst
 test ! -e "${TARGET_BUNDLE}"
 test ! -e "${VENDOR_VST3_DIR}/.HYDRA.vst3.backup.pending"
 assert_preserved
+
+assert_stages_preserved
+mv "$foreign_stage" "$SANDBOX/kept-notes"
+mv "$foreign_copy" "$SANDBOX/kept-copy"
 
 # Re-install cleanly for remaining tests
 run_inst

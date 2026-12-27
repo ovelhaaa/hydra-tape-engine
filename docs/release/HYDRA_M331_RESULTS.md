@@ -106,6 +106,12 @@ Milestone **M3.3.1** audits and resolves every valid finding raised by CodeRabbi
 | `Warehouse Plugin Test Bench` (Linux + Windows + Consolidate) | Linux + Windows | `52037613135` | **PASS** | Extracted-package Test Bench + visual parity on both platforms |
 | Existing Repo CI (`Core Equivalence`, `ESP32-S3`, `WASM`, `Warehouse UI`, `Listening Lab`, `Firmware Classic C`, `Web Build`) | Linux + Windows | PR #81 (`9838a7e`) | **PASS** | Zero regressions across DSP, WASM, ESP32-S3, and Web/Native UI |
 
+### PR #81 follow-up — Linux migration and recovery
+
+The runs above predate these additional regression checks. Group 4 now rejects a legacy symlink even when it points to a fully valid external HYDRA bundle. It also checks dangling links. Groups 8 and 9 verify that both recovery routes preserve unrelated staging names, including a valid copy of the plugin.
+
+After an interrupted fallback swap, cleanup requires the journaled staging name, matching device and inode, ownership and a valid HYDRA bundle. Unrecorded directories, including remnants of a crash before journaling, are left for manual inspection. The Windows PDB negative test already ends with an explicit successful exit after verifying rejection.
+
 ### 3.3 Manual Desktop DAW Testing
 
 - **Status:** **NOT TESTED (Pending Maintainer / Beta Testers)** — Automated Steinberg `validator` and Warehouse Plugin Test Bench do not replace real-world DAW verification in REAPER, Ableton Live, Cubase, FL Studio, Studio One, Bitwig Studio, and Ardour (`docs/beta/DAW_TEST_MATRIX.md`).

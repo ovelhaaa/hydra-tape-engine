@@ -373,6 +373,8 @@ set(HYDRA_BUNDLE_LICENSE_FILES
   "${HYDRA_FONTS_SRC_DIR}/OFL-Barlow.txt"
   "${HYDRA_FONTS_SRC_DIR}/OFL-IBMPlex.txt"
   "${HYDRA_NATIVE_UI_DIR}/resources/licenses/VSTGUI-LICENSE.txt"
+  "${HYDRA_NATIVE_UI_DIR}/resources/licenses/VST3-SDK-MIT-LICENSE.txt"
+  "${HYDRA_NATIVE_UI_DIR}/resources/licenses/GEASTACK-APACHE-2.0.txt"
 )
 
 add_custom_command(TARGET HYDRA POST_BUILD

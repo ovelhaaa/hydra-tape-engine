@@ -183,13 +183,16 @@ function cmdAuditStage(opts) {
   const requiredFiles = [
     'README.txt',
     'QUICK_START.md',
+    'USER_MANUAL.md',
     'INSTALL.md',
+    'TROUBLESHOOTING.md',
     'CHANGELOG.md',
     'KNOWN_ISSUES.md',
     'THIRD_PARTY_NOTICES.md',
     'LICENSE_NOTICE.txt',
     'BUILD_INFO.json',
     'CHECKSUMS.sha256',
+    'images/hydra_default_editor.png',
   ];
 
   for (const rel of requiredFiles) {
@@ -197,6 +200,15 @@ function cmdAuditStage(opts) {
       failures.push(`Missing required distribution file: ${rel}`);
     }
   }
+
+  // Verify all 5 third-party license texts in BOTH top-level licenses/ AND inside HYDRA.vst3/Contents/Resources/licenses/
+  const requiredLicenses = [
+    { name: 'OFL-Barlow.txt', repoRel: 'ui/native/resources/fonts/OFL-Barlow.txt' },
+    { name: 'OFL-IBMPlex.txt', repoRel: 'ui/native/resources/fonts/OFL-IBMPlex.txt' },
+    { name: 'VSTGUI-LICENSE.txt', repoRel: 'ui/native/resources/licenses/VSTGUI-LICENSE.txt' },
+    { name: 'VST3-SDK-MIT-LICENSE.txt', repoRel: 'ui/native/resources/licenses/VST3-SDK-MIT-LICENSE.txt' },
+    { name: 'GEASTACK-APACHE-2.0.txt', repoRel: 'ui/native/resources/licenses/GEASTACK-APACHE-2.0.txt' },
+  ];
 
   const bundleDir = path.join(stageDir, meta.bundleName);
   if (!fs.existsSync(bundleDir) || !fs.statSync(bundleDir).isDirectory()) {
@@ -209,6 +221,26 @@ function cmdAuditStage(opts) {
     if (!fs.existsSync(path.join(bundleDir, binRel))) {
       failures.push(`Missing platform plugin binary inside bundle: ${meta.bundleName}/${binRel}`);
     }
+
+    for (const lic of requiredLicenses) {
+      const topLicPath = path.join(stageDir, 'licenses', lic.name);
+      const bundleLicPath = path.join(bundleDir, 'Contents', 'Resources', 'licenses', lic.name);
+      const repoLicPath = path.join(REPO_ROOT, lic.repoRel);
+      const expectedHash = fs.existsSync(repoLicPath) ? sha256File(repoLicPath) : null;
+
+      for (const [locLabel, p] of [
+        [`licenses/${lic.name}`, topLicPath],
+        [`${meta.bundleName}/Contents/Resources/licenses/${lic.name}`, bundleLicPath],
+      ]) {
+        if (!fs.existsSync(p) || !fs.statSync(p).isFile()) {
+          failures.push(`Missing required license text: ${locLabel}`);
+        } else if (fs.statSync(p).size === 0) {
+          failures.push(`License text is empty: ${locLabel}`);
+        } else if (expectedHash && sha256File(p) !== expectedHash) {
+          failures.push(`License text content mismatch vs canonical repo file: ${locLabel}`);
+        }
+      }
+    }
   }
 
   if (platform === 'Linux-x64') {
@@ -219,8 +251,39 @@ function cmdAuditStage(opts) {
     }
   }
 
-  // Scan all files for forbidden dev/debug/user artifacts
+  // Verify zero broken local relative links inside packaged Markdown documentation
   const allFiles = walkFilesSorted(stageDir);
+  const mdLinkRe = /!?\[[^\]]*\]\(([^)]+)\)/g;
+  for (const rel of allFiles) {
+    if (!rel.toLowerCase().endsWith('.md')) continue;
+    const absMd = path.join(stageDir, rel);
+    const mdContent = fs.readFileSync(absMd, 'utf8');
+    let m;
+    while ((m = mdLinkRe.exec(mdContent)) !== null) {
+      let target = m[1].trim();
+      // Strip optional markdown link title
+      target = target.replace(/\s+["'][^"']*["']$/, '').replace(/^<|>$/g, '');
+      if (
+        !target ||
+        target.startsWith('#') ||
+        /^https?:\/\//i.test(target) ||
+        /^mailto:/i.test(target)
+      ) {
+        continue;
+      }
+      const withoutHash = target.split('#')[0];
+      if (!withoutHash) continue;
+      const resolved = path.resolve(path.dirname(absMd), withoutHash);
+      const relFromStage = path.relative(stageDir, resolved);
+      if (relFromStage.startsWith('..') || path.isAbsolute(relFromStage)) {
+        failures.push(`Broken external-escape Markdown link in ${rel}: '${target}'`);
+      } else if (!fs.existsSync(resolved)) {
+        failures.push(`Broken local Markdown link in ${rel}: '${target}' (resolved target not found in package)`);
+      }
+    }
+  }
+
+  // Scan all files for forbidden dev/debug/user artifacts
   const forbiddenExt = ['.pdb', '.debug', '.dbg', '.ilk', '.exp', '.lib', '.obj', '.o', '.a', '.pyc'];
   const forbiddenSegments = ['node_modules', '.git', 'CMakeFiles', 'CMakeCache.txt', '.DS_Store', 'preferences.json'];
 

@@ -14,7 +14,9 @@ param(
   [string]$ProductJson = "plugins\vst3\product.json",
   [string]$IssScript = "installer\windows\HYDRA.iss",
   [string]$StageDir = "build-vst3-win\package_stage_vst3",
-  [string]$OutDir = "artifacts\windows-vst3"
+  [string]$OutDir = "artifacts\windows-vst3",
+  [string]$AppIdOverride = "",
+  [string]$OutputBaseFilenameOverride = ""
 )
 
 Set-StrictMode -Version Latest
@@ -50,10 +52,18 @@ if (-not $iscc) {
 
 New-Item -ItemType Directory -Force -Path $OutPath | Out-Null
 
-Write-Host "[HYDRA-Installer] Compiling $($vars.WINDOWS_SETUP_NAME) using $iscc"
+$effectiveAppId = if ($AppIdOverride) { $AppIdOverride } else { $vars.WINDOWS_APP_ID }
+$effectiveBase = if ($OutputBaseFilenameOverride) { $OutputBaseFilenameOverride } else { $vars.WINDOWS_SETUP_BASE }
+$effectiveExeName = "$effectiveBase.exe"
+
+Write-Host "[HYDRA-Installer] Compiling $effectiveExeName using $iscc"
 Write-Host "[HYDRA-Installer] Product: $($vars.WINDOWS_DISPLAY_NAME) v$($vars.PRODUCT_VERSION) (numeric $($vars.VERSION_NUMERIC))"
+if ($AppIdOverride) {
+  Write-Host "[HYDRA-Installer] Using isolated test AppId override: $effectiveAppId"
+}
 
 $isccArgs = @(
+  "/DAppId=$effectiveAppId",
   "/DAppName=$($vars.WINDOWS_DISPLAY_NAME)",
   "/DProductName=$($vars.PRODUCT_NAME)",
   "/DAppPublisher=$($vars.VENDOR)",
@@ -62,20 +72,20 @@ $isccArgs = @(
   "/DBundleName=$($vars.BUNDLE_NAME)",
   "/DSourceStageDir=$StagePath",
   "/DOutputDir=$OutPath",
-  "/DOutputBaseFilename=$($vars.WINDOWS_SETUP_BASE)",
+  "/DOutputBaseFilename=$effectiveBase",
   $IssPath
 )
 
 & $iscc @isccArgs
 if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed with exit code $LASTEXITCODE" }
 
-$setupPath = Join-Path $OutPath $vars.WINDOWS_SETUP_NAME
+$setupPath = Join-Path $OutPath $effectiveExeName
 if (-not (Test-Path $setupPath)) {
   throw "Expected installer executable not produced: $setupPath"
 }
 
 $hash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -Path "$setupPath.sha256" -Value "$hash  $($vars.WINDOWS_SETUP_NAME)" -Encoding ASCII
+Set-Content -Path "$setupPath.sha256" -Value "$hash  $effectiveExeName" -Encoding ASCII
 
 $sizeMb = [Math]::Round((Get-Item $setupPath).Length / 1MB, 2)
 Write-Host "[HYDRA-Installer] Built: $setupPath ($sizeMb MB)"

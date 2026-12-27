@@ -95,15 +95,16 @@ Milestone **M3.3.1** audits and resolves every valid finding raised by CodeRabbi
 | `TestBenchCoreSelfTest` | **PASS (1/1)** | Includes synthetic per-channel NaN / +Inf / -Inf & failed-block counter unit tests |
 | Extracted-package Warehouse Plugin Test Bench (`--mode quick --perf-matrix`, Xvfb `-noreset`) | **PASS (14/14)** | 35 benchmark profiles including populated Freeze Sustain; `15,186` checked blocks, `0` failed, `0` non-finite (L=0, R=0, frames=0) |
 
-### 3.2 GitHub Actions CI (Linux x64 & Windows x64)
+### 3.2 GitHub Actions CI (Linux x64 & Windows x64 — Verified Run `52037613115`, Commit `9838a7e`)
 
-- **Status:** Pending PR CI execution on branch `fix/hydra-m331-distribution-safety` *(updated immediately once required GitHub Actions workflows complete)*.
-- **Windows-specific validations executed on CI `windows-2022` runner:**
-  - Release build (`clang-cl` + Ninja + `/MT` + separate PDB) & 8 CTests
-  - `package_windows_vst3.ps1 -RequireSymbols -RunValidatorSmoke` (real PE CodeView/RSDS <-> PDB verification + real-binary mismatched PDB rejection regression + Unicode/spaces smoke)
-  - `build_installer_windows.ps1` (Inno Setup 6)
-  - `test_installer_windows.ps1 -RunIsolationRegression` (clean install, Steinberg validator, ambiguous target refusal, legacy alpha valid/invalid/ambiguous/silent/rollback/migration, rollback on blocked file, HKCU pre-existing key refusal & isolated ephemeral-AppId preservation regression, uninstall & user-data/sibling preservation)
-  - Extracted-package Warehouse Plugin Test Bench (`--mode quick --perf-matrix`) + consolidated cross-platform performance report
+| CI Workflow / Job | Platform | Run / Job ID | Result | Key Evidence |
+| :--- | :---: | :--- | :---: | :--- |
+| `HYDRA Beta Candidate Distribution & Installer Pipeline` — Linux Distribution | `ubuntu-24.04` | `52037613115` / `160898636107` | **PASS (3m34s)** | 9 Node checks/self-tests, 8 CTests, Debug-config rejection, Linux tarball + Build ID symbols (`audit-stage` 30 files), 14-group `test_linux_installer.sh`, extracted Test Bench (`14/14 PASS`, `15,186` checked blocks, `0` non-finite) |
+| `HYDRA Beta Candidate Distribution & Installer Pipeline` — Windows Distribution | `windows-2022` | `52037613115` / `160898636405` | **PASS (4m00s)** | 9 Node checks/self-tests, Release `/MT` build + 8 CTests + `dumpbin`, PE/PDB RSDS+MSF70 exact match (`GUID=AF7629CE-C19D-760F-4C4C-44205044422E, Age=1`) + corrupted PDB rejection regression, ZIP (`audit-stage` 30 files) + Unicode/spaces smoke, Inno Setup 6 build, `test_installer_windows.ps1 -RunIsolationRegression` (all alpha migration + rollback + HKCU isolation tests), extracted Test Bench (`14/14 PASS`, `15,186` checked blocks, `0` non-finite) |
+| `HYDRA Beta Candidate Distribution & Installer Pipeline` — Consolidate Report | `ubuntu-24.04` | `52037613115` / `160900005711` | **PASS (12s)** | Consolidated cross-platform `HYDRA_PERFORMANCE_REPORT.md` (`PASS`, both Linux & Windows `15,186` checked blocks, `0` failed, `0` non-finite); uploaded under `HYDRA-PR-Verification-*` prefix (distinct from maintainer-approved beta candidates) |
+| `HYDRA Native VST3 Plugin CI` (Linux + Windows + Consolidate) | Linux + Windows | `52037613122` | **PASS** | Native VST3 build, CTests, Steinberg validator, and ZIP/tarball smoke on both platforms |
+| `Warehouse Plugin Test Bench` (Linux + Windows + Consolidate) | Linux + Windows | `52037613135` | **PASS** | Extracted-package Test Bench + visual parity on both platforms |
+| Existing Repo CI (`Core Equivalence`, `ESP32-S3`, `WASM`, `Warehouse UI`, `Listening Lab`, `Firmware Classic C`, `Web Build`) | Linux + Windows | PR #81 (`9838a7e`) | **PASS** | Zero regressions across DSP, WASM, ESP32-S3, and Web/Native UI |
 
 ### 3.3 Manual Desktop DAW Testing
 
@@ -111,26 +112,36 @@ Milestone **M3.3.1** audits and resolves every valid finding raised by CodeRabbi
 
 ---
 
-## 4. Updated Benchmark Highlights (Local Linux x64 Extracted Bundle)
+## 4. Updated Benchmark Highlights (CI Run `52037613115` + Local Linux VM)
 
-Captured on local `ubuntu-24.04` VM (`GCC 13.3.0`, `--mode quick --perf-matrix`, extracted `Warehouse-HYDRA-0.3.0-beta.1-Linux-x64.tar.gz`):
+Full 35-profile cross-platform tables are recorded in [`docs/release/HYDRA_PERFORMANCE_REPORT.md`](HYDRA_PERFORMANCE_REPORT.md).
 
-- **Checked Audio Blocks (`perf_checked_blocks`):** `15,186` (includes Freeze Sustain 1.2 s pre-roll, warmup, single-instance, sequential & parallel multi-instance blocks)
-- **Failed Audio Blocks (`perf_failed_blocks`):** `0`
-- **Non-Finite Samples (`perf_nan_inf_samples`):** `0` (`Left: 0`, `Right: 0`, `Affected Frames: 0`)
-- **Freeze Sustain (48 kHz / 128 samples, populated tape + verified sustain on silent input):** Mean `40.40 µs`, P95 `60.58 µs`, P99 `74.45 µs`, Max `82.29 µs`, Budget `1.51%`, RSS `44.3 MB`
-- **Init Preset (48 kHz / 128 samples, Editor Closed / Open):** Mean `47.77 µs` (`1.79%`) / `48.52 µs` (`1.82%`)
-- **Bypass (48 kHz / 128 samples):** Mean `0.45 µs` (`0.02%`)
-- **Combined Intensive (48 kHz / 128 samples, Editor Closed / Open):** Mean `51.27 µs` (`1.92%`) / `57.16 µs` (`2.14%`)
-- **Multi-Instance Parallel 8x (48 kHz / 128 samples):** Mean `645.14 µs` (`24.19%`), RSS `73.8 MB`
+### 4.1 Cross-Platform CI (`52037613115`, Commit `9838a7e`, Extracted Distribution Bundles)
 
-*(Methodological note: VM timings are for regression profiling only, not worst-case real-time guarantees on production DAW hardware; OS RSS does not prove RT allocation-freedom.)*
+| Metric / Scenario (48 kHz / 128 samples) | Linux x64 CI (`GCC 13.3.0`) | Windows x64 CI (`clang-cl 19.1.5`) |
+| :--- | ---: | ---: |
+| Checked Audio Blocks (`perf_checked_blocks`) | `15,186` | `15,186` |
+| Failed Audio Blocks (`perf_failed_blocks`) | `0` | `0` |
+| Non-Finite Samples (`perf_nan_inf_samples` / L / R / Frames) | `0` (`0` / `0` / `0`) | `0` (`0` / `0` / `0`) |
+| **Bypass** (Mean / Budget %) | `0.22 µs` (`0.01%`) | `0.15 µs` (`0.01%`) |
+| **Init Preset — Editor Closed** (Mean / P99 / Budget %) | `23.65 µs` / `31.61 µs` (`0.89%`) | `19.14 µs` / `22.70 µs` (`0.72%`) |
+| **Init Preset — Editor Open** (Mean / P99 / Budget %) | `23.94 µs` / `36.90 µs` (`0.90%`) | `26.01 µs` / `57.31 µs` (`0.97%`) |
+| **Freeze Sustain (populated 1.2 s pre-roll + verified sustain on silence)** (Mean / P99 / Budget %) | `20.63 µs` / `26.94 µs` (`0.77%`) | `16.92 µs` / `18.23 µs` (`0.63%`) |
+| **Combined Intensive — Editor Closed** (Mean / P99 / Budget %) | `23.58 µs` / `30.49 µs` (`0.88%`) | `18.57 µs` / `21.60 µs` (`0.70%`) |
+| **Combined Intensive — Editor Open** (Mean / P99 / Budget %) | `24.05 µs` / `37.24 µs` (`0.90%`) | `25.04 µs` / `54.02 µs` (`0.94%`) |
+| **Multi-Instance Parallel 8x** (Mean / Budget % / RSS) | `277.55 µs` (`10.41%`, `78.8 MB`) | `117.25 µs` (`4.40%`, `96.2 MB`) |
+
+### 4.2 Local Linux VM Verification (`ubuntu-24.04`, `GCC 13.3.0`)
+- Checked blocks: `15,186` | Failed blocks: `0` | Non-finite: `0` (`L=0, R=0, frames=0`)
+- Freeze Sustain (48k/128, populated tape + verified sustain): Mean `40.40 µs`, P99 `74.45 µs`, Budget `1.51%`, RSS `44.3 MB`
+
+*(Methodological note: CI/VM timings are for comparative profiling and regression detection only, not worst-case real-time guarantees on production DAW hardware; OS RSS does not prove RT allocation-freedom.)*
 
 ---
 
 ## 5. Installer & Migration Verification Evidence
 
-### Linux (`scripts/test_linux_installer.sh`, Executed Locally)
+### Linux (`scripts/test_linux_installer.sh`, Executed Locally & in CI Job `160898636107`)
 All 14 isolated sandbox groups passed in `/tmp/HYDRA Linux Install Sandbox *`:
 1. Relative paths, `..` traversal, `/`, symlinked `--dest`, symlinked target bundle refused.
 2. `--dry-run` verified read-only.
@@ -147,8 +158,15 @@ All 14 isolated sandbox groups passed in `/tmp/HYDRA Linux Install Sandbox *`:
 13. Custom `--dest` install, update, and uninstall isolated from default destination.
 14. Default `uninstall.sh --dry-run`, removal, idempotent re-run, and 100% preservation of presets, preferences, and sibling `Duna.vst3`.
 
-### Windows (`scripts/windows/test_installer_windows.ps1`)
-Executed on GitHub Actions `windows-2022` runner (not runnable on Linux VM; results recorded in Section 3.2 upon CI completion).
+### Windows (`scripts/windows/test_installer_windows.ps1`, Verified in CI Job `160898636405`)
+Executed on disposable `windows-2022` runner with `-RunIsolationRegression`:
+1. **Unrelated & Ambiguous Target Refusal:** Refused foreign folder and ambiguous target (`HYDRA.vst3\my_unknown_notes.txt`), preserving unknown files intact.
+2. **Clean Install & Complete Artifact Verification:** Verified binary, all 4 OFL fonts, all 5 third-party license texts inside `HYDRA.vst3\Contents\Resources\licenses\`, all 11 support-dir docs + `images\hydra_default_editor.png`, `unins000.exe` strictly outside bundle, and HKCU Installed Apps entry `[AppId={E4A1B3C2-7D8E-4F9A-B1C2-3D4E5F6A7B8C}]`.
+3. **Steinberg `validator.exe` on Installed Bundle:** **PASS** (47/47).
+4. **Reinstall, Blocked-File Rollback & Stale-File Upgrade Cleanup:** Confirmed zero duplicate bundles, automatic restore (`Restored previous HYDRA bundle`) on blocked-file error, and stale file cleanup on upgrade.
+5. **Legacy Alpha Migration (`Common Files\VST3\HYDRA.vst3`):** Verified unrecognized legacy refused, ambiguous legacy refused (preserving `user_notes.txt`), verified legacy refused in silent mode without `/MIGRATELEGACY=1`, verified legacy restored on blocked-file install failure, and verified legacy cleanly migrated and removed with `/MIGRATELEGACY=1` (zero duplicate FUIDs).
+6. **HKCU Registry Isolation Regression:** Seeded synthetic pre-existing production HKCU key; confirmed production-AppId test refused execution (`SAFETY REFUSAL`) without altering sentinel value, and isolated ephemeral-AppId installer (`{4AAAF198-D4A2-4DE4-857F-7C70493F90F6}`) completed full install/reinstall/upgrade/alpha-migration/uninstall suite while leaving the pre-existing production HKCU key 100% intact.
+7. **Silent Uninstall & User Data Preservation:** Removed HYDRA bundle, support dir, and own uninstall key while preserving fictitious user presets, preferences, and sibling `Duna.vst3`.
 
 ---
 

@@ -356,11 +356,15 @@ jobs:
           try {
             # Corrupt MSF header / replace with synthetic mismatched PDB via node and confirm exit != 0
             & node -e "const fs=require('fs'); const b=fs.readFileSync(process.argv[1]); b[0]^=0xff; fs.writeFileSync(process.argv[1], b);" $badPdb
+            if ($LASTEXITCODE -ne 0) { throw "Failed preparing corrupted test PDB" }
             & node scripts/verify_pe_pdb_match.mjs --pe $realBin --pdb $badPdb
-            if ($LASTEXITCODE -eq 0) { throw "verify_pe_pdb_match.mjs unexpectedly accepted a corrupted/mismatched PDB!" }
+            $badExit = $LASTEXITCODE
+            if ($badExit -eq 0) { throw "verify_pe_pdb_match.mjs unexpectedly accepted a corrupted/mismatched PDB!" }
+            Write-Host "[PDB-REGRESSION] PASS: verify_pe_pdb_match.mjs rejected corrupted/mismatched PDB (exit=$badExit)."
           } finally {
             Remove-Item -Force -ErrorAction SilentlyContinue $badPdb
           }
+          exit 0
 
       - name: Compile Windows x64 Inno Setup 6 installer
         shell: pwsh

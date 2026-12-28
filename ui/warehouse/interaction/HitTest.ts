@@ -15,6 +15,7 @@ export const MAX_HIT_REGIONS = 128;
 
 export class HitTestResult {
   public found: number = 0;
+  public regionIndex: number = -1;
   public shape: number = 0;
   public kind: number = 0;
   public targetId: number = 0;
@@ -94,6 +95,7 @@ export class HitRegionRegistry {
 
   public hitTest(px: number, py: number, out: HitTestResult): number {
     out.found = 0;
+    out.regionIndex = -1;
     out.shape = 0;
     out.kind = 0;
     out.targetId = 0;
@@ -108,6 +110,7 @@ export class HitRegionRegistry {
       }
       if (hit) {
         out.found = 1;
+        out.regionIndex = i;
         out.shape = s;
         out.kind = this.kind[i];
         out.targetId = this.targetId[i];

@@ -33,6 +33,7 @@ export interface WebUserPreferences {
 
 const STORAGE_KEY_PRESETS = 'hydra.userPresets.v1';
 const STORAGE_KEY_PREFS = 'hydra.preferences.v1';
+const STORAGE_KEY_CONTEXTUAL_HELP = 'hydra.contextualHelp.pref';
 const MAX_JSON_BYTES = 256 * 1024;
 
 function getSafeStorage(): Storage | null {
@@ -221,45 +222,132 @@ export class WebPresetStore {
     return this.presets;
   }
 
-  public loadPreferences(): WebUserPreferences {
-    const defaults: WebUserPreferences = {
+  private readLegacyPreferencesRaw(): {
+    uiScalePercent: number;
+    mixLock: boolean;
+    tempoLock: boolean;
+    animationPaused: boolean;
+    legacyContextualHelp?: boolean;
+  } {
+    const out: {
+      uiScalePercent: number;
+      mixLock: boolean;
+      tempoLock: boolean;
+      animationPaused: boolean;
+      legacyContextualHelp?: boolean;
+    } = {
       uiScalePercent: 100,
       mixLock: false,
       tempoLock: false,
       animationPaused: false,
-      contextualHelp: true,
     };
-    if (!this.storage) return defaults;
+    if (!this.storage) return out;
     try {
       const raw = this.storage.getItem(STORAGE_KEY_PREFS);
-      if (!raw) return defaults;
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      return {
-        uiScalePercent: sanitizeUiScalePercent(Number(parsed.uiScalePercent ?? 100)),
-        mixLock: Boolean(parsed.mixLock),
-        tempoLock: Boolean(parsed.tempoLock),
-        animationPaused: Boolean(parsed.animationPaused),
-        contextualHelp: parsed.contextualHelp !== false,
-      };
+      if (!raw) return out;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out;
+      const obj = parsed as Record<string, unknown>;
+      if (typeof obj.uiScalePercent === 'number' && Number.isFinite(obj.uiScalePercent)) {
+        out.uiScalePercent = sanitizeUiScalePercent(obj.uiScalePercent);
+      }
+      if (typeof obj.mixLock === 'boolean') out.mixLock = obj.mixLock;
+      if (typeof obj.tempoLock === 'boolean') out.tempoLock = obj.tempoLock;
+      if (typeof obj.animationPaused === 'boolean') out.animationPaused = obj.animationPaused;
+      if (typeof obj.contextualHelp === 'boolean') {
+        out.legacyContextualHelp = obj.contextualHelp;
+      }
     } catch {
-      return defaults;
+      // Fall back safely to defaults on corrupt JSON or unavailable storage
+    }
+    return out;
+  }
+
+  private readContextualHelpOverride(): boolean | undefined {
+    if (!this.storage) return undefined;
+    try {
+      const raw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+      if (raw === null || raw === undefined) return undefined;
+      const clean = raw.trim().toLowerCase();
+      if (clean === '1' || clean === 'true') return true;
+      if (clean === '0' || clean === 'false') return false;
+      // Support JSON object format if ever written as JSON
+      const parsed = JSON.parse(raw) as unknown;
+      if (typeof parsed === 'boolean') return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const obj = parsed as Record<string, unknown>;
+        if (typeof obj.contextualHelp === 'boolean') return obj.contextualHelp;
+      }
+    } catch {
+      // Ignore corrupt override; caller falls back safely to default true
+    }
+    return undefined;
+  }
+
+  public loadPreferences(): WebUserPreferences {
+    const legacy = this.readLegacyPreferencesRaw();
+    const independentHelp = this.readContextualHelpOverride();
+    const contextualHelp =
+      independentHelp !== undefined
+        ? independentHelp
+        : legacy.legacyContextualHelp !== undefined
+        ? legacy.legacyContextualHelp
+        : true;
+    return {
+      uiScalePercent: legacy.uiScalePercent,
+      mixLock: legacy.mixLock,
+      tempoLock: legacy.tempoLock,
+      animationPaused: legacy.animationPaused,
+      contextualHelp,
+    };
+  }
+
+  public updatePreferences(patch: Partial<WebUserPreferences>): boolean {
+    if (!this.storage) return false;
+    const touchesLegacy =
+      patch.uiScalePercent !== undefined ||
+      patch.mixLock !== undefined ||
+      patch.tempoLock !== undefined ||
+      patch.animationPaused !== undefined;
+    const touchesHelp = patch.contextualHelp !== undefined;
+    if (!touchesLegacy && !touchesHelp) return true;
+
+    try {
+      if (touchesLegacy) {
+        const current = this.readLegacyPreferencesRaw();
+        // Preserve any M3.3.2 contextualHelp value in its independent key before updating v1 record
+        if (!touchesHelp && current.legacyContextualHelp !== undefined && this.readContextualHelpOverride() === undefined) {
+          this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, current.legacyContextualHelp ? '1' : '0');
+        }
+        const merged = {
+          uiScalePercent:
+            patch.uiScalePercent !== undefined
+              ? sanitizeUiScalePercent(patch.uiScalePercent)
+              : current.uiScalePercent,
+          mixLock: patch.mixLock !== undefined ? Boolean(patch.mixLock) : current.mixLock,
+          tempoLock: patch.tempoLock !== undefined ? Boolean(patch.tempoLock) : current.tempoLock,
+          animationPaused:
+            patch.animationPaused !== undefined ? Boolean(patch.animationPaused) : current.animationPaused,
+        };
+        this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(merged));
+      }
+      if (touchesHelp) {
+        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, patch.contextualHelp ? '1' : '0');
+      }
+      return true;
+    } catch {
+      return false;
     }
   }
 
-  public savePreferences(prefs: WebUserPreferences): void {
-    if (!this.storage) return;
-    try {
-      const clean: WebUserPreferences = {
-        uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
-        mixLock: Boolean(prefs.mixLock),
-        tempoLock: Boolean(prefs.tempoLock),
-        animationPaused: Boolean(prefs.animationPaused),
-        contextualHelp: prefs.contextualHelp !== false,
-      };
-      this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(clean));
-    } catch {
-      // Ignore quota / sandbox errors safely
-    }
+  public savePreferences(prefs: WebUserPreferences): boolean {
+    return this.updatePreferences({
+      uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
+      mixLock: Boolean(prefs.mixLock),
+      tempoLock: Boolean(prefs.tempoLock),
+      animationPaused: Boolean(prefs.animationPaused),
+      contextualHelp: prefs.contextualHelp !== false,
+    });
   }
 
   private loadPresetsFromStorage(): void {

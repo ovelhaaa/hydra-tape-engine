@@ -44,6 +44,7 @@ import {
   sanitizeDownloadFilename,
   serializePortablePresetJson,
   WebPresetStore,
+  WebUserPreferences,
 } from './WebPresetStore';
 
 export interface HydraTransportTelemetry {
@@ -402,14 +403,26 @@ export class HydraWebBridge {
           const tempoLock = (idA & 2) !== 0;
           const animationPaused = (idA & 4) !== 0;
           const contextualHelp = (idA & 8) === 0;
-          this.presetStore.savePreferences({
-            uiScalePercent: idB,
-            mixLock,
-            tempoLock,
-            animationPaused,
-            contextualHelp,
-          });
-          this.hooks.onAnimationPausedChanged?.(animationPaused);
+          const rawMask = (idA >>> 8) & 31;
+          const changedMask = rawMask !== 0 ? rawMask : 31;
+          const patch: Partial<WebUserPreferences> = {};
+          if ((changedMask & 1) !== 0) patch.mixLock = mixLock;
+          if ((changedMask & 2) !== 0) patch.tempoLock = tempoLock;
+          if ((changedMask & 4) !== 0) patch.animationPaused = animationPaused;
+          if ((changedMask & 8) !== 0) patch.contextualHelp = contextualHelp;
+          if ((changedMask & 16) !== 0) patch.uiScalePercent = idB;
+          const saved = this.presetStore.updatePreferences(patch);
+          if (saved) {
+            this.editor.setPreferenceStatus('', 0);
+          } else {
+            this.editor.setPreferenceStatus(
+              'Preference applied for this session only. Unable to save settings.',
+              1
+            );
+          }
+          if ((changedMask & 4) !== 0) {
+            this.hooks.onAnimationPausedChanged?.(animationPaused);
+          }
         }
       }
     } finally {

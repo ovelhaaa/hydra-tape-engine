@@ -242,7 +242,15 @@ bool HydraNativeView::removed(VSTGUI::CView* parent) {
 
 void HydraNativeView::onMouseDownEvent(VSTGUI::MouseDownEvent& event) {
   if (!editor_.isInitialized()) return;
-  if (!event.buttonState.isLeft()) return;
+  if (!event.buttonState.isLeft()) {
+    const bool wasVisible = editor_.dismissTooltip();
+    syncTooltipTimerState();
+    if (wasVisible) {
+      editor_.renderFrame();
+      invalid();
+    }
+    return;
+  }
 
   double lx = 0.0;
   double ly = 0.0;
@@ -261,9 +269,8 @@ void HydraNativeView::onMouseDownEvent(VSTGUI::MouseDownEvent& event) {
     syncAnimationTimerState();
     invalid();
     event.consumed = true;
-  } else {
-    syncTooltipTimerState();
   }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::onMouseMoveEvent(VSTGUI::MouseMoveEvent& event) {
@@ -403,7 +410,15 @@ void HydraNativeView::onKeyboardEvent(VSTGUI::KeyboardEvent& event) {
       break;
   }
 
-  if (keyCode == 0 && charCode == 0) return;
+  if (keyCode == 0 && charCode == 0) {
+    const bool wasVisible = editor_.dismissTooltip();
+    syncTooltipTimerState();
+    if (wasVisible) {
+      editor_.renderFrame();
+      invalid();
+    }
+    return;
+  }
 
   const bool wasVisible = editor_.isTooltipVisible();
   if (editor_.keyDown(keyCode, charCode, keyMods)) {
@@ -414,9 +429,9 @@ void HydraNativeView::onKeyboardEvent(VSTGUI::KeyboardEvent& event) {
     event.consumed = true;
   } else if (wasVisible && !editor_.isTooltipVisible()) {
     editor_.renderFrame();
-    syncTooltipTimerState();
     invalid();
   }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::looseFocus() {

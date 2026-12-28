@@ -27,6 +27,7 @@ import {
   HIT_PRESET_DISPLAY,
   HIT_PRESET_NEXT,
   HIT_PRESET_PREV,
+  HIT_PRESET_ROW,
   HIT_PRESET_SEARCH,
   HIT_REDO,
   HIT_SCALE_OPTION,
@@ -36,13 +37,19 @@ import {
   HIT_TAP_BUTTON,
   HIT_TOGGLE,
   HIT_UNDO,
+  PRESET_ACT_CANCEL_DEL,
+  PRESET_ACT_CANCEL_TEXT,
   PRESET_ACT_CLOSE,
+  PRESET_ACT_COMMIT_TEXT,
+  PRESET_ACT_CONFIRM_DEL,
   PRESET_ACT_DELETE,
   PRESET_ACT_EXPORT,
   PRESET_ACT_IMPORT,
   PRESET_ACT_RENAME,
   PRESET_ACT_SAVE,
   PRESET_ACT_SAVE_AS,
+  PRESET_ACT_SCROLL_DOWN,
+  PRESET_ACT_SCROLL_UP,
 } from '../editor/HydraLayout';
 import { HydraEditorState } from './HydraEditorState';
 import {
@@ -455,12 +462,20 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
   }
 
   if (paramId === HYDRA_PARAM_FEEDBACK) {
-    if (!delayOn) {
+    if (warpOn && freezeOn) {
       return setHelp(
         out,
         desc.stableId,
         desc.title,
-        'Controls echo regeneration. Enable Echo Relay to engage the feedback loop.'
+        'Freeze pauses tape writes, and Warp uses Warp Feedback (WRP FB) instead of standard Feedback.'
+      );
+    }
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Warp uses Warp Feedback (WRP FB) instead of standard Feedback. Turn on Echo Relay to hear Warp.'
       );
     }
     if (warpOn) {
@@ -471,12 +486,28 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
         'Warp is active: use Warp Feedback (WRP FB) to control repeats in Warp mode.'
       );
     }
+    if (freezeOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Freeze pauses tape writes, and Echo Relay is off. Turn on Echo Relay to hear frozen audio.'
+      );
+    }
     if (freezeOn) {
       return setHelp(
         out,
         desc.stableId,
         desc.title,
-        'Freeze is active: tape buffer recording is paused until Freeze is turned off.'
+        'Freeze is active: tape buffer recording and feedback writes are paused until Freeze is turned off.'
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Controls echo regeneration. Turn on Echo Relay to engage the feedback loop.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
@@ -496,19 +527,35 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
         out,
         desc.stableId,
         desc.title,
-        'Tracks host DAW tempo during playback. Manual edits override until host tempo changes.'
+        'Following host DAW tempo during playback. Manual edits apply until host tempo changes.'
+      );
+    }
+    if (gridSyncOn || (reverseOn && reverseMode === 0)) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Manual tempo (30-300 BPM) driving active sync while host DAW transport is stopped.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
   }
 
   if (paramId === HYDRA_PARAM_FREEZE) {
+    if (freezeOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Active: tape recording is paused. Turn on Echo Relay to hear the frozen loop.'
+      );
+    }
     if (freezeOn) {
       return setHelp(
         out,
         desc.stableId,
         desc.title,
-        'Active: recording and feedback writes are paused so captured tape audio loops continuously.'
+        'Active: recording and feedback writes are paused while captured tape audio loops.'
       );
     }
     if (!delayOn) {
@@ -516,7 +563,7 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
         out,
         desc.stableId,
         desc.title,
-        'Holds the captured tape buffer in a loop. Enable Echo Relay to hear frozen repeats.'
+        'Holds the captured tape buffer in a loop. Turn on Echo Relay to hear frozen repeats.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
@@ -548,7 +595,15 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
         out,
         desc.stableId,
         desc.title,
-        'Overridden while Warp is active. Disable Warp to hear Reverse playback.'
+        'Overridden while Warp is active. Turn off Warp to hear Reverse playback.'
+      );
+    }
+    if (reverseOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Reverse is enabled. Turn on Echo Relay to hear the reversed echoes.'
       );
     }
     if (!delayOn) {
@@ -556,37 +611,77 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
         out,
         desc.stableId,
         desc.title,
-        'Plays delayed echoes backwards. Enable Echo Relay to hear Reverse echoes.'
+        'Plays delayed echoes backwards. Turn on Echo Relay to hear Reverse echoes.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
   }
 
   if (paramId === HYDRA_PARAM_REVERSE_SMEAR) {
-    if (!reverseOn || warpOn || !delayOn) {
+    if (warpOn) {
       return setHelp(
         out,
         desc.stableId,
         desc.title,
-        'Adds allpass diffusion to soften Reverse slice edges when Reverse is active.'
+        'Reverse is overridden while Warp is active. Turn off Warp to hear Pitch Smear.'
+      );
+    }
+    if (reverseOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Reverse is enabled. Turn on Echo Relay to hear Pitch Smear.'
+      );
+    }
+    if (!reverseOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Adds allpass diffusion during Reverse playback. Enable Reverse and Echo Relay to hear it.'
+      );
+    }
+    if (!reverseOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Adds allpass diffusion during Reverse playback. Enable Reverse to hear it.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
   }
 
   if (paramId === HYDRA_PARAM_WARP_ACTIVE) {
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Warp is enabled and suppresses short Tape Mix texture. Turn on Echo Relay to hear the warped echoes.'
+      );
+    }
     if (!delayOn) {
       return setHelp(
         out,
         desc.stableId,
         desc.title,
-        'Engages granular Warp playback and suppresses Tape Mix texture. Enable Echo Relay to hear it.'
+        'Engages granular Warp playback and suppresses Tape Mix texture. Turn on Echo Relay to hear warped echoes.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
   }
 
   if (paramId === HYDRA_PARAM_WARP_FEEDBACK) {
+    if (freezeOn && warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Freeze pauses Warp feedback writes, and Echo Relay is off. Turn on Echo Relay to hear frozen audio.'
+      );
+    }
     if (freezeOn) {
       return setHelp(
         out,
@@ -595,29 +690,63 @@ function resolveParamHelp(state: HydraEditorState, paramId: number, out: HydraHe
         'Freeze is active: Warp feedback writes are paused until Freeze is turned off.'
       );
     }
-    if (!warpOn || !delayOn) {
+    if (warpOn && !delayOn) {
       return setHelp(
         out,
         desc.stableId,
         desc.title,
-        'Controls Warp loop feedback for cascading pitch trails when Warp and Echo Relay are active.'
+        'Warp is enabled. Turn on Echo Relay to hear Warp feedback trails.'
+      );
+    }
+    if (!warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Controls Warp loop feedback for cascading pitch trails. Enable Warp and Echo Relay to hear it.'
+      );
+    }
+    if (!warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        'Controls Warp loop feedback for cascading pitch trails. Enable Warp to hear it.'
       );
     }
     return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
   }
 
   if (
-    (paramId === HYDRA_PARAM_WARP_SPEED ||
-      paramId === HYDRA_PARAM_WARP_GRAIN_MS ||
-      paramId === HYDRA_PARAM_WARP_STEREO) &&
-    (!warpOn || !delayOn)
+    paramId === HYDRA_PARAM_WARP_SPEED ||
+    paramId === HYDRA_PARAM_WARP_GRAIN_MS ||
+    paramId === HYDRA_PARAM_WARP_STEREO
   ) {
-    return setHelp(
-      out,
-      desc.stableId,
-      desc.title,
-      desc.defaultBody + ' Enable Warp to hear this control.'
-    );
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        desc.defaultBody + ' Warp is enabled. Turn on Echo Relay to hear this control.'
+      );
+    }
+    if (!warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        desc.defaultBody + ' Enable Warp and Echo Relay to hear this control.'
+      );
+    }
+    if (!warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        desc.defaultBody + ' Enable Warp to hear this control.'
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
   }
 
   if (
@@ -707,78 +836,68 @@ export function resolveHydraHelp(
   }
 
   if (kind === HIT_ENUM_OPTION) {
+    const delayOn = state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
+    const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
+    const reverseOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
+
     if (targetId === HYDRA_PARAM_REVERSE_MODE) {
+      let id = 'enum.reverseMode.2';
+      let title = 'LEGACY REVERSE';
+      let body = 'Uses classic single-head reverse playback following Head 3 timing.';
       if (aux === 0) {
-        return setHelp(
-          out,
-          'enum.reverseMode.0',
-          'RHYTHMIC REVERSE',
-          'Locks Reverse slice length to BPM and the selected musical Division.'
-        );
+        id = 'enum.reverseMode.0';
+        title = 'RHYTHMIC REVERSE';
+        body = 'Locks Reverse slice length to BPM and the selected musical Division.';
+      } else if (aux === 1) {
+        id = 'enum.reverseMode.1';
+        title = 'FREE TIME REVERSE';
+        body = 'Sets Reverse slice length directly from the TIME knob (10-2000 ms).';
       }
-      if (aux === 1) {
-        return setHelp(
-          out,
-          'enum.reverseMode.1',
-          'FREE TIME REVERSE',
-          'Sets Reverse slice length directly from the TIME knob (10-2000 ms).'
-        );
+      if (warpOn) {
+        body = body + ' Reverse is overridden while Warp is active.';
+      } else if (reverseOn && !delayOn) {
+        body = body + ' Turn on Echo Relay to hear Reverse.';
       }
-      return setHelp(
-        out,
-        'enum.reverseMode.2',
-        'LEGACY REVERSE',
-        'Uses classic single-head reverse playback following Head 3 timing.'
-      );
+      return setHelp(out, id, title, body);
     }
     if (targetId === HYDRA_PARAM_REVERSE_DIVISION) {
       const reverseMode = Math.round(state.getParam(HYDRA_PARAM_REVERSE_MODE));
-      if (reverseMode !== 0) {
-        return setHelp(
-          out,
-          'param.reverseDivision',
-          'REVERSE DIVISION',
-          'Selects the musical note division used when Reverse Timing Mode is set to Rhythmic.'
-        );
+      let body =
+        reverseMode !== 0
+          ? 'Selects the musical note division used when Reverse Timing Mode is set to Rhythmic.'
+          : 'Sets the musical note division for Reverse windows synced to BPM.';
+      if (warpOn) {
+        body = body + ' Reverse is overridden while Warp is active.';
+      } else if (reverseOn && !delayOn) {
+        body = body + ' Turn on Echo Relay to hear Reverse.';
       }
-      return setHelp(
-        out,
-        'param.reverseDivision',
-        'REVERSE DIVISION',
-        'Sets the musical note division for Reverse windows synced to BPM.'
-      );
+      return setHelp(out, 'param.reverseDivision', 'REVERSE DIVISION', body);
     }
     if (targetId === HYDRA_PARAM_WARP_MODE) {
+      let id = 'enum.warpMode.3';
+      let title = '2-TAP RAW';
+      let body = 'Dual Warp taps with stepped integer reads for coarse granular shimmer.';
       if (aux === 0) {
-        return setHelp(
-          out,
-          'enum.warpMode.0',
-          '2-TAP SMOOTH',
-          'Dual crossfaded Warp taps with smooth interpolation for lush pitch textures.'
-        );
+        id = 'enum.warpMode.0';
+        title = '2-TAP SMOOTH';
+        body = 'Dual crossfaded Warp taps with smooth interpolation for lush pitch textures.';
+      } else if (aux === 1) {
+        id = 'enum.warpMode.1';
+        title = '1-TAP SMOOTH';
+        body = 'Single de-clicked Warp tap with smooth interpolation and rhythmic grain stepping.';
+      } else if (aux === 2) {
+        id = 'enum.warpMode.2';
+        title = '1-TAP RAW';
+        body = 'Single Warp tap with stepped integer reads for gritty lo-fi artifacts.';
       }
-      if (aux === 1) {
-        return setHelp(
-          out,
-          'enum.warpMode.1',
-          '1-TAP SMOOTH',
-          'Single de-clicked Warp tap with smooth interpolation and rhythmic grain stepping.'
-        );
+      if (warpOn && !delayOn) {
+        body = body + ' Warp is enabled. Turn on Echo Relay to hear it.';
+      } else if (!warpOn && !delayOn) {
+        body = body + ' Enable Warp and Echo Relay to hear it.';
+      } else if (!warpOn) {
+        body = body + ' Enable Warp to hear it.';
       }
-      if (aux === 2) {
-        return setHelp(
-          out,
-          'enum.warpMode.2',
-          '1-TAP RAW',
-          'Single Warp tap with stepped integer reads for gritty lo-fi artifacts.'
-        );
-      }
-      return setHelp(
-        out,
-        'enum.warpMode.3',
-        '2-TAP RAW',
-        'Dual Warp taps with stepped integer reads for coarse granular shimmer.'
-      );
+      return setHelp(out, id, title, body);
     }
     return resolveParamHelp(state, targetId, out);
   }
@@ -1020,6 +1139,26 @@ export function resolveHydraHelp(
     );
   }
 
+  if (kind === HIT_PRESET_ROW) {
+    if (aux === 0) {
+      return setHelp(
+        out,
+        'ui.browser.factoryRow',
+        'FACTORY PRESET',
+        'Loads this factory preset while respecting active parameter locks.'
+      );
+    }
+    if (aux === 1) {
+      return setHelp(
+        out,
+        'ui.browser.userRow',
+        'USER PRESET',
+        'Loads this saved user preset while respecting active parameter locks.'
+      );
+    }
+    return clearHelp(out);
+  }
+
   if (kind === HIT_PRESET_ACTION) {
     if (aux === PRESET_ACT_SAVE) {
       return setHelp(
@@ -1067,6 +1206,54 @@ export function resolveHydraHelp(
         'ui.browser.delete',
         'DELETE PRESET',
         'Removes this User preset from your library after confirmation.'
+      );
+    }
+    if (aux === PRESET_ACT_CONFIRM_DEL) {
+      return setHelp(
+        out,
+        'ui.browser.confirmDelete',
+        'CONFIRM DELETE',
+        'Permanently removes this user preset from your library.'
+      );
+    }
+    if (aux === PRESET_ACT_CANCEL_DEL) {
+      return setHelp(
+        out,
+        'ui.browser.cancelDelete',
+        'KEEP PRESET',
+        'Cancels deletion and keeps this user preset unchanged.'
+      );
+    }
+    if (aux === PRESET_ACT_COMMIT_TEXT) {
+      return setHelp(
+        out,
+        'ui.browser.confirmName',
+        'CONFIRM NAME',
+        'Saves the entered preset name and closes the prompt.'
+      );
+    }
+    if (aux === PRESET_ACT_CANCEL_TEXT) {
+      return setHelp(
+        out,
+        'ui.browser.cancelEdit',
+        'CANCEL EDIT',
+        'Cancels preset naming without modifying your library.'
+      );
+    }
+    if (aux === PRESET_ACT_SCROLL_UP) {
+      return setHelp(
+        out,
+        'ui.browser.scrollUp',
+        'SCROLL UP',
+        'Scrolls the preset list upward.'
+      );
+    }
+    if (aux === PRESET_ACT_SCROLL_DOWN) {
+      return setHelp(
+        out,
+        'ui.browser.scrollDown',
+        'SCROLL DOWN',
+        'Scrolls the preset list downward.'
       );
     }
     if (aux === PRESET_ACT_CLOSE) {

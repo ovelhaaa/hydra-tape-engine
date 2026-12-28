@@ -324,9 +324,14 @@ export function mountWarehouseEditor(
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.preventDefault();
     clearTooltipTimer();
+    if (e.button !== 0 && e.pointerType === 'mouse') {
+      if (editor.dismissTooltip() !== 0) {
+        paintNow();
+      }
+      return;
+    }
+    e.preventDefault();
     try {
       canvas.focus({ preventScroll: true });
     } catch {
@@ -354,11 +359,13 @@ export function mountWarehouseEditor(
     const prevPendingKind = editor.state.tooltip.targetKind;
     const prevPendingId = editor.state.tooltip.targetId;
     const prevPendingAux = editor.state.tooltip.targetAux;
+    const prevPendingRegion = editor.state.tooltip.targetRegionIndex;
     const changed = editor.onPointerMove(lx, ly, readModifiers(e), performance.now());
     const targetSwitched =
       editor.state.tooltip.targetKind !== prevPendingKind ||
       editor.state.tooltip.targetId !== prevPendingId ||
-      editor.state.tooltip.targetAux !== prevPendingAux;
+      editor.state.tooltip.targetAux !== prevPendingAux ||
+      editor.state.tooltip.targetRegionIndex !== prevPendingRegion;
     if (targetSwitched || editor.state.tooltip.pending === 0) {
       clearTooltipTimer();
     }
@@ -429,9 +436,14 @@ export function mountWarehouseEditor(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const { keyCode, charCode } = translateKeyEvent(e);
-    if (keyCode === 0 && charCode === 0) return;
     clearTooltipTimer();
+    const { keyCode, charCode } = translateKeyEvent(e);
+    if (keyCode === 0 && charCode === 0) {
+      if (editor.dismissTooltip() !== 0) {
+        paintNow();
+      }
+      return;
+    }
     const consumed = editor.onKeyDown(keyCode, charCode, readKeyModifiers(e));
     if (consumed !== 0) {
       e.preventDefault();

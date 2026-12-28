@@ -24,7 +24,7 @@ Every control label, tooltip description, and manual statement was audited direc
 
 | Area Audited | Canonical Implementation Verified | Audit Finding & Action Taken |
 | :--- | :--- | :--- |
-| **`TAPE MIX` (`dryWet`, ID 14) & `ECHO LVL` (`delayWet`, ID 15)** | `tape_core.cpp`: `textureWetGain = dryWet * 0.01f`, `dryGain = 1.0f - textureWetGain`, `delayWetGain = delayWet * 0.01f`; `textureSig = (textureGain > 0 && !warpActive) ? readTapeAt(200 + mod) : 0`; `tapeSig = textureSig * textureGain + delaySig * delayGain`; `out = outputLimiter(input * dryGain + tapeOutput)`. | Confirmed completely independent paths. Renamed visual label `MIX` -> `TAPE MIX`. Preserved `dryWet`/`delayWet` keys, numeric IDs `14`/`15`, and VST3 automation names **`Texture Mix`** and **`Echo Level`**. |
+| **`TAPE MIX` (`dryWet`, ID 14) & `ECHO LVL` (`delayWet`, ID 15)** | `tape_core.cpp`: `textureWetGain = dryWet * 0.01f`, `dryGain = 1.0f - textureWetGain`, `delayWetGain = delayWet * 0.01f`; `textureSig = (textureGain > 0 && !warpActive) ? readTapeAt(200 + mod) : 0`; `tapeSig = textureSig * textureGain + delaySig * delayGain`; `out = outputLimiter(input * dryGain + tapeOutput)`. Note: when Warp is off and feedback is active, the default feedback loop taps `tapeSig`, so `TAPE MIX` and `ECHO LVL` share that feedback tap while remaining independent output mix controls. | Confirmed independent direct-mix controls (`dryWet` vs `delayWet`) and documented shared feedback tap when Warp is off. Renamed visual label `MIX` -> `TAPE MIX`. Preserved `dryWet`/`delayWet` keys, numeric IDs `14`/`15`, and VST3 automation names **`Texture Mix`** and **`Echo Level`**. |
 | **`WARP` (`warpActive`, ID 30)** | `tape_core.cpp`: When `warpActive` is enabled, Warp overrides Reverse and suppresses the short ~200-sample modulated tape texture read (`!warpActive`). | Confirmed. Added live contextual tooltip override on `TAPE MIX`, `TIME`, `FEEDBACK`, `REVERSE`, and playback heads when Warp is active. |
 | **`TEMPO LOCK` (`tempoLock`)** | `HydraEditorState.ts` (`recallPresetValues`): Preserves **`BPM` (17)**, **`MUSICAL GRID SYNC` (18)**, and **`REV DIV` (37)** during preset recall — does **not** lock `TIME` (12). | **Discrepancy corrected:** `docs/user/USER_MANUAL.md` previously claimed Tempo Lock locked `BPM` and `TIME`. Updated manual and tooltip copy to reflect the real locked parameters. |
 | **`DAMPING` (`springDamping`, ID 27)** | `tape_core.cpp`: `dampFreq = 1500.0f + springDampMod * 3000.0f; springLPF.setLowpass(fs, dampFreq, 0.5f)`. | **Discrepancy corrected:** Higher values open the spring tank lowpass cutoff (`1.5–4.5 kHz`, brighter tail); lower values damp more highs. Updated tooltip and manual accurately. |
@@ -96,27 +96,29 @@ All interactive controls outside IDs `0–37` also have verified entries in `Hyd
 
 ## 4. Context-Sensitive Descriptions Table
 
-| Control | Live Mode / Condition | Contextual Description Shown |
+*(Note: M3.3.3 refined multi-mode precedence and Warp + Echo Relay OFF copy further; see `docs/release/HYDRA_M333_RESULTS.md` for the stabilized table.)*
+
+| Control | Live Mode / Condition (in precedence order) | Contextual Description Shown |
 | :--- | :--- | :--- |
 | **TAPE MIX** | `WARP` is ON | `Controls the dry signal level. Warp suppresses the short tape texture path.` |
 | **ECHO LVL** | `ECHO RELAY` is OFF | `Sets the echo output level. Enable Echo Relay to hear the repeats.` |
-| **TIME** | `WARP` is ON | `Base delay time. Warp currently overrides standard delay timing with Grain and Warp Speed.` |
-| **TIME** | `ECHO RELAY` is OFF | `Sets the base delay time (10-2000 ms). Enable Echo Relay to hear the repeats.` |
+| **TIME** | `ECHO RELAY` is OFF | `Sets the base delay time (10-2000 ms). Enable Echo Relay to hear echoes.` |
+| **TIME** | `WARP` is ON | `Warp is active: Grain and Warp Speed control timing instead of standard delay Time.` |
 | **TIME** | `REVERSE` ON & `REV MODE = RHYTHMIC` | `Reverse Rhythmic mode follows BPM and Division instead of delay Time.` |
-| **TIME** | `REVERSE` ON & `REV MODE = FREE TIME` | `Sets the Reverse slice length directly (10-2000 ms) in Free Time mode.` |
-| **TIME** | `MUSICAL GRID SYNC` is ON | `Grid Sync is active: playback head times follow BPM divisions (1/8T, 1/8., 1/4) instead of TIME.` |
-| **BPM** | `tapStatus == 2` (Tap locked) | `Tempo is locked to Tap Tempo. Adjust BPM or tap again to update rhythmic sync.` |
-| **BPM** | `transportPlaying == 1` (Host sync) | `Follows the host DAW tempo when available. Turn manually to override until host BPM changes.` |
-| **FEEDBACK** | `FREEZE` is ON | `Freeze is active: new input and feedback writes to the tape buffer are paused.` |
-| **FEEDBACK** | `WARP` is ON | `Standard echo feedback. Warp uses its own WRP FB control on the WARP tab.` |
-| **FEEDBACK** | `ECHO RELAY` is OFF | `Controls echo repeat regeneration. Enable Echo Relay to hear the repeats.` |
-| **FREEZE** | `FREEZE` is ON | `Active: tape recording and feedback are halted while captured audio loops. Dry input still plays.` |
-| **ECHO RELAY** | `WARP` is ON | `Switches the echo path on or off. Warp is active, so short tape texture is suppressed.` |
-| **REVERSE** | `WARP` is ON | `Reverse playback is overridden while Warp is active. Turn Warp off to hear Reverse.` |
+| **TIME** | `REVERSE` ON & `REV MODE = FREE TIME` | `Sets the free-running Reverse slice length (10-2000 ms).` |
+| **TIME** | `MUSICAL GRID SYNC` is ON | `Musical Grid Sync is active: playback heads follow BPM divisions instead of Time.` |
+| **BPM** | `tapStatus == 2` (Tap locked) | `Tempo is locked to Tap Tempo (30-300 BPM). Adjust BPM or tap again to update.` |
+| **BPM** | `transportPlaying == 1` (Host sync) | `Following host DAW tempo during playback. Manual edits apply until host tempo changes.` |
+| **FEEDBACK** | `WARP` ON & `FREEZE` ON | `Freeze pauses tape writes, and Warp uses Warp Feedback (WRP FB) instead of standard Feedback.` |
+| **FEEDBACK** | `WARP` ON (with/without `ECHO RELAY`) | `Warp is active: use Warp Feedback (WRP FB) to control repeats in Warp mode.` (or notes Echo Relay when off) |
+| **FEEDBACK** | `FREEZE` ON (with/without `ECHO RELAY`) | `Freeze is active: tape buffer recording and feedback writes are paused until Freeze is turned off.` (or notes Echo Relay when off) |
+| **FEEDBACK** | `ECHO RELAY` is OFF | `Controls echo regeneration. Turn on Echo Relay to engage the feedback loop.` |
+| **FREEZE** | `FREEZE` ON (with/without `ECHO RELAY`) | `Active: recording and feedback writes are paused while captured tape audio loops.` (or notes Echo Relay when off) |
+| **REVERSE** | `WARP` is ON | `Overridden while Warp is active. Turn off Warp to hear Reverse playback.` |
 | **HEAD 1/2/3** | `WARP` ON / `ECHO RELAY` OFF / `GRID SYNC` ON | Adapts dynamically to indicate Warp bypass, Echo Relay off, or BPM division (`1/8T`, `1/8.`, `1/4`). |
 | **TAPE MIX LOCK** | Locked vs Unlocked | Explains exact lock status and that `TAPE MIX` (`dryWet`) is preserved across preset recalls. |
 | **TEMPO LOCK** | Locked vs Unlocked | Explains exact lock status and that `BPM`, `Musical Grid Sync`, and `Reverse Division` are preserved across preset recalls. |
-| **WARP / SPRING / REVERSE sub-controls** | Parent stage OFF | Appends clear hint (`Enable Warp / Spring Reverb / Reverse to hear this control.`). |
+| **WARP / SPRING / REVERSE sub-controls** | Parent stage or `ECHO RELAY` OFF | Explicitly distinguishes disabled `Warp` / `Reverse` / `Spring` vs disabled `Echo Relay`. |
 
 ---
 

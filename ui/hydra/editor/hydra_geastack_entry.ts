@@ -150,6 +150,12 @@ export class HydraUiNativeApi {
     return 1;
   }
 
+  public hydra_ui_dismiss_tooltip(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.dismissTooltip();
+  }
+
   public hydra_ui_get_slot_param(slot: number, abSlot: number, paramId: number): number {
     const ed = this.getSlot(slot);
     if (ed === null) return 0.0;
@@ -228,6 +234,7 @@ export class HydraUiNativeApi {
     if (f === 21) return Math.round(st.tooltip.lastBoxY);
     if (f === 22) return Math.round(st.tooltip.lastBoxW);
     if (f === 23) return Math.round(st.tooltip.lastBoxH);
+    if (f === 24) return st.prefSaveFailed;
     return 0;
   }
 
@@ -569,6 +576,8 @@ export const HYDRA_UI_EXPORTS = {
   ): number => gApi.hydra_ui_sync_prefs(slot, mixLock, tempoLock, uiScalePercent, animPaused),
   hydra_ui_set_contextual_help: (slot: number, enabled: number): number =>
     gApi.hydra_ui_set_contextual_help(slot, enabled),
+  hydra_ui_dismiss_tooltip: (slot: number): number =>
+    gApi.hydra_ui_dismiss_tooltip(slot),
   hydra_ui_get_slot_param: (slot: number, abSlot: number, id: number): number =>
     gApi.hydra_ui_get_slot_param(slot, abSlot, id),
   hydra_ui_set_slot_param: (slot: number, abSlot: number, id: number, val: number): number =>
@@ -657,6 +666,7 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_sync_telemetry(s, 120.0, 1, 0.0, 0, 0, 0.0, 0.0) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_prefs(s, 0, 0, 100, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_set_contextual_help(s, 1) +
+    HYDRA_UI_EXPORTS.hydra_ui_dismiss_tooltip(s) +
     HYDRA_UI_EXPORTS.hydra_ui_get_slot_param(s, 0, 12) +
     HYDRA_UI_EXPORTS.hydra_ui_set_slot_param(s, 1, 12, 420.0) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_ab_meta(s, 0, 0, 0, 0, 0, 0, 0) +

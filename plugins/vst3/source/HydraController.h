@@ -62,7 +62,8 @@ class HydraController : public Steinberg::Vst::EditControllerEx1 {
       bool isUser,
       bool modified,
       const std::string& presetName);
-  void handleEditorPreferencesChanged(const HydraUserPreferences& prefs);
+  bool handleEditorPreferencesPatch(const HydraPreferencesPatch& patch);
+  bool handleEditorPreferencesChanged(const HydraUserPreferences& prefs);
   void handleEditorTriggerTapTempo();
   void handleEditorTriggerResetBuffer();
   void requestTelemetryFromProcessor();

@@ -514,6 +514,124 @@ int runM332EvidenceCapture(
   return 0;
 }
 
+int runM333EvidenceCapture(
+    WarehouseVstguiRenderer& renderer,
+    const std::filesystem::path& outDir) {
+  std::error_code ec;
+  std::filesystem::create_directories(outDir, ec);
+
+  struct M333Case {
+    const char* id;
+    const char* filename;
+    int width;
+    int height;
+    int activeTab;
+    bool openSettings;
+    bool openBrowser;
+    bool prefSaveFailed;
+    bool hover;
+    double hoverX;
+    double hoverY;
+    std::vector<std::pair<int32_t, double>> paramOverrides;
+  };
+
+  constexpr double kColStep = 624.0 / 5.0;
+  constexpr double kRow1Y = 368.0 + 114.0;
+  constexpr double kRow2Y = 368.0 + 292.0;
+  constexpr double kFeedbackX = 36.0 + kColStep * 1.5;
+  constexpr double kTapeMixX = 36.0 + kColStep * 2.5;
+  constexpr double kEchoLvlX = 36.0 + kColStep * 0.5;
+  constexpr double kBypassX = 1072.0 + 50.0;
+  constexpr double kBypassY = 26.0 + 19.0;
+  constexpr double kPresetDispX = 636.0 + 155.0;
+  constexpr double kPresetDispY = 26.0 + 19.0;
+  constexpr double kBrowserRow0X = 562.0 + 180.0;
+  constexpr double kBrowserRow0Y = 172.0 + 13.0;
+  constexpr double kSettingsBtnX = 586.0 + 21.0;
+  constexpr double kSettingsBtnY = 26.0 + 19.0;
+  constexpr double kSettingsHelpToggleX = 468.0 + 124.0;
+  constexpr double kSettingsHelpToggleY = 70.0 + 137.0 + 3.0 * 28.0 + 11.0;
+  constexpr double kSpringMixX = 712.0 + (454.0 / 3.0) * 2.5;
+  constexpr double kSpringMixY = 454.0 + 148.0;
+  // WARP tab: WRP SPD is 1st of 4 knobs on row y = 454 + 162 = 616
+  constexpr double kWarpSpdX = 712.0 + (454.0 / 4.0) * 0.5;
+  constexpr double kWarpSpdY = 454.0 + 162.0;
+
+  const std::vector<M333Case> cases = {
+      {"01_main_tape_mix_100", "01_main_tape_mix_100.png", 1200, 760, 0, false, false, false, false, 0.0, 0.0, {}},
+      {"02_tooltip_tape_mix_100", "02_tooltip_tape_mix_100.png", 1200, 760, 0, false, false, false, true, kTapeMixX, kRow1Y, {}},
+      {"03_tooltip_echo_lvl_100", "03_tooltip_echo_lvl_100.png", 1200, 760, 0, false, false, false, true, kEchoLvlX, kRow2Y, {}},
+      {"04_tooltip_feedback_100", "04_tooltip_feedback_100.png", 1200, 760, 0, false, false, false, true, kFeedbackX, kRow1Y, {}},
+      {"05_tooltip_edge_top_right_100", "05_tooltip_edge_top_right_100.png", 1200, 760, 0, false, false, false, true, kBypassX, kBypassY, {}},
+      {"06_tooltip_edge_bottom_right_100", "06_tooltip_edge_bottom_right_100.png", 1200, 760, 4, false, false, false, true, kSpringMixX, kSpringMixY, {{25, 1.0}}},
+      {"07_tooltip_preset_browser_100", "07_tooltip_preset_browser_100.png", 1200, 760, 0, false, true, false, true, kBrowserRow0X, kBrowserRow0Y, {}},
+      {"08_tooltip_warp_on_relay_off_100", "08_tooltip_warp_on_relay_off_100.png", 1200, 760, 3, false, false, false, true, kWarpSpdX, kWarpSpdY, {{30, 1.0}, {11, 0.0}}},
+      {"09_settings_contextual_help_100", "09_settings_contextual_help_100.png", 1200, 760, 0, true, false, false, true, kSettingsHelpToggleX, kSettingsHelpToggleY, {}},
+      {"10_settings_pref_save_failed_100", "10_settings_pref_save_failed_100.png", 1200, 760, 0, true, false, true, false, 0.0, 0.0, {}},
+      {"11_tooltip_tape_mix_scale_75", "11_tooltip_tape_mix_scale_75.png", 900, 570, 0, false, false, false, true, kTapeMixX, kRow1Y, {}},
+      {"12_tooltip_tape_mix_scale_150", "12_tooltip_tape_mix_scale_150.png", 1800, 1140, 0, false, false, false, true, kTapeMixX, kRow1Y, {}},
+  };
+
+  for (const auto& sc : cases) {
+    HydraNativeEditor ed;
+    if (!ed.initialize()) {
+      std::fprintf(stderr, "[HydraNativeHeadless:m333] FATAL: editor init failed on %s\n", sc.id);
+      return 1;
+    }
+    ed.setAnimationPaused(true);
+    if (sc.activeTab > 0) selectTab(ed, sc.activeTab);
+    for (const auto& kv : sc.paramOverrides) ed.setParameter(kv.first, kv.second);
+    if (sc.openSettings) {
+      ed.pointerDown(kSettingsBtnX, kSettingsBtnY, kPointerModNone, 100.0);
+      ed.pointerUp();
+    } else if (sc.openBrowser) {
+      ed.pointerDown(kPresetDispX, kPresetDispY, kPointerModNone, 100.0);
+      ed.pointerUp();
+    }
+    if (sc.prefSaveFailed) {
+      ed.setPreferenceStatus("Preference applied for this session only. Unable to save settings.", true);
+    }
+    ed.renderFrame();
+
+    if (sc.hover) {
+      ed.pointerMove(sc.hoverX, sc.hoverY, kPointerModNone);
+      ed.tick(1000.0);
+      ed.tick(1650.0);
+      if (!ed.isTooltipVisible()) {
+        std::fprintf(stderr, "[HydraNativeHeadless:m333] FATAL: tooltip did not become visible on %s\n", sc.id);
+        return 1;
+      }
+    }
+
+    ed.setViewport(static_cast<double>(sc.width), static_cast<double>(sc.height));
+    const int32_t cmdCount = ed.renderFrame();
+    const auto validation = WarehouseRenderCommandReader::validateStream(ed.commands());
+    if (!validation.isCompletelyValid()) {
+      std::fprintf(stderr, "[HydraNativeHeadless:m333] FATAL: invalid commands in %s\n", sc.id);
+      return 1;
+    }
+
+    auto offscreen = VSTGUI::COffscreenContext::create(
+        VSTGUI::CPoint(static_cast<double>(sc.width), static_cast<double>(sc.height)), 1.0);
+    if (!offscreen) return 1;
+    const VSTGUI::CRect rect(0.0, 0.0, static_cast<double>(sc.width), static_cast<double>(sc.height));
+    offscreen->beginDraw();
+    const auto stats = renderer.render(offscreen.get(), ed.commands(), rect, rect);
+    offscreen->endDraw();
+
+    if (stats.skippedInvalidCommands != 0) return 1;
+    const auto outPng = outDir / sc.filename;
+    if (!saveOffscreenPng(offscreen.get(), outPng)) return 1;
+
+    std::printf(
+        "[HydraNativeHeadless:m333] %s (%dx%d) cmds=%d box=(%d,%d %dx%d) -> %s\n",
+        sc.id, sc.width, sc.height, cmdCount,
+        ed.getWorkflowInt(20), ed.getWorkflowInt(21), ed.getWorkflowInt(22), ed.getWorkflowInt(23),
+        sc.filename);
+  }
+  return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -523,6 +641,7 @@ int main(int argc, char** argv) {
   bool visualParityMode = false;
   bool benchmarkMode = false;
   bool m332EvidenceMode = false;
+  bool m333EvidenceMode = false;
   int measuredFrames = 300;
   int warmupFrames = 30;
 
@@ -539,6 +658,8 @@ int main(int argc, char** argv) {
       benchmarkMode = true;
     } else if (std::strcmp(argv[i], "--m332-evidence") == 0) {
       m332EvidenceMode = true;
+    } else if (std::strcmp(argv[i], "--m333-evidence") == 0) {
+      m333EvidenceMode = true;
     } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
       measuredFrames = std::max(10, std::atoi(argv[++i]));
     } else if (std::strcmp(argv[i], "--warmup") == 0 && i + 1 < argc) {
@@ -557,7 +678,9 @@ int main(int argc, char** argv) {
       renderer.fontCache().registerFontDirectory(fontDir);
     }
 
-    if (m332EvidenceMode) {
+    if (m333EvidenceMode) {
+      rc = runM333EvidenceCapture(renderer, outDir);
+    } else if (m332EvidenceMode) {
       rc = runM332EvidenceCapture(renderer, outDir);
     } else if (visualParityMode) {
       rc = runVisualParityCapture(renderer, outDir);

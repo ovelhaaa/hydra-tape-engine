@@ -19,11 +19,11 @@ Welcome to **HYDRA**, a stereo multi-head magnetic tape echo with three selectab
 - At **`TAPE MIX = 0%`**, your dry signal passes at full level without the short tape texture, while **echo repeats remain audible according to ECHO LVL**.
 - At **`TAPE MIX = 100%`**, the original uncolored dry input is removed, **but the short ~200-sample modulated tape-texture signal still remains present alongside the echoes** (except when **WARP** is active, which suppresses the short texture read). On an aux/send bus with `TAPE MIX = 100%` and **Tape Mix Lock** ON, expect tape-colored short texture + echoes rather than a strictly echo-only signal unless Warp is engaged.
 
-**Quick Exploration Starting Points (`WARP: OFF`):**
-1. **CLEAN SIGNAL WITH TAPE ECHOES:** `Tape Mix: 0%` · `Echo Level: 50%` · `Feedback: 35%`
-2. **TAPE COLOR ONLY:** `Tape Mix: 100%` · `Echo Level: 0%` · `Feedback: 0%` · `Echo Relay: OFF` · `Warp: OFF`
-3. **SUBTLE TAPE AMBIENCE:** `Tape Mix: 35%` · `Echo Level: 20%` · `Feedback: 25%`
-4. **HEAVY MAGNETIC ECHO:** `Tape Mix: 85%` · `Echo Level: 70%` · `Feedback: 55%`
+**Quick Exploration Starting Points** *(Start from `Init Studio Tape` with processing `ACTIVE` / not bypassed):*
+1. **CLEAN SIGNAL WITH TAPE ECHOES:** `Tape Mix: 0%` · `Echo Level: 50%` · `Feedback: 35%` · `Echo Relay: ON` · `Warp: OFF` · `Freeze: OFF`
+2. **TAPE COLOR ONLY:** `Tape Mix: 100%` · `Echo Level: 0%` · `Feedback: 0%` · `Echo Relay: OFF` · `Warp: OFF` · `Freeze: OFF`
+3. **SUBTLE TAPE AMBIENCE:** `Tape Mix: 35%` · `Echo Level: 20%` · `Feedback: 25%` · `Echo Relay: ON` · `Warp: OFF` · `Freeze: OFF`
+4. **HEAVY MAGNETIC ECHO:** `Tape Mix: 85%` · `Echo Level: 70%` · `Feedback: 55%` · `Echo Relay: ON` · `Warp: OFF` · `Freeze: OFF`
 
 ---
 

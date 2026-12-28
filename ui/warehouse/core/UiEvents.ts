@@ -112,6 +112,6 @@ export class UiEventQueue {
   }
 
   public pushPrefsChanged(flagsMask: number, scalePercent: number): void {
-    this.push(UI_EVENT_PREFS_CHANGED, flagsMask, 0, scalePercent);
+    this.push(UI_EVENT_PREFS_CHANGED, flagsMask, scalePercent, scalePercent);
   }
 }

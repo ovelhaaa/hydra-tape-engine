@@ -53,28 +53,38 @@ Key practical consequences:
 6. **Aux / Send-Return Bus Guidance:** When placing HYDRA on a stereo aux/send bus with `TAPE MIX = 100%` (and **Tape Mix Lock** enabled), remember that in normal and Reverse modes the return still includes the short ~200-sample tape texture alongside the echo repeats — it is **not** a strictly echo-only return (only **WARP** suppresses the short texture path). If you want zero short-texture doubling on a direct track, use HYDRA as an insert with `TAPE MIX = 0%` and dial repeat level with **ECHO LVL**.
 7. **Feedback Routing (Default Compiled Build):** In the default compiled build (approved Phase 7.1 / Phase 6.6 routing), when Warp is off, the feedback loop taps `tapeSig` (which carries the combined texture + delay signal after dropout, azimuth, and hiss, crossfaded toward the Reverse window signal when Reverse is active) through feedback conditioning (`HPF`, drive, head bump, gap loss, phase, staged saturation, and feedback compressor) back into the magnetic record head. When **WARP** is active, Warp uses its own dedicated feedback source (`warpFb`) scaled by `WRP FB` (`warpFeedback`).
 
-#### Musical Exploration Examples (With `WARP: OFF`)
+#### Musical Exploration Examples
 
-*(Treat these values as starting points for musical exploration — they do not modify HYDRA's 7 factory presets.)*
+*(Start from the `Init Studio Tape` factory preset with processing `ACTIVE` / not bypassed. Treat these values as starting points for musical exploration — they do not modify HYDRA's 7 factory presets.)*
 
 1. **CLEAN SIGNAL WITH TAPE ECHOES** *(Full uncolored dry signal with independent magnetic echoes)*
    - **Tape Mix:** `0%`
    - **Echo Level:** `50%`
    - **Feedback:** `35%`
+   - **Echo Relay:** `ON`
+   - **Warp:** `OFF`
+   - **Freeze:** `OFF`
 2. **TAPE COLOR ONLY** *(Short-path magnetic tape warmth and movement without echoes)*
    - **Tape Mix:** `100%`
    - **Echo Level:** `0%`
    - **Feedback:** `0%`
    - **Echo Relay:** `OFF`
    - **Warp:** `OFF`
+   - **Freeze:** `OFF`
 3. **SUBTLE TAPE AMBIENCE** *(Gentle tape blend with restrained, supportive echoes)*
    - **Tape Mix:** `35%`
    - **Echo Level:** `20%`
    - **Feedback:** `25%`
+   - **Echo Relay:** `ON`
+   - **Warp:** `OFF`
+   - **Freeze:** `OFF`
 4. **HEAVY MAGNETIC ECHO** *(Rich tape saturation blended with prominent, decaying repeats)*
    - **Tape Mix:** `85%`
    - **Echo Level:** `70%`
    - **Feedback:** `55%`
+   - **Echo Relay:** `ON`
+   - **Warp:** `OFF`
+   - **Freeze:** `OFF`
 
 ### 2.2 Stage Precedence (Reverse vs Warp)
 - The five tabs (**ECHO**, **TAPE**, **REVERSE**, **WARP**, **SPRING**) organize controls on the faceplate. Tape Mechanics and Spring Reverb combine freely with Echo, Reverse, or Warp.
@@ -156,8 +166,8 @@ Key practical consequences:
 
 ### 3.5 Contextual Help Tooltips
 - Hovering steadily over any interactive control for ~`600 ms` displays a compact, non-intrusive studio-tag tooltip explaining the control's musical role — and adapting automatically when active modes (**WARP**, **ECHO RELAY**, **GRID SYNC**, **REVERSE**, **FREEZE**, **TAPE MIX LOCK**, **TEMPO LOCK**) change how that control behaves.
-- Tooltips hide immediately as soon as you click, drag, scroll, type, open a menu, or move away, and never intercept mouse input or send automation events to your DAW.
-- To turn contextual tooltips off or back on, open **Settings (gear icon)** and toggle **CONTEXTUAL HELP** (`ON` by default, persisted in `preferences.json` / Web storage independently of sound presets and DSP state).
+- Tooltips hide immediately as soon as you click (including secondary mouse clicks), drag, scroll, press a key, open a menu, or move away, and never intercept mouse input, consume unmapped host keys, or send automation events to your DAW.
+- To turn contextual tooltips off or back on, open **Settings (gear icon)** and toggle **CONTEXTUAL HELP** (`ON` by default). The preference is persisted independently of sound presets, DSP state, and legacy preference writers (`contextual_help.pref` beside `preferences.json` on Native VST3, or `hydra.contextualHelp.pref` in Web storage). If storage is read-only or unavailable, your selection still applies for the current session and Settings shows a brief notice so you can retry once permissions are restored.
 
 ---
 
@@ -188,7 +198,7 @@ Key practical consequences:
 ### 5.3 Tape Mix Lock & Tempo Lock
 - **Tape Mix Lock:** Keeps your current **TAPE MIX** (`dryWet`) unchanged when recalling presets.
 - **Tempo Lock:** Keeps your current **BPM**, **MUSICAL GRID SYNC**, and **REV DIV** unchanged when recalling presets (ideal for auditioning tone/character while staying locked to a song's tempo grid).
-- Both lock preferences, along with **UI Scale**, **Tape Animation**, and **Contextual Help**, persist across sessions in `preferences.json`.
+- Both lock preferences, along with **UI Scale** and **Tape Animation**, are persisted selectively in `preferences.json` (while **Contextual Help** is persisted independently in `contextual_help.pref` / `hydra.contextualHelp.pref`), so changing a single setting in one open HYDRA instance does not overwrite unrelated settings saved in another instance. If saving fails (for example, read-only folder or disabled browser storage), the change still applies for the current session without erasing existing settings, and Settings displays `"Preference applied for this session only. Unable to save settings."` until a retry succeeds.
 
 ### 5.4 Bypass & Delay Tails
 - **Global Bypass (`Bypass`):** Clickless `10 ms` crossfade directly to dry input audio.
@@ -215,21 +225,21 @@ Key practical consequences:
 
 ## 7. Documentary Dialing Examples (`TAPE MIX` vs `ECHO LVL` & Musical Recipes)
 
-*(These are manual starting-point settings for learning HYDRA's architecture — they are not additional factory presets.)*
+*(Start from the `Init Studio Tape` factory preset with processing `ACTIVE` / not bypassed. These are manual starting-point settings for learning HYDRA's architecture — they are not additional factory presets.)*
 
-### A. Understanding `TAPE MIX` & `ECHO LVL` Examples (`WARP: OFF`)
+### A. Understanding `TAPE MIX` & `ECHO LVL` Examples
 
 1. **Clean Signal With Tape Echoes** *(Full uncolored dry signal + clean repeats, zero short ~200-sample doubling)*
-   - **TAPE MIX:** `0%` · **ECHO LVL:** `50%` · **FEEDBACK:** `35%` · **ECHO RELAY:** `ON` · **WARP:** `OFF` · **Heads:** `H3`
+   - **TAPE MIX:** `0%` · **ECHO LVL:** `50%` · **FEEDBACK:** `35%` · **ECHO RELAY:** `ON` · **WARP:** `OFF` · **FREEZE:** `OFF` · **Heads:** `H3`
    - **TIME:** `380 ms` · **TONE:** `55%` · **DRIVE:** `30%` · **HISS:** `0%` · **WOW / FLUTTER:** `0%`
 2. **Tape Color Only** *(Short magnetic tape saturation & warmth with zero echo repeats)*
-   - **TAPE MIX:** `100%` · **ECHO LVL:** `0%` · **FEEDBACK:** `0%` · **ECHO RELAY:** `OFF` · **WARP:** `OFF`
+   - **TAPE MIX:** `100%` · **ECHO LVL:** `0%` · **FEEDBACK:** `0%` · **ECHO RELAY:** `OFF` · **WARP:** `OFF` · **FREEZE:** `OFF`
    - **DRIVE:** `55%` · **TONE:** `48%` · **AGE:** `45%` · **HEAD BUMP:** `42%` · **WOW:** `6%` · **FLUTTER:** `8%` · **HISS:** `12%`
 3. **Subtle Tape Ambience** *(Balanced dry/texture blend with gentle background repeats)*
-   - **TAPE MIX:** `35%` · **ECHO LVL:** `20%` · **FEEDBACK:** `25%` · **WARP:** `OFF`
+   - **TAPE MIX:** `35%` · **ECHO LVL:** `20%` · **FEEDBACK:** `25%` · **ECHO RELAY:** `ON` · **WARP:** `OFF` · **FREEZE:** `OFF`
    - **DRIVE:** `42%` · **WOW:** `10%` · **FLUTTER:** `12%` · **AZIMUTH:** `25%` · **HISS:** `0%`
 4. **Heavy Magnetic Echo** *(Saturated tape character with bold, evolving multi-head repeats)*
-   - **TAPE MIX:** `85%` · **ECHO LVL:** `70%` · **FEEDBACK:** `55%` · **WARP:** `OFF` · **Heads:** `H1+H2`
+   - **TAPE MIX:** `85%` · **ECHO LVL:** `70%` · **FEEDBACK:** `55%` · **ECHO RELAY:** `ON` · **WARP:** `OFF` · **FREEZE:** `OFF` · **Heads:** `H1+H2`
    - **TIME:** `560 ms` · **DRIVE:** `62%` · **AGE:** `76%` · **WOW:** `26%` · **FLUTTER:** `28%` · **DROPOUT:** `20%` · **AZIMUTH:** `38%` · **HISS:** `35%`
 
 ### B. Full Studio Recipes

@@ -43,6 +43,7 @@ const REQUIRED_EXPORT_METHODS = [
   'hydra_ui_sync_telemetry',
   'hydra_ui_sync_prefs',
   'hydra_ui_set_contextual_help',
+  'hydra_ui_dismiss_tooltip',
   'hydra_ui_get_slot_param',
   'hydra_ui_set_slot_param',
   'hydra_ui_sync_ab_meta',

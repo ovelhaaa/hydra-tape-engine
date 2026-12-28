@@ -419,6 +419,51 @@ int main() {
     // Re-enabling via syncPreferences restores tooltips
     ed.syncPreferences(false, false, 100, true, true);
     check(ed.isContextualHelpEnabled(), "M3.3.2 syncPreferences re-enables contextual help");
+
+    // M3.3.3: TAPE MIX tooltip clears primary knob label band (y <= 416)
+    ed.renderFrame();
+    ed.pointerMove(tapeMixX, tapeMixY, kPointerModNone);
+    ed.tick(5000.0);
+    ed.tick(5600.0);
+    check(ed.isTooltipVisible(), "M3.3.3 TAPE MIX tooltip reveals at 600 ms");
+    ed.renderFrame();
+    const int32_t tipY = ed.getWorkflowInt(21);
+    const int32_t tipH = ed.getWorkflowInt(23);
+    check(tipY >= 8 && tipY + tipH <= 416,
+          "M3.3.3 TAPE MIX tooltip bottom clears adjacent primary knob labels (<= 416)");
+
+    // M3.3.3: dismissTooltip hides visible tooltip with zero events and zero param mutation
+    ed.clearEvents();
+    check(ed.dismissTooltip(), "M3.3.3 dismissTooltip returns true when hiding visible tooltip");
+    check(!ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.3 dismissTooltip clears both visible and pending states");
+    check(ed.pendingEventCount() == 0, "M3.3.3 dismissTooltip emits zero host events");
+
+    // M3.3.3: Graphic HEAD 1 <-> Console HEAD 1 physical region identity switch
+    const double graphicH1X = 362.0;
+    const double graphicH1Y = 278.0;
+    const double consoleH1X = 861.0;
+    const double consoleH1Y = 148.0;
+    ed.pointerMove(graphicH1X, graphicH1Y, kPointerModNone);
+    ed.tick(7000.0);
+    ed.tick(7600.0);
+    check(ed.isTooltipVisible(), "M3.3.3 graphic HEAD 1 tooltip reveals");
+    ed.pointerMove(consoleH1X, consoleH1Y, kPointerModNone);
+    check(!ed.isTooltipVisible() && ed.isTooltipPending(),
+          "M3.3.3 switching from graphic HEAD 1 to console HEAD 1 resets hover timer cleanly");
+    ed.tick(8000.0);
+    ed.tick(8600.0);
+    check(ed.isTooltipVisible(), "M3.3.3 console HEAD 1 tooltip reveals after fresh 600 ms hover");
+
+    // M3.3.3: Session-only preference persistence failure notice renders cleanly and clears
+    check(!ed.isPrefSaveFailed(), "M3.3.3 prefSaveFailed defaults to false");
+    ed.setPreferenceStatus("Preference applied for this session only. Unable to save settings.", true);
+    check(ed.isPrefSaveFailed(), "M3.3.3 setPreferenceStatus(..., true) sets prefSaveFailed");
+    ed.renderFrame();
+    check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
+          "M3.3.3 frame with preference failure notice validates cleanly");
+    ed.setPreferenceStatus("", false);
+    check(!ed.isPrefSaveFailed(), "M3.3.3 setPreferenceStatus('', false) clears prefSaveFailed");
   }
 
   std::printf("[NativeEditorLifecycleTest] FINAL TOTAL: %d passed, %d failed\n", gPass, gFail);

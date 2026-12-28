@@ -72,6 +72,12 @@ import {
   BROWSER_TEXT_SAVE_AS,
   HYDRA_MAX_USER_PRESETS,
   HydraEditorState,
+  PREF_FIELD_ALL,
+  PREF_FIELD_ANIMATION,
+  PREF_FIELD_CONTEXTUAL_HELP,
+  PREF_FIELD_MIX_LOCK,
+  PREF_FIELD_TEMPO_LOCK,
+  PREF_FIELD_UI_SCALE,
   sanitizeUiScalePercent,
 } from '../model/HydraEditorState';
 import { HydraHelpEntry, resolveHydraHelp } from '../model/HydraHelpCatalog';
@@ -398,25 +404,35 @@ export class HydraEditor {
     return popped;
   }
 
-  private emitPrefsChanged(): void {
+  private emitPrefsChanged(changedMask: number): void {
+    const cleanMask = (changedMask & PREF_FIELD_ALL) !== 0 ? changedMask & PREF_FIELD_ALL : PREF_FIELD_ALL;
     const flags =
       (this.state.mixLock !== 0 ? 1 : 0) |
       (this.state.tempoLock !== 0 ? 2 : 0) |
       (this.state.animationPaused !== 0 ? 4 : 0) |
-      (this.state.contextualHelp === 0 ? 8 : 0);
+      (this.state.contextualHelp === 0 ? 8 : 0) |
+      (cleanMask << 8);
     this.events.pushPrefsChanged(flags, this.state.uiScalePercent);
   }
 
   public toggleMixLock(): number {
     this.state.mixLock = this.state.mixLock !== 0 ? 0 : 1;
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_MIX_LOCK);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
 
   public toggleTempoLock(): number {
     this.state.tempoLock = this.state.tempoLock !== 0 ? 0 : 1;
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_TEMPO_LOCK);
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+
+  public toggleAnimationPaused(): number {
+    this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
+    this.state.resetAnimationClock();
+    this.emitPrefsChanged(PREF_FIELD_ANIMATION);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
@@ -425,7 +441,7 @@ export class HydraEditor {
     const next = this.state.contextualHelp !== 0 ? 0 : 1;
     this.state.contextualHelp = next;
     this.state.tooltip.setEnabled(next);
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_CONTEXTUAL_HELP);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
@@ -438,13 +454,40 @@ export class HydraEditor {
     }
   }
 
+  public setPreferenceStatus(msg: string, failed: number): void {
+    const nextFailed = failed !== 0 ? 1 : 0;
+    const nextMsg =
+      nextFailed !== 0
+        ? msg.length > 0
+          ? msg
+          : 'Preference applied for this session only. Unable to save settings.'
+        : '';
+    if (this.state.prefSaveFailed === nextFailed && this.state.prefStatusMsg === nextMsg) {
+      return;
+    }
+    this.state.prefSaveFailed = nextFailed;
+    this.state.prefStatusMsg = nextMsg;
+    this.state.dirty.markFull(this.state.width, this.state.height);
+  }
+
+  public dismissTooltip(): number {
+    const wasVisible = this.state.tooltip.dismiss();
+    if (wasVisible !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+    return wasVisible;
+  }
+
   public setUiScalePercent(scalePercent: number): number {
     const clean = sanitizeUiScalePercent(scalePercent);
-    if (clean === this.state.uiScalePercent) return 0;
+    const prev = this.state.uiScalePercent;
+    if (clean === prev && this.state.prefSaveFailed === 0) return 0;
     this.state.uiScalePercent = clean;
     this.state.tooltip.clearAll();
-    this.events.pushSetUiScale(clean);
-    this.emitPrefsChanged();
+    if (clean !== prev) {
+      this.events.pushSetUiScale(clean);
+    }
+    this.emitPrefsChanged(PREF_FIELD_UI_SCALE);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
@@ -664,6 +707,8 @@ export class HydraEditor {
       this.state.presetName = text;
       if (this.state.activeSlot === 0) this.state.slotAPresetName = text;
       else this.state.slotBPresetName = text;
+    } else if (targetKind === 6) {
+      this.setPreferenceStatus(text, idx);
     }
     this.state.dirty.markFull(this.state.width, this.state.height);
   }
@@ -1002,10 +1047,7 @@ export class HydraEditor {
       } else if (targetId === 1) {
         this.toggleTempoLock();
       } else if (targetId === 2) {
-        this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
-        this.state.resetAnimationClock();
-        this.emitPrefsChanged();
-        this.state.dirty.markFull(this.state.width, this.state.height);
+        this.toggleAnimationPaused();
       } else if (targetId === 3) {
         this.toggleContextualHelp();
       }
@@ -1198,11 +1240,7 @@ export class HydraEditor {
     }
 
     if (kind === HIT_ANIM_TOGGLE) {
-      this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
-      this.state.resetAnimationClock();
-      this.emitPrefsChanged();
-      this.state.dirty.markFull(this.state.width, this.state.height);
-      return 1;
+      return this.toggleAnimationPaused();
     }
 
     return 0;
@@ -1240,6 +1278,7 @@ export class HydraEditor {
     const nextKind = hit !== 0 ? this.tmpHit.kind : HIT_NONE;
     const nextTarget = hit !== 0 ? this.tmpHit.targetId : -1;
     const nextAux = hit !== 0 ? this.tmpHit.aux : 0;
+    const nextRegion = hit !== 0 ? this.tmpHit.regionIndex : -1;
 
     let ax = 0.0;
     let ay = 0.0;
@@ -1248,10 +1287,13 @@ export class HydraEditor {
     let hasHelp = 0;
     if (hit !== 0 && this.state.numericParamId < 0) {
       if (this.tmpHit.shape === HIT_SHAPE_CIRCLE) {
-        ax = this.tmpHit.x - this.tmpHit.w;
-        ay = this.tmpHit.y - this.tmpHit.h;
-        aw = this.tmpHit.w * 2.0;
-        ah = this.tmpHit.h * 2.0;
+        const r = this.tmpHit.w;
+        const topPad = nextKind === HIT_KNOB ? (r >= 38.0 ? 22.0 : r >= 30.0 ? 16.0 : 14.0) : 0.0;
+        const botPad = nextKind === HIT_KNOB ? (r >= 38.0 ? 15.0 : 12.0) : 0.0;
+        ax = this.tmpHit.x - r;
+        ay = this.tmpHit.y - r - topPad;
+        aw = r * 2.0;
+        ah = r * 2.0 + topPad + botPad;
       } else {
         ax = this.tmpHit.x;
         ay = this.tmpHit.y;
@@ -1265,6 +1307,7 @@ export class HydraEditor {
       nextKind,
       nextTarget,
       nextAux,
+      nextRegion,
       ax,
       ay,
       aw,
@@ -1520,7 +1563,7 @@ export class HydraEditor {
     }
 
     // 8. M3.3.2 Contextual Help Tooltip (pure visual overlay, zero hit regions)
-    this.tooltipRenderer.draw(cmd, st);
+    this.tooltipRenderer.draw(cmd, st, hits);
 
     st.dirty.clear();
     return cmd.count;

@@ -19,12 +19,14 @@ export class HydraTooltipState {
   public targetKind: number = 0;
   public targetId: number = -1;
   public targetAux: number = 0;
+  public targetRegionIndex: number = -1;
   public hoverStartMs: number = -1.0;
 
-  // Target suppressed after click/drag/wheel until pointer leaves or changes target
+  // Target suppressed after click/drag/wheel until pointer leaves or changes physical control
   public suppressedKind: number = 0;
   public suppressedId: number = -1;
   public suppressedAux: number = 0;
+  public suppressedRegionIndex: number = -1;
 
   // Anchor rectangle in logical 1200x760 coordinates (from HitRegionRegistry)
   public anchorX: number = 0.0;
@@ -50,7 +52,7 @@ export class HydraTooltipState {
 
   /**
    * Immediately hides any visible or armed tooltip and suppresses re-arming
-   * on the exact same control until the pointer leaves or moves to another target.
+   * on the exact same physical control until the pointer leaves or moves to another target.
    */
   public dismiss(): number {
     const wasVisible = this.visible;
@@ -58,6 +60,7 @@ export class HydraTooltipState {
       this.suppressedKind = this.targetKind;
       this.suppressedId = this.targetId;
       this.suppressedAux = this.targetAux;
+      this.suppressedRegionIndex = this.targetRegionIndex;
     }
     this.pending = 0;
     this.visible = 0;
@@ -78,10 +81,12 @@ export class HydraTooltipState {
     this.targetKind = 0;
     this.targetId = -1;
     this.targetAux = 0;
+    this.targetRegionIndex = -1;
     this.hoverStartMs = -1.0;
     this.suppressedKind = 0;
     this.suppressedId = -1;
     this.suppressedAux = 0;
+    this.suppressedRegionIndex = -1;
     this.lastBoxW = 0.0;
     this.lastBoxH = 0.0;
     return wasVisible;
@@ -91,6 +96,7 @@ export class HydraTooltipState {
     kind: number,
     targetId: number,
     aux: number,
+    regionIndex: number,
     anchorX: number,
     anchorY: number,
     anchorW: number,
@@ -105,7 +111,8 @@ export class HydraTooltipState {
     if (
       this.suppressedKind === kind &&
       this.suppressedId === targetId &&
-      this.suppressedAux === aux
+      this.suppressedAux === aux &&
+      this.suppressedRegionIndex === regionIndex
     ) {
       this.pending = 0;
       const wasVisible = this.visible;
@@ -116,7 +123,8 @@ export class HydraTooltipState {
     if (
       this.targetKind === kind &&
       this.targetId === targetId &&
-      this.targetAux === aux
+      this.targetAux === aux &&
+      this.targetRegionIndex === regionIndex
     ) {
       if (this.visible === 0) {
         this.anchorX = anchorX;
@@ -131,14 +139,16 @@ export class HydraTooltipState {
       return 0;
     }
 
-    // Moved onto a different control: reset timer cleanly and hide previous tooltip
+    // Moved onto a different physical control: reset timer cleanly and hide previous tooltip
     const wasVisible = this.visible;
     this.suppressedKind = 0;
     this.suppressedId = -1;
     this.suppressedAux = 0;
+    this.suppressedRegionIndex = -1;
     this.targetKind = kind;
     this.targetId = targetId;
     this.targetAux = aux;
+    this.targetRegionIndex = regionIndex;
     this.anchorX = anchorX;
     this.anchorY = anchorY;
     this.anchorW = anchorW;

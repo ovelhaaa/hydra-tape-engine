@@ -11,6 +11,10 @@
  */
 
 import {
+  HIT_SHAPE_CIRCLE,
+  HitRegionRegistry,
+} from '../../warehouse/interaction/HitTest';
+import {
   RenderCommandBuffer,
   TEXT_ALIGN_LEFT,
 } from '../../warehouse/rendering/RenderCommandBuffer';
@@ -24,11 +28,17 @@ import {
   WH_SHADOW_DEEP,
   WH_SHADOW_MED,
 } from '../../warehouse/theme/WarehouseTheme';
+import {
+  HIT_KNOB,
+  HIT_OVERLAY_BACKDROP,
+  HIT_PRESET_ACTION,
+  HIT_SETTINGS_TOGGLE,
+} from '../editor/HydraLayout';
 import { HydraEditorState } from '../model/HydraEditorState';
 import { HydraHelpEntry, resolveHydraHelp } from '../model/HydraHelpCatalog';
 
 const TOOLTIP_MARGIN = 8.0;
-const TOOLTIP_GAP = 9.0;
+const TOOLTIP_GAP = 8.0;
 const TOOLTIP_PAD_X = 11.0;
 const TOOLTIP_PAD_Y = 8.0;
 const TOOLTIP_ACCENT_W = 2.5;
@@ -39,6 +49,28 @@ const TOOLTIP_TITLE_GAP = 4.5;
 const TOOLTIP_MAX_TEXT_W = 228.0;
 const TOOLTIP_MIN_BOX_W = 148.0;
 const TOOLTIP_MAX_LINES = 4;
+
+function rectOverlapArea(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number
+): number {
+  const x0 = ax > bx ? ax : bx;
+  const y0 = ay > by ? ay : by;
+  const ax1 = ax + aw;
+  const bx1 = bx + bw;
+  const ay1 = ay + ah;
+  const by1 = by + bh;
+  const x1 = ax1 < bx1 ? ax1 : bx1;
+  const y1 = ay1 < by1 ? ay1 : by1;
+  if (x1 <= x0 || y1 <= y0) return 0.0;
+  return (x1 - x0) * (y1 - y0);
+}
 
 /**
  * Deterministic conservative ASCII glyph width estimator for Barlow Medium
@@ -135,7 +167,69 @@ export class HydraTooltipRenderer {
   private entry: HydraHelpEntry = new HydraHelpEntry();
   private wrappedLines: Array<string> = ['', '', '', ''];
 
-  public draw(cmd: RenderCommandBuffer, state: HydraEditorState): number {
+  private scoreCandidate(
+    cx: number,
+    cy: number,
+    boxW: number,
+    boxH: number,
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
+    originRegionIndex: number,
+    hits: HitRegionRegistry | null,
+    preferencePenalty: number,
+    shiftPenalty: number
+  ): number {
+    // 1. Strongly penalize covering the originating control (including knob label/readout)
+    let score = preferencePenalty + shiftPenalty;
+    const selfOverlap = rectOverlapArea(cx, cy, boxW, boxH, ax, ay, aw, ah);
+    if (selfOverlap > 0.0) {
+      score += 1000000.0 + selfOverlap * 50.0;
+    }
+
+    // 2. Penalize overlapping neighboring interactive controls and their visual labels/badges
+    if (hits !== null) {
+      const n = hits.count;
+      for (let i = 0; i < n; i++) {
+        if (i === originRegionIndex) continue;
+        const rk = hits.kind[i];
+        if (rk === HIT_OVERLAY_BACKDROP) continue;
+        if (rk === HIT_SETTINGS_TOGGLE && hits.targetId[i] < 0) continue;
+        if (rk === HIT_PRESET_ACTION && hits.aux[i] === 0) continue;
+
+        let ox = 0.0;
+        let oy = 0.0;
+        let ow = 0.0;
+        let oh = 0.0;
+        if (hits.shape[i] === HIT_SHAPE_CIRCLE) {
+          const r = hits.w[i];
+          const topPad = rk === HIT_KNOB ? (r >= 38.0 ? 22.0 : r >= 30.0 ? 16.0 : 14.0) : 0.0;
+          const botPad = rk === HIT_KNOB ? (r >= 38.0 ? 15.0 : 12.0) : 0.0;
+          ox = hits.x[i] - r;
+          oy = hits.y[i] - r - topPad;
+          ow = r * 2.0;
+          oh = r * 2.0 + topPad + botPad;
+        } else {
+          ox = hits.x[i];
+          oy = hits.y[i];
+          ow = hits.w[i];
+          oh = hits.h[i];
+        }
+        const ov = rectOverlapArea(cx, cy, boxW, boxH, ox, oy, ow, oh);
+        if (ov > 0.0) {
+          score += 500.0 + ov * 2.0;
+        }
+      }
+    }
+    return score;
+  }
+
+  public draw(
+    cmd: RenderCommandBuffer,
+    state: HydraEditorState,
+    hits: HitRegionRegistry | null = null
+  ): number {
     const tip = state.tooltip;
     if (tip.enabled === 0 || tip.visible === 0 || state.contextualHelp === 0) {
       tip.lastBoxW = 0.0;
@@ -189,45 +283,84 @@ export class HydraTooltipRenderer {
     const bodyBlockH = lineCount * TOOLTIP_LINE_HEIGHT;
     let boxH = TOOLTIP_PAD_Y * 2.0 + titleBlockH + TOOLTIP_TITLE_GAP + bodyBlockH;
 
-    // Smart anchor placement: prefer above control, then below, then right/left,
-    // strictly clamped within [TOOLTIP_MARGIN, width/height - TOOLTIP_MARGIN].
+    // Geometry-aware placement: evaluate Above, Below, Right, Left around the full
+    // control visual rect, strictly clamped within editor bounds, picking minimum collision.
     const ax = tip.anchorX;
     const ay = tip.anchorY;
     const aw = tip.anchorW;
     const ah = tip.anchorH;
     const anchorCx = ax + aw * 0.5;
     const anchorCy = ay + ah * 0.5;
+    const minX = TOOLTIP_MARGIN;
+    const maxX = state.width - TOOLTIP_MARGIN - boxW;
+    const minY = TOOLTIP_MARGIN;
+    const maxY = state.height - TOOLTIP_MARGIN - boxH;
 
-    let bx = anchorCx - boxW * 0.5;
-    let by = ay - boxH - TOOLTIP_GAP;
+    let bestBx = minX;
+    let bestBy = minY;
+    let bestScore = 1e18;
 
-    if (by < TOOLTIP_MARGIN) {
-      // Flip below control when near top border
-      by = ay + ah + TOOLTIP_GAP;
-    }
-    if (by + boxH > state.height - TOOLTIP_MARGIN) {
-      // If neither above nor below fits, place beside control
-      if (ax + aw + TOOLTIP_GAP + boxW <= state.width - TOOLTIP_MARGIN) {
-        bx = ax + aw + TOOLTIP_GAP;
-        by = anchorCy - boxH * 0.5;
-      } else if (ax - TOOLTIP_GAP - boxW >= TOOLTIP_MARGIN) {
-        bx = ax - TOOLTIP_GAP - boxW;
-        by = anchorCy - boxH * 0.5;
+    for (let dir = 0; dir < 4; dir++) {
+      let rawX = anchorCx - boxW * 0.5;
+      let rawY = ay - boxH - TOOLTIP_GAP;
+      let pref = 0.0;
+
+      if (dir === 0) {
+        // Above control
+        rawX = anchorCx - boxW * 0.5;
+        rawY = ay - boxH - TOOLTIP_GAP;
+        pref = 0.0;
+      } else if (dir === 1) {
+        // Below control
+        rawX = anchorCx - boxW * 0.5;
+        rawY = ay + ah + TOOLTIP_GAP;
+        pref = 15.0;
+      } else if (dir === 2) {
+        // Right of control
+        rawX = ax + aw + TOOLTIP_GAP;
+        rawY = anchorCy - boxH * 0.5;
+        pref = 30.0;
+      } else {
+        // Left of control
+        rawX = ax - TOOLTIP_GAP - boxW;
+        rawY = anchorCy - boxH * 0.5;
+        pref = 35.0;
+      }
+
+      let clampedX = rawX;
+      if (clampedX < minX) clampedX = minX;
+      if (clampedX > maxX) clampedX = maxX;
+      let clampedY = rawY;
+      if (clampedY < minY) clampedY = minY;
+      if (clampedY > maxY) clampedY = maxY;
+
+      const shiftX = Math.abs(clampedX - rawX);
+      const shiftY = Math.abs(clampedY - rawY);
+      const shiftPenalty = shiftX * 0.5 + shiftY * 2.0;
+
+      const score = this.scoreCandidate(
+        clampedX,
+        clampedY,
+        boxW,
+        boxH,
+        ax,
+        ay,
+        aw,
+        ah,
+        tip.targetRegionIndex,
+        hits,
+        pref,
+        shiftPenalty
+      );
+      if (score < bestScore) {
+        bestScore = score;
+        bestBx = clampedX;
+        bestBy = clampedY;
       }
     }
 
-    // Final hard clamp inside editor frame (clipping mathematically impossible)
-    if (bx < TOOLTIP_MARGIN) bx = TOOLTIP_MARGIN;
-    if (bx + boxW > state.width - TOOLTIP_MARGIN) {
-      bx = state.width - TOOLTIP_MARGIN - boxW;
-    }
-    if (by < TOOLTIP_MARGIN) by = TOOLTIP_MARGIN;
-    if (by + boxH > state.height - TOOLTIP_MARGIN) {
-      by = state.height - TOOLTIP_MARGIN - boxH;
-    }
-
-    bx = Math.round(bx);
-    by = Math.round(by);
+    const bx = Math.round(bestBx);
+    const by = Math.round(bestBy);
     boxW = Math.round(boxW);
     boxH = Math.round(boxH);
 

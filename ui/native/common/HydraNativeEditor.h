@@ -119,6 +119,8 @@ public:
       bool animationPaused,
       bool contextualHelp = true);
   void setContextualHelpEnabled(bool enabled);
+  bool dismissTooltip();
+  void setPreferenceStatus(const std::string& status, bool failed);
   void syncAbState(const AbWorkflowSnapshot& snap);
   AbWorkflowSnapshot captureAbState() const;
   void setUserPresets(const std::vector<UserPresetMeta>& presets);
@@ -139,6 +141,7 @@ public:
   bool isContextualHelpEnabled() const { return getWorkflowInt(17) != 0; }
   bool isTooltipVisible() const { return getWorkflowInt(18) != 0; }
   bool isTooltipPending() const { return getWorkflowInt(19) != 0; }
+  bool isPrefSaveFailed() const { return getWorkflowInt(24) != 0; }
 
   /**
    * Returns a read-only bounded view of the most recently rendered frame.

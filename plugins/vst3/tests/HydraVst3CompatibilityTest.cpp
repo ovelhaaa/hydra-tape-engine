@@ -241,15 +241,183 @@ int main() {
               reloadedUpdated.mixLock && reloadedUpdated.tempoLock,
           "Reloaded preferences must preserve contextualHelp=false alongside existing preferences");
 
-    // Corrupt preferences recovery
+    // Corrupt preferences.json recovery: main fields reset to defaults while independent contextual_help.pref survives
     {
       std::ofstream bad(prefCopy);
       bad << "{ corrupted json !!!";
     }
     const HydraUserPreferences fallbackPrefs = prefStore.load();
     check(fallbackPrefs.uiScalePercent == 100 && !fallbackPrefs.mixLock && !fallbackPrefs.tempoLock &&
-              fallbackPrefs.contextualHelp,
-          "Corrupt preferences.json must fall back safely to defaults (including contextualHelp=true)");
+              !fallbackPrefs.contextualHelp,
+          "Corrupt preferences.json falls back main fields to defaults while preserving independent contextual_help.pref");
+
+    // Corrupt contextual_help.pref recovery: falls back contextualHelp to default ON cleanly
+    {
+      std::ofstream badHelp(prefStore.contextualHelpFilePath());
+      badHelp << "{ corrupted help !!!";
+    }
+    const HydraUserPreferences fallbackHelpPrefs = prefStore.load();
+    check(fallbackHelpPrefs.contextualHelp,
+          "Corrupt contextual_help.pref falls back contextualHelp safely to true");
+
+    // M3.3.3 Preferences Regression Suite (Cases A-E in isolated temp directory)
+    {
+      const auto m333Dir = tempRoot / "m333_prefs";
+      std::filesystem::create_directories(m333Dir, ec);
+      const auto prefsPath = m333Dir / "preferences.json";
+
+      // Case A: Instance A sets mixLock=true, Instance B sets contextualHelp=false -> Instance C sees BOTH
+      {
+        HydraPreferencesStore storeA(prefsPath);
+        HydraPreferencesStore storeB(prefsPath);
+        HydraPreferencesPatch pA{};
+        pA.hasMixLock = true;
+        pA.mixLock = true;
+        check(storeA.update(pA), "M3.3.3 Case A: Instance A mixLock patch succeeds");
+
+        HydraPreferencesPatch pB{};
+        pB.hasContextualHelp = true;
+        pB.contextualHelp = false;
+        check(storeB.update(pB), "M3.3.3 Case A: Instance B contextualHelp patch succeeds");
+
+        HydraPreferencesStore storeC(prefsPath);
+        const HydraUserPreferences c = storeC.load();
+        check(c.mixLock && !c.contextualHelp && c.uiScalePercent == 100,
+              "M3.3.3 Case A: Instance C sees both mixLock=true and contextualHelp=false");
+      }
+
+      // Case B: Reverse order — contextualHelp=false then uiScale=125% -> both preserved
+      {
+        const auto pathB = m333Dir / "case_b_prefs.json";
+        HydraPreferencesStore storeA(pathB);
+        HydraPreferencesStore storeB(pathB);
+        HydraPreferencesPatch pA{};
+        pA.hasContextualHelp = true;
+        pA.contextualHelp = false;
+        check(storeA.update(pA), "M3.3.3 Case B: Instance A contextualHelp=false succeeds");
+
+        HydraPreferencesPatch pB{};
+        pB.hasUiScale = true;
+        pB.uiScalePercent = 125;
+        check(storeB.update(pB), "M3.3.3 Case B: Instance B uiScale=125 succeeds");
+
+        const HydraUserPreferences c = HydraPreferencesStore(pathB).load();
+        check(!c.contextualHelp && c.uiScalePercent == 125,
+              "M3.3.3 Case B: Both contextualHelp=false and uiScale=125 preserved");
+      }
+
+      // Case C: Tempo Lock + Tape Animation + successive edits on same field (last explicit wins)
+      {
+        const auto pathC = m333Dir / "case_c_prefs.json";
+        HydraPreferencesStore storeA(pathC);
+        HydraPreferencesStore storeB(pathC);
+
+        HydraPreferencesPatch p1{};
+        p1.hasTempoLock = true;
+        p1.tempoLock = true;
+        check(storeA.update(p1), "M3.3.3 Case C: tempoLock=true succeeds");
+
+        HydraPreferencesPatch p2{};
+        p2.hasAnimationPaused = true;
+        p2.animationPaused = true;
+        check(storeB.update(p2), "M3.3.3 Case C: animationPaused=true succeeds");
+
+        HydraPreferencesPatch p3{};
+        p3.hasUiScale = true;
+        p3.uiScalePercent = 150;
+        check(storeA.update(p3), "M3.3.3 Case C: uiScale=150 succeeds");
+
+        HydraPreferencesPatch p4{};
+        p4.hasUiScale = true;
+        p4.uiScalePercent = 90;
+        check(storeB.update(p4), "M3.3.3 Case C: successive uiScale=90 succeeds");
+
+        const HydraUserPreferences c = HydraPreferencesStore(pathC).load();
+        check(c.tempoLock && c.animationPaused && c.uiScalePercent == 90 && c.contextualHelp,
+              "M3.3.3 Case C: independent fields preserved and latest explicit scale wins");
+      }
+
+      // Case D: Legacy M3.3.2 migration + legacy pre-M3.3.2 writer overwriting preferences.json
+      {
+        const auto pathD = m333Dir / "case_d_prefs.json";
+        {
+          std::ofstream out(pathD, std::ios::binary);
+          out << "{\n  \"version\": 1,\n  \"uiScalePercent\": 110,\n  \"mixLock\": true,\n"
+                 "  \"tempoLock\": false,\n  \"animationPaused\": false,\n  \"contextualHelp\": false\n}\n";
+        }
+        HydraPreferencesStore storeD(pathD);
+        check(!storeD.load().contextualHelp, "M3.3.3 Case D: M3.3.2 preferences.json contextualHelp=false loads");
+
+        // Partial update of uiScale migrates contextualHelp=false to independent sidecar
+        HydraPreferencesPatch scalePatch{};
+        scalePatch.hasUiScale = true;
+        scalePatch.uiScalePercent = 125;
+        check(storeD.update(scalePatch), "M3.3.3 Case D: scale update migrates M3.3.2 contextualHelp");
+        check(!storeD.load().contextualHelp && storeD.load().uiScalePercent == 125,
+              "M3.3.3 Case D: contextualHelp=false survives scale migration");
+
+        // Simulate older M3.1/M3.2 plugin overwriting preferences.json without contextualHelp
+        {
+          std::ofstream legacyWriter(pathD, std::ios::binary | std::ios::trunc);
+          legacyWriter << "{\n  \"version\": 1,\n  \"uiScalePercent\": 150,\n  \"mixLock\": false,\n"
+                          "  \"tempoLock\": true,\n  \"animationPaused\": false\n}\n";
+        }
+        const HydraUserPreferences afterLegacy = storeD.load();
+        check(afterLegacy.uiScalePercent == 150 && afterLegacy.tempoLock && !afterLegacy.contextualHelp,
+              "M3.3.3 Case D: contextualHelp=false survives legacy writer overwrite of preferences.json");
+      }
+
+      // Case E: Persistence failure (invalid parent path & read-only directory) preserves prior valid data & recovers on retry
+      {
+        // Parent is a regular file -> cannot create directory or lock file -> returns false cleanly
+        const auto blockerFile = m333Dir / "not_a_directory";
+        {
+          std::ofstream f(blockerFile, std::ios::binary);
+          f << "blocker";
+        }
+        HydraPreferencesStore badStore(blockerFile / "preferences.json");
+        HydraPreferencesPatch p{};
+        p.hasMixLock = true;
+        p.mixLock = true;
+        check(!badStore.update(p), "M3.3.3 Case E: update returns false when parent path is not a directory");
+
+        // Read-only directory (POSIX non-root) preserves existing valid file and recovers after chmod back
+#if !defined(_WIN32)
+        const auto roDir = m333Dir / "ro_dir";
+        std::filesystem::create_directories(roDir, ec);
+        const auto roPrefs = roDir / "preferences.json";
+        HydraPreferencesStore roStore(roPrefs);
+        HydraPreferencesPatch seed{};
+        seed.hasUiScale = true;
+        seed.uiScalePercent = 110;
+        check(roStore.update(seed), "M3.3.3 Case E: seed preferences succeeds before read-only");
+
+        std::filesystem::permissions(
+            roDir,
+            std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+            std::filesystem::perm_options::replace,
+            ec);
+        if (!ec) {
+          HydraPreferencesPatch failPatch{};
+          failPatch.hasUiScale = true;
+          failPatch.uiScalePercent = 150;
+          const bool wroteInReadOnly = roStore.update(failPatch);
+          // Restore write perms before asserting so temp cleanup always succeeds
+          std::filesystem::permissions(
+              roDir,
+              std::filesystem::perms::owner_all,
+              std::filesystem::perm_options::replace,
+              ec);
+          check(!wroteInReadOnly, "M3.3.3 Case E: update returns false when directory is read-only");
+          check(roStore.load().uiScalePercent == 110,
+                "M3.3.3 Case E: failed write preserves prior valid preferences on disk");
+          check(roStore.update(failPatch), "M3.3.3 Case E: retry succeeds once directory is writable again");
+          check(roStore.load().uiScalePercent == 150,
+                "M3.3.3 Case E: retried scale preference persisted accurately");
+        }
+#endif
+      }
+    }
   }
 
   // 5. Invalid/corrupted state recovery (bad magic, CRC bit-flip, truncated, oversized)

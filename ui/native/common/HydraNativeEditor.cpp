@@ -491,6 +491,14 @@ void HydraNativeEditor::setContextualHelpEnabled(bool enabled) {
   ex->hydra_ui_set_contextual_help(static_cast<double>(slot_), enabled ? 1.0 : 0.0);
 }
 
+bool HydraNativeEditor::dismissTooltip() {
+  if (slot_ < 0) return false;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return false;
+  return ex->hydra_ui_dismiss_tooltip(static_cast<double>(slot_)) != 0.0;
+}
+
 namespace {
 void pushFfiStringLocked(
     HydraUiExportsStruct* ex,
@@ -508,6 +516,14 @@ void pushFfiStringLocked(
   ex->hydra_ui_text_buf_commit(dSlot, static_cast<double>(targetKind), static_cast<double>(index));
 }
 } // namespace
+
+void HydraNativeEditor::setPreferenceStatus(const std::string& status, bool failed) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  pushFfiStringLocked(ex, static_cast<double>(slot_), 6, failed ? 1 : 0, status);
+}
 
 void HydraNativeEditor::syncAbState(const AbWorkflowSnapshot& snap) {
   if (slot_ < 0) return;

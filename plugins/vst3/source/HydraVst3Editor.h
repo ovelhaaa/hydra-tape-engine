@@ -76,6 +76,7 @@ class HydraVst3Editor : public Steinberg::Vst::VSTGUIEditor {
   hydra::native_ui::HydraNativeView* nativeView_ = nullptr; // Owned by VSTGUI::CFrame
   VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> telemetryTimer_;
   int32_t activeGestureParamId_ = -1;
+  int32_t pendingFailedPrefMask_ = 0;
 };
 
 } // namespace hydra::vst3

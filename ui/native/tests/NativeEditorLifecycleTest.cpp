@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace hydra::native_ui;
@@ -353,6 +354,142 @@ int main() {
     ed.renderFrame();
     check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
           "M3.1 post-Escape frame validates cleanly");
+  }
+
+  // 8. M3.3.2 Compiled C++20 Tape Mix Clarity & Contextual Help Proof
+  {
+    HydraNativeEditor ed;
+    check(ed.initialize(), "M3.3.2 native tooltip editor initializes");
+    ed.clearEvents();
+    check(ed.isContextualHelpEnabled(), "M3.3.2 contextual help defaults to ON");
+
+    // Verify "TAPE MIX" is rendered in the canonical C++20 command stream
+    ed.renderFrame();
+    {
+      const auto& view = ed.commands();
+      bool foundTapeMix = false;
+      for (int32_t i = 0; i < view.commandCount; ++i) {
+        if (view.textLength[i] == 8) {
+          const int32_t off = view.textOffset[i];
+          if (std::string(view.textArena + off, view.textArena + off + 8) == "TAPE MIX") {
+            foundTapeMix = true;
+            break;
+          }
+        }
+      }
+      check(foundTapeMix, "M3.3.2 native C++20 command stream renders TAPE MIX label");
+    }
+
+    // Pause reel animation and confirm tooltip hover STILL arms and reveals on monotonic tick
+    ed.setAnimationPaused(true);
+    const double tapeMixX = 36.0 + (624.0 / 5.0) * 2.5;
+    const double tapeMixY = 368.0 + 114.0;
+    ed.pointerMove(tapeMixX, tapeMixY, kPointerModNone);
+    check(ed.isTooltipPending() && !ed.isTooltipVisible(),
+          "M3.3.2 pointerMove over TAPE MIX arms pending tooltip");
+    ed.tick(1000.0);
+    ed.tick(1599.0);
+    check(!ed.isTooltipVisible(), "M3.3.2 tooltip stays hidden before 600 ms");
+    check(ed.tick(1600.0), "M3.3.2 tick returns true on exact 600 ms reveal even when animationPaused");
+    check(ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.2 tooltip becomes visible at 600 ms");
+    check(ed.pendingEventCount() == 0,
+          "M3.3.2 tooltip hover and reveal emit zero host/automation events");
+
+    ed.renderFrame();
+    check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
+          "M3.3.2 frame with visible tooltip validates cleanly with zero overflows");
+
+    // Starting drag / wheel / focusLost hides tooltip immediately
+    ed.pointerDown(tapeMixX, tapeMixY, kPointerModNone, 1650.0);
+    check(!ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.2 pointerDown dismisses visible tooltip immediately");
+    ed.pointerUp();
+    ed.clearEvents();
+
+    // Disabling contextual help via preference suppresses future tooltips
+    ed.setContextualHelpEnabled(false);
+    check(!ed.isContextualHelpEnabled(), "M3.3.2 setContextualHelpEnabled(false) updates state");
+    ed.pointerMove(kTimeKnobX, kTimeKnobY, kPointerModNone);
+    ed.tick(3000.0);
+    ed.tick(4000.0);
+    check(!ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.2 disabled contextual help suppresses tooltips completely");
+
+    // Re-enabling via syncPreferences restores tooltips
+    ed.syncPreferences(false, false, 100, true, true);
+    check(ed.isContextualHelpEnabled(), "M3.3.2 syncPreferences re-enables contextual help");
+
+    // M3.3.3: TAPE MIX tooltip clears primary knob label band (y <= 416)
+    ed.renderFrame();
+    ed.pointerMove(tapeMixX, tapeMixY, kPointerModNone);
+    ed.tick(5000.0);
+    ed.tick(5600.0);
+    check(ed.isTooltipVisible(), "M3.3.3 TAPE MIX tooltip reveals at 600 ms");
+    ed.renderFrame();
+    const int32_t tipY = ed.getWorkflowInt(21);
+    const int32_t tipH = ed.getWorkflowInt(23);
+    check(tipY >= 8 && tipY + tipH <= 416,
+          "M3.3.3 TAPE MIX tooltip bottom clears adjacent primary knob labels (<= 416)");
+
+    // M3.3.3: dismissTooltip hides visible tooltip with zero events and zero param mutation
+    ed.clearEvents();
+    check(ed.dismissTooltip(), "M3.3.3 dismissTooltip returns true when hiding visible tooltip");
+    check(!ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.3 dismissTooltip clears both visible and pending states");
+    check(ed.pendingEventCount() == 0, "M3.3.3 dismissTooltip emits zero host events");
+
+    // M3.3.3: Graphic HEAD 1 <-> Console HEAD 1 physical region identity switch
+    const double graphicH1X = 362.0;
+    const double graphicH1Y = 278.0;
+    const double consoleH1X = 861.0;
+    const double consoleH1Y = 148.0;
+    ed.pointerMove(graphicH1X, graphicH1Y, kPointerModNone);
+    ed.tick(7000.0);
+    ed.tick(7600.0);
+    check(ed.isTooltipVisible(), "M3.3.3 graphic HEAD 1 tooltip reveals");
+    ed.pointerMove(consoleH1X, consoleH1Y, kPointerModNone);
+    check(!ed.isTooltipVisible() && ed.isTooltipPending(),
+          "M3.3.3 switching from graphic HEAD 1 to console HEAD 1 resets hover timer cleanly");
+    ed.tick(8000.0);
+    ed.tick(8600.0);
+    check(ed.isTooltipVisible(), "M3.3.3 console HEAD 1 tooltip reveals after fresh 600 ms hover");
+
+    // M3.3.3: Session-only preference persistence failure notice renders in Settings overlay and clears
+    auto streamContainsText = [](const warehouse::ui::WarehouseRenderCommandView& view,
+                                 std::string_view needle) -> bool {
+      const int32_t count = WarehouseRenderCommandReader::safeCommandCount(view);
+      warehouse::ui::DecodedRenderCommand cmd{};
+      for (int32_t i = 0; i < count; ++i) {
+        if (WarehouseRenderCommandReader::decode(view, i, cmd) == warehouse::ui::CommandValidationError::None &&
+            cmd.opcode == warehouse::ui::kCmdDrawText &&
+            cmd.text == needle) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const double settingsBtnX = 586.0 + 21.0;
+    const double settingsBtnY = 26.0 + 19.0;
+    ed.pointerDown(settingsBtnX, settingsBtnY, kPointerModNone, 9000.0);
+    ed.pointerUp();
+    check(ed.getWorkflowInt(14) == 1, "M3.3.3 Settings overlay opens for preference failure notice verification");
+    check(!ed.isPrefSaveFailed(), "M3.3.3 prefSaveFailed defaults to false");
+    ed.setPreferenceStatus("Preference applied for this session only. Unable to save settings.", true);
+    check(ed.isPrefSaveFailed(), "M3.3.3 setPreferenceStatus(..., true) sets prefSaveFailed");
+    ed.renderFrame();
+    check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
+          "M3.3.3 frame with preference failure notice validates cleanly");
+    check(streamContainsText(ed.commands(), "Preference applied for this session only."),
+          "M3.3.3 Settings overlay renders notice line 1 when prefSaveFailed is true");
+    check(streamContainsText(ed.commands(), "Unable to save settings."),
+          "M3.3.3 Settings overlay renders notice line 2 when prefSaveFailed is true");
+    ed.setPreferenceStatus("", false);
+    check(!ed.isPrefSaveFailed(), "M3.3.3 setPreferenceStatus('', false) clears prefSaveFailed");
+    ed.renderFrame();
+    check(!streamContainsText(ed.commands(), "Preference applied for this session only.") &&
+              !streamContainsText(ed.commands(), "Unable to save settings."),
+          "M3.3.3 clearing preference failure status removes notice lines from Settings overlay");
   }
 
   std::printf("[NativeEditorLifecycleTest] FINAL TOTAL: %d passed, %d failed\n", gPass, gFail);

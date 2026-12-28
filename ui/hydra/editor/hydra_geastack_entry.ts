@@ -139,8 +139,21 @@ export class HydraUiNativeApi {
   ): number {
     const ed = this.getSlot(slot);
     if (ed === null) return 0;
-    ed.syncHostPreferences(mixLock | 0, tempoLock | 0, uiScalePercent | 0, animPaused | 0);
+    ed.syncHostPreferences(mixLock | 0, tempoLock | 0, uiScalePercent | 0, animPaused | 0, ed.state.contextualHelp);
     return 1;
+  }
+
+  public hydra_ui_set_contextual_help(slot: number, enabled: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    ed.syncHostContextualHelp(enabled | 0);
+    return 1;
+  }
+
+  public hydra_ui_dismiss_tooltip(slot: number): number {
+    const ed = this.getSlot(slot);
+    if (ed === null) return 0;
+    return ed.dismissTooltip();
   }
 
   public hydra_ui_get_slot_param(slot: number, abSlot: number, paramId: number): number {
@@ -214,6 +227,14 @@ export class HydraUiNativeApi {
     if (f === 14) return st.settingsOpen;
     if (f === 15) return st.numericParamId;
     if (f === 16) return st.presetIsUser;
+    if (f === 17) return st.contextualHelp;
+    if (f === 18) return st.tooltip.visible;
+    if (f === 19) return st.tooltip.pending;
+    if (f === 20) return Math.round(st.tooltip.lastBoxX);
+    if (f === 21) return Math.round(st.tooltip.lastBoxY);
+    if (f === 22) return Math.round(st.tooltip.lastBoxW);
+    if (f === 23) return Math.round(st.tooltip.lastBoxH);
+    if (f === 24) return st.prefSaveFailed;
     return 0;
   }
 
@@ -553,6 +574,10 @@ export const HYDRA_UI_EXPORTS = {
     uiScalePercent: number,
     animPaused: number
   ): number => gApi.hydra_ui_sync_prefs(slot, mixLock, tempoLock, uiScalePercent, animPaused),
+  hydra_ui_set_contextual_help: (slot: number, enabled: number): number =>
+    gApi.hydra_ui_set_contextual_help(slot, enabled),
+  hydra_ui_dismiss_tooltip: (slot: number): number =>
+    gApi.hydra_ui_dismiss_tooltip(slot),
   hydra_ui_get_slot_param: (slot: number, abSlot: number, id: number): number =>
     gApi.hydra_ui_get_slot_param(slot, abSlot, id),
   hydra_ui_set_slot_param: (slot: number, abSlot: number, id: number, val: number): number =>
@@ -640,6 +665,8 @@ if (__hydraKeepAlive.length > 0) {
     HYDRA_UI_EXPORTS.hydra_ui_sync_bypass(s, 0) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_telemetry(s, 120.0, 1, 0.0, 0, 0, 0.0, 0.0) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_prefs(s, 0, 0, 100, 0) +
+    HYDRA_UI_EXPORTS.hydra_ui_set_contextual_help(s, 1) +
+    HYDRA_UI_EXPORTS.hydra_ui_dismiss_tooltip(s) +
     HYDRA_UI_EXPORTS.hydra_ui_get_slot_param(s, 0, 12) +
     HYDRA_UI_EXPORTS.hydra_ui_set_slot_param(s, 1, 12, 420.0) +
     HYDRA_UI_EXPORTS.hydra_ui_sync_ab_meta(s, 0, 0, 0, 0, 0, 0, 0) +

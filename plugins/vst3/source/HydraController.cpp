@@ -384,12 +384,30 @@ void HydraController::handleEditorAbStateChanged(
   sendAbStateToProcessor();
 }
 
-void HydraController::handleEditorPreferencesChanged(const HydraUserPreferences& prefs) {
-  prefs_.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(prefs.uiScalePercent);
-  prefs_.mixLock = prefs.mixLock;
-  prefs_.tempoLock = prefs.tempoLock;
-  prefs_.animationPaused = prefs.animationPaused;
-  prefsStore_.save(prefs_);
+bool HydraController::handleEditorPreferencesPatch(const HydraPreferencesPatch& patch) {
+  if (patch.hasUiScale) {
+    prefs_.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(patch.uiScalePercent);
+  }
+  if (patch.hasMixLock) prefs_.mixLock = patch.mixLock;
+  if (patch.hasTempoLock) prefs_.tempoLock = patch.tempoLock;
+  if (patch.hasAnimationPaused) prefs_.animationPaused = patch.animationPaused;
+  if (patch.hasContextualHelp) prefs_.contextualHelp = patch.contextualHelp;
+  return prefsStore_.update(patch);
+}
+
+bool HydraController::handleEditorPreferencesChanged(const HydraUserPreferences& prefs) {
+  HydraPreferencesPatch patch{};
+  patch.hasUiScale = true;
+  patch.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(prefs.uiScalePercent);
+  patch.hasMixLock = true;
+  patch.mixLock = prefs.mixLock;
+  patch.hasTempoLock = true;
+  patch.tempoLock = prefs.tempoLock;
+  patch.hasAnimationPaused = true;
+  patch.animationPaused = prefs.animationPaused;
+  patch.hasContextualHelp = true;
+  patch.contextualHelp = prefs.contextualHelp;
+  return handleEditorPreferencesPatch(patch);
 }
 
 int32_t HydraController::saveCurrentUserPreset(

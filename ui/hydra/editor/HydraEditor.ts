@@ -24,7 +24,7 @@ import {
   UI_EVENT_SELECT_USER_PRESET,
   UiEventQueue,
 } from '../../warehouse/core/UiEvents';
-import { HitRegionRegistry, HitTestResult } from '../../warehouse/interaction/HitTest';
+import { HIT_SHAPE_CIRCLE, HitRegionRegistry, HitTestResult } from '../../warehouse/interaction/HitTest';
 import {
   computeVerticalDragDeltaNorm,
   computeWheelDeltaNorm,
@@ -56,6 +56,7 @@ import { drawHydraCharacterPanel } from '../components/HydraCharacterPanel';
 import { drawHydraHeadConsole } from '../components/HydraHeadSelector';
 import { drawHydraPerformancePanel } from '../components/HydraPerformancePanel';
 import { drawHydraTapeTransport } from '../components/HydraTapeTransport';
+import { HydraTooltipRenderer } from '../components/HydraTooltipRenderer';
 import {
   BROWSER_VISIBLE_ROWS,
   countFilteredPresets,
@@ -71,8 +72,15 @@ import {
   BROWSER_TEXT_SAVE_AS,
   HYDRA_MAX_USER_PRESETS,
   HydraEditorState,
+  PREF_FIELD_ALL,
+  PREF_FIELD_ANIMATION,
+  PREF_FIELD_CONTEXTUAL_HELP,
+  PREF_FIELD_MIX_LOCK,
+  PREF_FIELD_TEMPO_LOCK,
+  PREF_FIELD_UI_SCALE,
   sanitizeUiScalePercent,
 } from '../model/HydraEditorState';
+import { HydraHelpEntry, resolveHydraHelp } from '../model/HydraHelpCatalog';
 import {
   formatEditableNumericValue,
   NumericParseResult,
@@ -186,6 +194,8 @@ export class HydraEditor {
   private tmpBefore: HydraHistorySnapshot = new HydraHistorySnapshot();
   private tmpAfter: HydraHistorySnapshot = new HydraHistorySnapshot();
   private tmpParse: NumericParseResult = new NumericParseResult();
+  private tmpHelp: HydraHelpEntry = new HydraHelpEntry();
+  private tooltipRenderer: HydraTooltipRenderer = new HydraTooltipRenderer();
   private stagedUserParams: Float64Array = new Float64Array(HYDRA_PARAM_COUNT);
   private ffiTextBuilder: string = '';
 
@@ -394,34 +404,90 @@ export class HydraEditor {
     return popped;
   }
 
-  private emitPrefsChanged(): void {
+  private emitPrefsChanged(changedMask: number): void {
+    const cleanMask = (changedMask & PREF_FIELD_ALL) !== 0 ? changedMask & PREF_FIELD_ALL : PREF_FIELD_ALL;
     const flags =
       (this.state.mixLock !== 0 ? 1 : 0) |
       (this.state.tempoLock !== 0 ? 2 : 0) |
-      (this.state.animationPaused !== 0 ? 4 : 0);
+      (this.state.animationPaused !== 0 ? 4 : 0) |
+      (this.state.contextualHelp === 0 ? 8 : 0) |
+      (cleanMask << 8);
     this.events.pushPrefsChanged(flags, this.state.uiScalePercent);
   }
 
   public toggleMixLock(): number {
     this.state.mixLock = this.state.mixLock !== 0 ? 0 : 1;
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_MIX_LOCK);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
 
   public toggleTempoLock(): number {
     this.state.tempoLock = this.state.tempoLock !== 0 ? 0 : 1;
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_TEMPO_LOCK);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
 
+  public toggleAnimationPaused(): number {
+    this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
+    this.state.resetAnimationClock();
+    this.emitPrefsChanged(PREF_FIELD_ANIMATION);
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+
+  public toggleContextualHelp(): number {
+    const next = this.state.contextualHelp !== 0 ? 0 : 1;
+    this.state.contextualHelp = next;
+    this.state.tooltip.setEnabled(next);
+    this.emitPrefsChanged(PREF_FIELD_CONTEXTUAL_HELP);
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+
+  public syncHostContextualHelp(enabled: number): void {
+    const next = enabled !== 0 ? 1 : 0;
+    this.state.contextualHelp = next;
+    if (this.state.tooltip.setEnabled(next) !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+  }
+
+  public setPreferenceStatus(msg: string, failed: number): void {
+    const nextFailed = failed !== 0 ? 1 : 0;
+    const nextMsg =
+      nextFailed !== 0
+        ? msg.length > 0
+          ? msg
+          : 'Preference applied for this session only. Unable to save settings.'
+        : '';
+    if (this.state.prefSaveFailed === nextFailed && this.state.prefStatusMsg === nextMsg) {
+      return;
+    }
+    this.state.prefSaveFailed = nextFailed;
+    this.state.prefStatusMsg = nextMsg;
+    this.state.dirty.markFull(this.state.width, this.state.height);
+  }
+
+  public dismissTooltip(): number {
+    const wasVisible = this.state.tooltip.dismiss();
+    if (wasVisible !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+    return wasVisible;
+  }
+
   public setUiScalePercent(scalePercent: number): number {
     const clean = sanitizeUiScalePercent(scalePercent);
-    if (clean === this.state.uiScalePercent) return 0;
+    const prev = this.state.uiScalePercent;
+    if (clean === prev && this.state.prefSaveFailed === 0) return 0;
     this.state.uiScalePercent = clean;
-    this.events.pushSetUiScale(clean);
-    this.emitPrefsChanged();
+    this.state.tooltip.clearAll();
+    if (clean !== prev) {
+      this.events.pushSetUiScale(clean);
+    }
+    this.emitPrefsChanged(PREF_FIELD_UI_SCALE);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
@@ -431,12 +497,15 @@ export class HydraEditor {
     mixLock: number,
     tempoLock: number,
     uiScalePercent: number,
-    animPaused: number
+    animPaused: number,
+    contextualHelp: number = 1
   ): void {
     this.state.mixLock = mixLock !== 0 ? 1 : 0;
     this.state.tempoLock = tempoLock !== 0 ? 1 : 0;
     this.state.uiScalePercent = sanitizeUiScalePercent(uiScalePercent);
     this.state.animationPaused = animPaused !== 0 ? 1 : 0;
+    this.state.contextualHelp = contextualHelp !== 0 ? 1 : 0;
+    this.state.tooltip.setEnabled(this.state.contextualHelp);
     this.state.resetAnimationClock();
     this.state.dirty.markFull(this.state.width, this.state.height);
   }
@@ -496,6 +565,7 @@ export class HydraEditor {
   public openNumericEntry(paramId: number, centerX: number, centerY: number): number {
     const desc = getHydraParamDescriptor(paramId);
     if (!desc) return 0;
+    this.state.tooltip.clearAll();
     this.state.browserOpen = 0;
     this.state.settingsOpen = 0;
     this.state.numericParamId = paramId;
@@ -549,6 +619,9 @@ export class HydraEditor {
 
   public closeAllOverlays(): void {
     let changed = false;
+    if (this.state.tooltip.clearAll() !== 0) {
+      changed = true;
+    }
     if (this.state.browserOpen !== 0) {
       this.state.browserOpen = 0;
       this.state.browserSearchFocused = 0;
@@ -569,9 +642,18 @@ export class HydraEditor {
     }
   }
 
-  /** Documented focus-loss policy: safely cancels open numeric/text entry without accidental commits. */
+  /** Documented focus-loss policy: safely cancels open numeric/text entry and hides tooltips. */
   public onFocusLost(): number {
     let changed = 0;
+    if (this.state.tooltip.clearAll() !== 0) {
+      changed = 1;
+    }
+    if (this.state.hoverKind !== HIT_NONE) {
+      this.state.hoverKind = HIT_NONE;
+      this.state.hoverTargetId = -1;
+      this.state.hoverAux = 0;
+      changed = 1;
+    }
     if (this.state.numericParamId >= 0) {
       this.cancelNumericEntry();
       changed = 1;
@@ -625,6 +707,8 @@ export class HydraEditor {
       this.state.presetName = text;
       if (this.state.activeSlot === 0) this.state.slotAPresetName = text;
       else this.state.slotBPresetName = text;
+    } else if (targetKind === 6) {
+      this.setPreferenceStatus(text, idx);
     }
     this.state.dirty.markFull(this.state.width, this.state.height);
   }
@@ -653,6 +737,9 @@ export class HydraEditor {
   public tick(nowMs: number): number {
     const animChanged = this.state.advanceAnimation(nowMs);
     let extra = 0;
+    if (this.state.tooltip.tick(nowMs) !== 0) {
+      extra = 1;
+    }
     if (this.state.tapFlashUntilMs > 0 && nowMs >= this.state.tapFlashUntilMs) {
       this.state.tapFlashUntilMs = 0;
       extra = 1;
@@ -678,6 +765,9 @@ export class HydraEditor {
   // =========================================================================
 
   public onKeyDown(keyCode: number, charCode: number, modifiers: number): number {
+    if (this.state.tooltip.dismiss() !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
     const code = keyCode | 0;
     const ch = charCode | 0;
     const mods = modifiers | 0;
@@ -843,10 +933,15 @@ export class HydraEditor {
     if (!isValidPointerCoord(x, y)) return 0;
     this.state.hostTimeMs = nowMs;
 
+    const tipDismissed = this.state.tooltip.dismiss();
+    if (tipDismissed !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+
     if (this.hits.hitTest(x, y, this.tmpHit) === 0) {
       this.cancelNumericEntry();
       this.state.pressKind = HIT_NONE;
-      return 0;
+      return tipDismissed !== 0 ? 1 : 0;
     }
 
     const kind = this.tmpHit.kind;
@@ -952,10 +1047,9 @@ export class HydraEditor {
       } else if (targetId === 1) {
         this.toggleTempoLock();
       } else if (targetId === 2) {
-        this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
-        this.state.resetAnimationClock();
-        this.emitPrefsChanged();
-        this.state.dirty.markFull(this.state.width, this.state.height);
+        this.toggleAnimationPaused();
+      } else if (targetId === 3) {
+        this.toggleContextualHelp();
       }
       return 1;
     }
@@ -1146,20 +1240,20 @@ export class HydraEditor {
     }
 
     if (kind === HIT_ANIM_TOGGLE) {
-      this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
-      this.state.resetAnimationClock();
-      this.emitPrefsChanged();
-      this.state.dirty.markFull(this.state.width, this.state.height);
-      return 1;
+      return this.toggleAnimationPaused();
     }
 
     return 0;
   }
 
-  public onPointerMove(x: number, y: number, modifiers: number): number {
+  public onPointerMove(x: number, y: number, modifiers: number, nowMs: number = -1.0): number {
     if (!isValidPointerCoord(x, y)) return 0;
+    if (Number.isFinite(nowMs) && nowMs >= 0.0) {
+      this.state.hostTimeMs = nowMs;
+    }
 
     if (this.state.dragKind === HIT_KNOB && this.state.dragParamId >= 0) {
+      this.state.tooltip.dismiss();
       const dy = y - this.state.dragLastY;
       this.state.dragLastY = y;
       if (Math.abs(y - this.state.dragStartY) > 3.0) {
@@ -1184,12 +1278,50 @@ export class HydraEditor {
     const nextKind = hit !== 0 ? this.tmpHit.kind : HIT_NONE;
     const nextTarget = hit !== 0 ? this.tmpHit.targetId : -1;
     const nextAux = hit !== 0 ? this.tmpHit.aux : 0;
+    const nextRegion = hit !== 0 ? this.tmpHit.regionIndex : -1;
 
-    if (
+    let ax = 0.0;
+    let ay = 0.0;
+    let aw = 0.0;
+    let ah = 0.0;
+    let hasHelp = 0;
+    if (hit !== 0 && this.state.numericParamId < 0) {
+      if (this.tmpHit.shape === HIT_SHAPE_CIRCLE) {
+        const r = this.tmpHit.w;
+        const topPad = nextKind === HIT_KNOB ? (r >= 38.0 ? 22.0 : r >= 30.0 ? 16.0 : 14.0) : 0.0;
+        const botPad = nextKind === HIT_KNOB ? (r >= 38.0 ? 15.0 : 12.0) : 0.0;
+        ax = this.tmpHit.x - r;
+        ay = this.tmpHit.y - r - topPad;
+        aw = r * 2.0;
+        ah = r * 2.0 + topPad + botPad;
+      } else {
+        ax = this.tmpHit.x;
+        ay = this.tmpHit.y;
+        aw = this.tmpHit.w;
+        ah = this.tmpHit.h;
+      }
+      hasHelp = resolveHydraHelp(this.state, nextKind, nextTarget, nextAux, this.tmpHelp);
+    }
+
+    const tipDirty = this.state.tooltip.updateHoverTarget(
+      nextKind,
+      nextTarget,
+      nextAux,
+      nextRegion,
+      ax,
+      ay,
+      aw,
+      ah,
+      nowMs,
+      hasHelp
+    );
+
+    const hoverChanged =
       nextKind !== this.state.hoverKind ||
       nextTarget !== this.state.hoverTargetId ||
-      nextAux !== this.state.hoverAux
-    ) {
+      nextAux !== this.state.hoverAux;
+
+    if (hoverChanged || tipDirty !== 0) {
       this.state.hoverKind = nextKind;
       this.state.hoverTargetId = nextTarget;
       this.state.hoverAux = nextAux;
@@ -1235,7 +1367,8 @@ export class HydraEditor {
   public onPointerLeave(): void {
     // Keep active knob drag alive when pointer capture leaves the canvas!
     if (this.state.dragKind !== HIT_NONE) return;
-    if (this.state.hoverKind !== HIT_NONE) {
+    const tipCleared = this.state.tooltip.clearAll();
+    if (this.state.hoverKind !== HIT_NONE || tipCleared !== 0) {
       this.state.hoverKind = HIT_NONE;
       this.state.hoverTargetId = -1;
       this.state.hoverAux = 0;
@@ -1245,6 +1378,10 @@ export class HydraEditor {
 
   public onWheel(x: number, y: number, deltaY: number, modifiers: number): number {
     if (!isValidPointerCoord(x, y)) return 0;
+
+    if (this.state.tooltip.dismiss() !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
 
     // Scroll open Preset Browser list when wheel occurs over browser
     if (
@@ -1424,6 +1561,9 @@ export class HydraEditor {
     } else if (st.numericParamId >= 0) {
       drawNumericEntryOverlay(cmd, hits, st);
     }
+
+    // 8. M3.3.2 Contextual Help Tooltip (pure visual overlay, zero hit regions)
+    this.tooltipRenderer.draw(cmd, st, hits);
 
     st.dirty.clear();
     return cmd.count;

@@ -399,6 +399,93 @@ int main(int /*argc*/, char** argv) {
       }
     }
 
+    // M3.3.3: Secondary mouse clicks (Right/Middle) and unmapped keys dismiss pending & visible tooltips
+    // without consuming the event or mutating any parameter.
+    {
+      auto view = VSTGUI::makeOwned<HydraNativeView>(VSTGUI::CRect(0, 0, 1200, 760), fontDir);
+      check(view->isEditorReady(), "M3.3.3 tooltip dismissal view initializes");
+      std::vector<WarehouseUiEvent> emitted;
+      view->setEventCallback([&](const WarehouseUiEvent& ev) { emitted.push_back(ev); });
+
+      const double initTime = view->editor().getParameter(12);
+      const auto knobPt = logicalToView(*view, kTimeKnobX, kTimeKnobY);
+
+      auto revealTooltip = [&](double baseMs) {
+        view->editor().pointerLeave();
+        VSTGUI::MouseMoveEvent mv;
+        mv.mousePosition = knobPt;
+        view->onMouseMoveEvent(mv);
+        view->editor().tick(baseMs);
+        view->editor().tick(baseMs + 600.0);
+        check(view->editor().isTooltipVisible(), "M3.3.3 helper reveals tooltip on TIME knob");
+      };
+
+      // Right-click dismisses visible tooltip, does NOT consume event, emits 0 host events
+      revealTooltip(10000.0);
+      emitted.clear();
+      {
+        VSTGUI::MouseDownEvent rDown;
+        rDown.mousePosition = knobPt;
+        rDown.buttonState = VSTGUI::MouseButton::Right;
+        view->onMouseDownEvent(rDown);
+        check(!rDown.consumed, "M3.3.3 right-click leaves event unconsumed for host context menu");
+        check(!view->editor().isTooltipVisible() && !view->editor().isTooltipPending(),
+              "M3.3.3 right-click dismisses visible tooltip");
+        check(emitted.empty() && std::fabs(view->editor().getParameter(12) - initTime) < 1e-6,
+              "M3.3.3 right-click emits zero host events and never mutates parameter");
+      }
+
+      // Middle-click dismisses pending tooltip before 600 ms without consuming event
+      view->editor().pointerLeave();
+      {
+        VSTGUI::MouseMoveEvent mv;
+        mv.mousePosition = knobPt;
+        view->onMouseMoveEvent(mv);
+        check(view->editor().isTooltipPending(), "M3.3.3 hover arms pending tooltip before middle-click");
+
+        VSTGUI::MouseDownEvent mDown;
+        mDown.mousePosition = knobPt;
+        mDown.buttonState = VSTGUI::MouseButton::Middle;
+        view->onMouseDownEvent(mDown);
+        check(!mDown.consumed, "M3.3.3 middle-click leaves event unconsumed");
+        check(!view->editor().isTooltipPending() && !view->editor().isTooltipVisible(),
+              "M3.3.3 middle-click cancels pending tooltip");
+      }
+
+      // Unmapped key (Arrow Left) dismisses visible tooltip without consuming key
+      revealTooltip(20000.0);
+      emitted.clear();
+      {
+        VSTGUI::KeyboardEvent keyEv;
+        keyEv.type = VSTGUI::EventType::KeyDown;
+        keyEv.virt = VSTGUI::VirtualKey::Left;
+        keyEv.character = 0;
+        view->onKeyboardEvent(keyEv);
+        check(!keyEv.consumed, "M3.3.3 unmapped key leaves KeyboardEvent unconsumed for host");
+        check(!view->editor().isTooltipVisible() && !view->editor().isTooltipPending(),
+              "M3.3.3 unmapped key dismisses visible tooltip");
+        check(emitted.empty(), "M3.3.3 unmapped key emits zero host events");
+      }
+
+      // Unmapped key (F1) cancels pending tooltip before reveal without consuming key
+      view->editor().pointerLeave();
+      {
+        VSTGUI::MouseMoveEvent mv;
+        mv.mousePosition = knobPt;
+        view->onMouseMoveEvent(mv);
+        check(view->editor().isTooltipPending(), "M3.3.3 hover arms pending tooltip before F1 key");
+
+        VSTGUI::KeyboardEvent f1Ev;
+        f1Ev.type = VSTGUI::EventType::KeyDown;
+        f1Ev.virt = VSTGUI::VirtualKey::F1;
+        f1Ev.character = 0;
+        view->onKeyboardEvent(f1Ev);
+        check(!f1Ev.consumed, "M3.3.3 unmapped F1 key leaves KeyboardEvent unconsumed");
+        check(!view->editor().isTooltipPending() && !view->editor().isTooltipVisible(),
+              "M3.3.3 unmapped F1 key cancels pending tooltip");
+      }
+    }
+
     std::printf("[NativeViewInteractionTest] %d passed, %d failed\n", gPass, gFail);
   }
 

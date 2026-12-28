@@ -48,7 +48,10 @@ async function loadPortableModules() {
     export * from './ui/hydra/model/HydraFactoryPresets.ts';
     export * from './ui/hydra/model/HydraNumericParser.ts';
     export * from './ui/hydra/model/HydraWorkflowHistory.ts';
+    export * from './ui/hydra/model/HydraTooltipState.ts';
     export * from './ui/hydra/model/HydraEditorState.ts';
+    export * from './ui/hydra/model/HydraHelpCatalog.ts';
+    export * from './ui/hydra/components/HydraTooltipRenderer.ts';
     export * from './ui/hydra/editor/HydraLayout.ts';
     export * from './ui/warehouse/theme/WarehouseTheme.ts';
     export * from './ui/hydra/editor/HydraEditor.ts';
@@ -1326,6 +1329,7 @@ test('M3.1: Preset Browser overlay, Settings/Scale overlay, and WebPresetStore C
     mixLock: true,
     tempoLock: false,
     animationPaused: true,
+    contextualHelp: true,
   });
 
   // Save, duplicate collision, rename, export, import, delete
@@ -1365,4 +1369,980 @@ test('M3.1: Preset Browser overlay, Settings/Scale overlay, and WebPresetStore C
   assert.equal(e.commands.overflowCount, 0);
   assert.equal(e.commands.textOverflowCount, 0);
 });
+
+// ============================================================================
+// M3.3.2 Parameter Clarity (TAPE MIX) & Shared Contextual Help System
+// ============================================================================
+test('M3.3.2: Semantic integrity — TAPE MIX visual rename, independent ECHO LVL, preserved IDs/keys, and complete pure-ASCII help catalog', () => {
+  // 1. Visual rename MIX -> TAPE MIX while preserving dryWet/delayWet keys and IDs
+  const dryWetDesc = M.getHydraParamDescriptor(M.HYDRA_PARAM_DRY_WET);
+  const delayWetDesc = M.getHydraParamDescriptor(M.HYDRA_PARAM_DELAY_WET);
+  const feedbackDesc = M.getHydraParamDescriptor(M.HYDRA_PARAM_FEEDBACK);
+  assert.equal(dryWetDesc.id, 14);
+  assert.equal(dryWetDesc.key, 'dryWet');
+  assert.equal(dryWetDesc.label, 'TAPE MIX');
+  assert.equal(delayWetDesc.id, 15);
+  assert.equal(delayWetDesc.key, 'delayWet');
+  assert.equal(delayWetDesc.label, 'ECHO LVL');
+  assert.equal(feedbackDesc.id, 13);
+  assert.equal(feedbackDesc.label, 'FEEDBACK');
+
+  // 2. Inventory JSON aligns with TAPE MIX visual label & contextualHelp nonDspState
+  const inv = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'ui/hydra/model/hydra_param_inventory.json'), 'utf8')
+  );
+  const invDryWet = inv.parameters.find((p) => p.id === 14);
+  assert.equal(invDryWet.key, 'dryWet');
+  assert.equal(invDryWet.label, 'TAPE MIX');
+  assert.ok(inv.nonDspState.some((entry) => entry.key === 'contextualHelp'));
+
+  // 3. VST3 public automation titles preserved in HydraParameterMapping.cpp
+  const vstMappingSrc = fs.readFileSync(
+    path.join(ROOT, 'plugins/vst3/source/HydraParameterMapping.cpp'),
+    'utf8'
+  );
+  assert.match(vstMappingSrc, /HYDRA_DSP_PARAM_DRY_WET,\s*"dryWet",\s*"Texture Mix"/);
+  assert.match(vstMappingSrc, /HYDRA_DSP_PARAM_DELAY_WET,\s*"delayWet",\s*"Echo Level"/);
+
+  // 4. All 38 canonical parameters exist in HYDRA_PARAM_HELP_CATALOG with unique stableIds & pure ASCII
+  assert.equal(M.HYDRA_PARAM_HELP_CATALOG.length, M.HYDRA_PARAM_COUNT);
+  const seenIds = new Set();
+  const seenParamIds = new Set();
+  for (const item of M.HYDRA_PARAM_HELP_CATALOG) {
+    assert.ok(!seenParamIds.has(item.paramId), `Duplicate paramId in help catalog: ${item.paramId}`);
+    assert.ok(!seenIds.has(item.stableId), `Duplicate stableId in help catalog: ${item.stableId}`);
+    seenParamIds.add(item.paramId);
+    seenIds.add(item.stableId);
+    assert.ok(item.title.trim().length > 0, `Empty title for param ${item.paramId}`);
+    assert.ok(item.defaultBody.trim().length > 0, `Empty body for param ${item.paramId}`);
+    for (const str of [item.title, item.defaultBody]) {
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        assert.ok(code >= 32 && code <= 126 && code !== 63, `Non-ASCII or '?' in help copy: ${str}`);
+      }
+    }
+  }
+  for (let id = 0; id < M.HYDRA_PARAM_COUNT; id++) {
+    assert.ok(seenParamIds.has(id), `Missing param ID ${id} in HYDRA_PARAM_HELP_CATALOG`);
+  }
+
+  // 5. Render default frame and confirm TAPE MIX appears and standalone MIX label does NOT
+  const ed = new M.HydraEditor();
+  ed.renderFrame();
+  const texts = [];
+  for (let i = 0; i < ed.commands.count; i++) {
+    const len = ed.commands.textLength[i];
+    if (len > 0) {
+      const off = ed.commands.textOffset[i];
+      texts.push(String.fromCharCode(...ed.commands.textArena.subarray(off, off + len)));
+    }
+  }
+  assert.ok(texts.includes('TAPE MIX'), 'Default frame must render TAPE MIX label');
+  assert.ok(texts.includes('ECHO LVL'), 'Default frame must render ECHO LVL label');
+  assert.ok(texts.includes('FEEDBACK'), 'Default frame must render FEEDBACK label');
+  assert.ok(!texts.includes('MIX'), 'Default frame must no longer render ambiguous standalone MIX label');
+
+  // 6. Every interactive hit region across all 5 tabs + Settings + Preset Browser resolves non-empty pure-ASCII help
+  const resolveCheck = (editor, label) => {
+    editor.renderFrame();
+    const entry = new M.HydraHelpEntry();
+    const skipKinds = new Set([M.HIT_OVERLAY_BACKDROP, M.HIT_PRESET_ROW]);
+    for (let i = 0; i < editor.hits.count; i++) {
+      const kind = editor.hits.kind[i];
+      if (skipKinds.has(kind)) continue;
+      const targetId = editor.hits.targetId[i];
+      const aux = editor.hits.aux[i];
+      // Skip non-interactive interior click-eater panels in Settings & Browser overlays
+      if (kind === M.HIT_SETTINGS_TOGGLE && targetId === -1) continue;
+      if (kind === M.HIT_PRESET_ACTION && aux === 0) continue;
+      const has = M.resolveHydraHelp(editor.state, kind, targetId, aux, entry);
+      assert.equal(has, 1, `Missing contextual help for hit kind=${kind} id=${targetId} aux=${aux} (${label})`);
+      assert.ok(entry.id.length > 0 && entry.title.length > 0 && entry.body.length > 0);
+      for (const s of [entry.title, entry.body]) {
+        for (let k = 0; k < s.length; k++) {
+          const code = s.charCodeAt(k);
+          assert.ok(code >= 32 && code <= 126 && code !== 63, `Invalid char in ${entry.id}: ${s}`);
+        }
+      }
+    }
+  };
+  for (let tab = 0; tab < M.HYDRA_TAB_COUNT; tab++) {
+    ed.state.activeTab = tab;
+    resolveCheck(ed, `tab=${tab}`);
+  }
+  ed.state.settingsOpen = 1;
+  resolveCheck(ed, 'settings');
+  ed.closeAllOverlays();
+  ed.state.browserOpen = 1;
+  resolveCheck(ed, 'browser');
+});
+
+test('M3.3.2: Context-sensitive descriptions adapt accurately to WARP, ECHO RELAY, GRID SYNC, REVERSE, FREEZE, BPM, and Locks', () => {
+  const ed = new M.HydraEditor();
+  const out = new M.HydraHelpEntry();
+
+  // TAPE MIX: WARP OFF vs WARP ON
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DRY_WET, 0, out);
+  assert.equal(out.title, 'TAPE MIX');
+  assert.match(out.body, /Echo level is controlled separately/i);
+
+  ed.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 1);
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DRY_WET, 0, out);
+  assert.match(out.body, /Warp suppresses the short tape texture path/i);
+  ed.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 0);
+
+  // ECHO LVL: ECHO RELAY ON vs OFF
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DELAY_WET, 0, out);
+  assert.equal(out.title, 'ECHO LVL');
+  assert.match(out.body, /independently of Tape Mix/i);
+
+  ed.syncHostParameter(M.HYDRA_PARAM_DELAY_ACTIVE, 0);
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DELAY_WET, 0, out);
+  assert.match(out.body, /Enable Echo Relay to hear the repeats/i);
+  ed.syncHostParameter(M.HYDRA_PARAM_DELAY_ACTIVE, 1);
+
+  // TIME: GRID SYNC ON, WARP ON, REVERSE RHYTHM, REVERSE FREE
+  ed.syncHostParameter(M.HYDRA_PARAM_HEADS_MUSICAL, 1);
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DELAY_MS, 0, out);
+  assert.match(out.body, /Grid Sync is active/i);
+  ed.syncHostParameter(M.HYDRA_PARAM_HEADS_MUSICAL, 0);
+
+  ed.syncHostParameter(M.HYDRA_PARAM_REVERSE, 1);
+  ed.syncHostParameter(M.HYDRA_PARAM_REVERSE_MODE, 0); // RHYTHM
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DELAY_MS, 0, out);
+  assert.match(out.body, /Reverse Rhythmic/i);
+
+  ed.syncHostParameter(M.HYDRA_PARAM_REVERSE_MODE, 1); // FREE
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_DELAY_MS, 0, out);
+  assert.match(out.body, /Reverse/i);
+  ed.syncHostParameter(M.HYDRA_PARAM_REVERSE, 0);
+
+  // BPM: Host transport vs Tap lock
+  ed.syncTransportTelemetry(128, true, 0, 0, false, 0, 0);
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_BPM, 0, out);
+  assert.match(out.body, /host DAW/i);
+
+  ed.syncTransportTelemetry(112, true, 0, 2, false, 0, 0);
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_BPM, 0, out);
+  assert.match(out.body, /Tap Tempo/i);
+
+  // FEEDBACK & FREEZE when FREEZE is active
+  ed.syncHostParameter(M.HYDRA_PARAM_FREEZE, 1);
+  M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_FEEDBACK, 0, out);
+  assert.match(out.body, /Freeze is active/i);
+  M.resolveHydraHelp(ed.state, M.HIT_TOGGLE, M.HYDRA_PARAM_FREEZE, 0, out);
+  assert.match(out.body, /Active:/i);
+  ed.syncHostParameter(M.HYDRA_PARAM_FREEZE, 0);
+
+  // Locks: TAPE MIX LOCK & TEMPO LOCK accurately describe preserved params
+  M.resolveHydraHelp(ed.state, M.HIT_LOCK_MIX, -1, 0, out);
+  assert.equal(out.title, 'TAPE MIX LOCK');
+  assert.match(out.body, /TAPE MIX/i);
+
+  M.resolveHydraHelp(ed.state, M.HIT_LOCK_TEMPO, -1, 0, out);
+  assert.equal(out.title, 'TEMPO LOCK');
+  assert.match(out.body, /BPM.*Grid Sync.*Reverse Division/i);
+});
+
+test('M3.3.2: Deterministic tooltip state machine — timing, anti-flicker, switch, leave, drag, fine drag, wheel, double-click, overlays, focus, scale, edge clamping, and toggle', () => {
+  const ed = new M.HydraEditor();
+  ed.renderFrame();
+  ed.events.clear();
+
+  const findHitCenter = (kind, targetId, aux = undefined) => {
+    for (let i = ed.hits.count - 1; i >= 0; i--) {
+      if (
+        ed.hits.kind[i] === kind &&
+        (targetId === undefined || ed.hits.targetId[i] === targetId) &&
+        (aux === undefined || ed.hits.aux[i] === aux)
+      ) {
+        if (ed.hits.shape[i] === M.HIT_SHAPE_CIRCLE) {
+          return { x: ed.hits.x[i], y: ed.hits.y[i] };
+        }
+        return {
+          x: ed.hits.x[i] + ed.hits.w[i] * 0.5,
+          y: ed.hits.y[i] + ed.hits.h[i] * 0.5,
+        };
+      }
+    }
+    assert.fail(`Hit region not found: kind=${kind} id=${targetId} aux=${aux}`);
+  };
+
+  const tapeMix = findHitCenter(M.HIT_KNOB, M.HYDRA_PARAM_DRY_WET);
+  const echoLvl = findHitCenter(M.HIT_KNOB, M.HYDRA_PARAM_DELAY_WET);
+  const timeKnob = findHitCenter(M.HIT_KNOB, M.HYDRA_PARAM_DELAY_MS);
+  const timeVal = findHitCenter(M.HIT_KNOB_VALUE, M.HYDRA_PARAM_DELAY_MS);
+  const settingsBtn = findHitCenter(M.HIT_SETTINGS_BTN, undefined);
+
+  // 1. Hover < 600ms stays hidden; >= 600ms shows on exact transition tick with zero UI events
+  ed.onPointerMove(tapeMix.x, tapeMix.y, M.POINTER_MOD_NONE, 1000);
+  assert.equal(ed.state.tooltip.pending, 1);
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.tick(1599), 0);
+  assert.equal(ed.state.tooltip.visible, 0);
+  // Small movement within same control must NOT reset timer or flicker
+  ed.onPointerMove(tapeMix.x + 2, tapeMix.y - 2, M.POINTER_MOD_NONE, 1599);
+  assert.equal(ed.state.tooltip.hoverStartMs, 1000);
+  assert.equal(ed.tick(1600), 1);
+  assert.equal(ed.state.tooltip.visible, 1);
+  assert.equal(ed.state.tooltip.pending, 0);
+  assert.equal(ed.events.count, 0, 'Tooltip reveal must emit zero host/automation events');
+
+  // Subsequent ticks do not cause redundant repaints when animation is paused
+  ed.setAnimationPaused(true);
+  assert.equal(ed.tick(1650), 0, 'Steady visible tooltip must not trigger continuous repaints');
+
+  // 2. Rapid switch to another control hides immediately and resets timer cleanly
+  ed.onPointerMove(echoLvl.x, echoLvl.y, M.POINTER_MOD_NONE, 1700);
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.state.tooltip.pending, 1);
+  assert.equal(ed.state.tooltip.targetId, M.HYDRA_PARAM_DELAY_WET);
+  assert.equal(ed.tick(2299), 0);
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.tick(2300), 1);
+  assert.equal(ed.state.tooltip.visible, 1);
+
+  // 3. Pointer leave cancels/hides immediately
+  ed.onPointerLeave();
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.state.tooltip.pending, 0);
+
+  // 4. Drag & Shift fine drag dismiss tooltip immediately without interfering
+  ed.onPointerMove(timeKnob.x, timeKnob.y, M.POINTER_MOD_NONE, 3000);
+  ed.tick(3600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  const startTime = ed.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  ed.onPointerDown(timeKnob.x, timeKnob.y, M.POINTER_MOD_SHIFT, 3650);
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.state.tooltip.pending, 0);
+  ed.onPointerMove(timeKnob.x, timeKnob.y - 20, M.POINTER_MOD_SHIFT, 3700);
+  ed.onPointerUp();
+  assert.ok(ed.getParameterValue(M.HYDRA_PARAM_DELAY_MS) > startTime, 'Shift fine drag unaffected by tooltip');
+
+  // 5. Wheel scroll dismisses immediately without interfering with parameter update
+  ed.onPointerMove(tapeMix.x, tapeMix.y, M.POINTER_MOD_NONE, 4000);
+  ed.tick(4600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  const beforeWheel = ed.getParameterValue(M.HYDRA_PARAM_DRY_WET);
+  ed.onWheel(tapeMix.x, tapeMix.y, -1, M.POINTER_MOD_NONE);
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.ok(ed.getParameterValue(M.HYDRA_PARAM_DRY_WET) > beforeWheel, 'Wheel adjustment unaffected by tooltip');
+
+  // 6. Double-click reset & numeric entry dismiss immediately and work normally
+  ed.onPointerMove(timeKnob.x, timeKnob.y, M.POINTER_MOD_NONE, 5000);
+  ed.tick(5600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  ed.onPointerDown(timeKnob.x, timeKnob.y, M.POINTER_MOD_DOUBLE_CLICK, 5650);
+  ed.onPointerUp();
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.getParameterValue(M.HYDRA_PARAM_DELAY_MS), 500, 'Double-click reset unaffected by tooltip');
+
+  ed.onPointerMove(timeVal.x, timeVal.y, M.POINTER_MOD_NONE, 6000);
+  ed.tick(6600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  ed.onPointerDown(timeVal.x, timeVal.y, M.POINTER_MOD_DOUBLE_CLICK, 6650);
+  ed.onPointerUp();
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.state.numericParamId, M.HYDRA_PARAM_DELAY_MS);
+  ed.onKeyDown(M.KEY_ESCAPE, 0, M.KEY_MOD_NONE);
+
+  // 7. Opening Settings overlay hides tooltip and blocks underlying main panel controls
+  ed.onPointerMove(settingsBtn.x, settingsBtn.y, M.POINTER_MOD_NONE, 7000);
+  ed.tick(7600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  ed.onPointerDown(settingsBtn.x, settingsBtn.y, M.POINTER_MOD_NONE, 7650);
+  ed.onPointerUp();
+  assert.equal(ed.state.settingsOpen, 1);
+  assert.equal(ed.state.tooltip.visible, 0);
+  ed.renderFrame();
+  // Hovering underlying TIME knob hits overlay backdrop -> no tooltip!
+  ed.onPointerMove(timeKnob.x, timeKnob.y, M.POINTER_MOD_NONE, 7700);
+  assert.equal(ed.state.tooltip.pending, 0);
+  ed.tick(8500);
+  assert.equal(ed.state.tooltip.visible, 0);
+
+  // Hovering CONTEXTUAL HELP toggle inside Settings shows Settings tooltip
+  const helpToggle = findHitCenter(M.HIT_SETTINGS_TOGGLE, 3);
+  ed.onPointerMove(helpToggle.x, helpToggle.y, M.POINTER_MOD_NONE, 9000);
+  ed.tick(9600);
+  assert.equal(ed.state.tooltip.visible, 1);
+
+  // Clicking CONTEXTUAL HELP toggle disables tooltips immediately and emits prefs event (bit 8)
+  ed.events.clear();
+  ed.onPointerDown(helpToggle.x, helpToggle.y, M.POINTER_MOD_NONE, 9650);
+  ed.onPointerUp();
+  assert.equal(ed.state.contextualHelp, 0);
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.state.tooltip.pending, 0);
+  const lastEvIdx = ed.events.count - 1;
+  assert.equal(ed.events.types[lastEvIdx], M.UI_EVENT_PREFS_CHANGED);
+  assert.equal((ed.events.idA[lastEvIdx] & 8) !== 0, true, 'Bit 8 signals contextualHelp disabled');
+
+  // Re-enable contextual help and close overlay
+  ed.toggleContextualHelp();
+  assert.equal(ed.state.contextualHelp, 1);
+  ed.closeAllOverlays();
+  ed.renderFrame();
+
+  // 8. Focus loss & scale change clear visible tooltip cleanly
+  ed.onPointerMove(tapeMix.x, tapeMix.y, M.POINTER_MOD_NONE, 10000);
+  ed.tick(10600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  ed.onFocusLost();
+  assert.equal(ed.state.tooltip.visible, 0);
+
+  ed.onPointerMove(tapeMix.x, tapeMix.y, M.POINTER_MOD_NONE, 11000);
+  ed.tick(11600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  ed.setUiScalePercent(150);
+  assert.equal(ed.state.tooltip.visible, 0);
+  ed.setUiScalePercent(100);
+
+  // 9. Edge clamping near all 4 borders of 1200x760 editor (top-left, top-right, bottom-left, bottom-right)
+  const edgeTargets = [
+    { label: 'top-left A slot', kind: M.HIT_AB_SLOT, id: undefined, aux: 0, tab: M.HYDRA_TAB_ECHO },
+    { label: 'top-right BYPASS', kind: M.HIT_BYPASS_TOGGLE, id: undefined, aux: undefined, tab: M.HYDRA_TAB_ECHO },
+    { label: 'bottom-left ECHO LVL', kind: M.HIT_KNOB, id: M.HYDRA_PARAM_DELAY_WET, aux: undefined, tab: M.HYDRA_TAB_ECHO },
+    { label: 'bottom-right SPG MIX', kind: M.HIT_KNOB, id: M.HYDRA_PARAM_SPRING_MIX, aux: undefined, tab: M.HYDRA_TAB_SPRING },
+    { label: 'bottom-right WRP FB', kind: M.HIT_KNOB, id: M.HYDRA_PARAM_WARP_FEEDBACK, aux: undefined, tab: M.HYDRA_TAB_WARP },
+  ];
+  let ts = 20000;
+  for (const t of edgeTargets) {
+    ed.state.activeTab = t.tab;
+    ed.renderFrame();
+    const pt = findHitCenter(t.kind, t.id, t.aux);
+    ed.onPointerMove(pt.x, pt.y, M.POINTER_MOD_NONE, ts);
+    ed.tick(ts + M.TOOLTIP_HOVER_DELAY_MS);
+    ts += 1000;
+    assert.equal(ed.state.tooltip.visible, 1, `Tooltip should show for ${t.label}`);
+    ed.renderFrame();
+    assert.equal(ed.commands.overflowCount, 0);
+    assert.equal(ed.commands.textOverflowCount, 0);
+    const bx = ed.state.tooltip.lastBoxX;
+    const by = ed.state.tooltip.lastBoxY;
+    const bw = ed.state.tooltip.lastBoxW;
+    const bh = ed.state.tooltip.lastBoxH;
+    assert.ok(bw >= 140 && bh >= 36, `Non-degenerate tooltip box for ${t.label}: ${bw}x${bh}`);
+    assert.ok(
+      bx >= 8 && by >= 8 && bx + bw <= M.HYDRA_LOGICAL_WIDTH - 8 && by + bh <= M.HYDRA_LOGICAL_HEIGHT - 8,
+      `Tooltip clipped outside editor bounds for ${t.label}: (${bx}, ${by}, ${bw}x${bh})`
+    );
+    // Confirm tooltip does not overlap its own anchor rect
+    const ax = ed.state.tooltip.anchorX;
+    const ay = ed.state.tooltip.anchorY;
+    const aw = ed.state.tooltip.anchorW;
+    const ah = ed.state.tooltip.anchorH;
+    const overlaps = !(bx + bw <= ax || ax + aw <= bx || by + bh <= ay || ay + ah <= by);
+    assert.equal(overlaps, false, `Tooltip overlapped anchor control for ${t.label}`);
+  }
+});
+
+test('M3.3.2: WebPresetStore persists contextualHelp preference independently and remains backward-compatible with v1 preferences', () => {
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+    clear: () => mem.clear(),
+    key: (i) => Array.from(mem.keys())[i] ?? null,
+    get length() {
+      return mem.size;
+    },
+  };
+  const store = new M.WebPresetStore(fakeStorage);
+
+  // Legacy preferences JSON without contextualHelp key -> defaults to true
+  fakeStorage.setItem(
+    'hydra.preferences.v1',
+    JSON.stringify({ uiScalePercent: 90, mixLock: true, tempoLock: false, animationPaused: false })
+  );
+  assert.deepEqual(store.loadPreferences(), {
+    uiScalePercent: 90,
+    mixLock: true,
+    tempoLock: false,
+    animationPaused: false,
+    contextualHelp: true,
+  });
+
+  // Saving contextualHelp: false persists cleanly
+  store.savePreferences({
+    uiScalePercent: 90,
+    mixLock: true,
+    tempoLock: false,
+    animationPaused: false,
+    contextualHelp: false,
+  });
+  assert.equal(store.loadPreferences().contextualHelp, false);
+});
+
+// ============================================================================
+// M3.3.3 Contextual Help Hardening & Multi-Instance Preference Stabilization
+// ============================================================================
+
+test('M3.3.3: Web multi-instance selective preferences, legacy overwrite safety, and write-failure fallback/retry (Cases A-E)', () => {
+  function makeMockStorage() {
+    const mem = new Map();
+    let throwOnSet = false;
+    return {
+      mem,
+      setThrowOnSet(v) {
+        throwOnSet = v;
+      },
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => {
+        if (throwOnSet) throw new Error('QuotaExceededError');
+        mem.set(k, String(v));
+      },
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+  }
+
+  function makeStubRuntime() {
+    const controlState = { ...DEFAULT_CONTROL_STATE };
+    return {
+      getSnapshot: () => ({
+        audioStarted: true,
+        connected: true,
+        bypassed: false,
+        playing: false,
+        repeatEnabled: false,
+        micActive: false,
+        recording: false,
+        lowPowerMode: false,
+        loadedFileName: '',
+        statusMessage: '',
+        statusState: '',
+        actionFeedback: '',
+        latencyReport: '',
+        tempoSource: 0,
+        midiInputs: [],
+        selectedMidiInputId: '',
+        controlState,
+      }),
+      setParamByKey: (k, v) => { controlState[k] = v; },
+      applyControlState: (s) => { Object.assign(controlState, s); },
+      setBypass: () => {},
+      triggerTapTempo: () => {},
+      subscribe: () => () => {},
+    };
+  }
+
+  // Case A: Multi-instance A enables Tape Mix Lock, B disables Contextual Help -> C sees BOTH
+  {
+    const storage = makeMockStorage();
+    const storeA = new M.WebPresetStore(storage);
+    const storeB = new M.WebPresetStore(storage);
+    const edA = new M.HydraEditor();
+    const edB = new M.HydraEditor();
+    const bridgeA = new M.HydraWebBridge(edA, makeStubRuntime(), { presetStore: storeA });
+    const bridgeB = new M.HydraWebBridge(edB, makeStubRuntime(), { presetStore: storeB });
+
+    assert.equal(edA.state.mixLock, 0);
+    assert.equal(edB.state.contextualHelp, 1);
+
+    edA.toggleMixLock();
+    bridgeA.flushEditorEvents();
+    edB.toggleContextualHelp();
+    bridgeB.flushEditorEvents();
+
+    const storeC = new M.WebPresetStore(storage);
+    const loadedC = storeC.loadPreferences();
+    assert.equal(loadedC.mixLock, true, 'Case A: Tape Mix Lock from Editor A must survive Editor B update');
+    assert.equal(loadedC.contextualHelp, false, 'Case A: Contextual Help OFF from Editor B must persist');
+    bridgeA.dispose();
+    bridgeB.dispose();
+  }
+
+  // Case B: Reverse order — A disables Contextual Help, B changes UI Scale to 125% -> C sees BOTH
+  {
+    const storage = makeMockStorage();
+    const edA = new M.HydraEditor();
+    const edB = new M.HydraEditor();
+    const bridgeA = new M.HydraWebBridge(edA, makeStubRuntime(), { presetStore: new M.WebPresetStore(storage) });
+    const bridgeB = new M.HydraWebBridge(edB, makeStubRuntime(), { presetStore: new M.WebPresetStore(storage) });
+
+    edA.toggleContextualHelp();
+    bridgeA.flushEditorEvents();
+    edB.setUiScalePercent(125);
+    bridgeB.flushEditorEvents();
+
+    const loadedC = new M.WebPresetStore(storage).loadPreferences();
+    assert.equal(loadedC.contextualHelp, false, 'Case B: Contextual Help OFF must survive scale write');
+    assert.equal(loadedC.uiScalePercent, 125, 'Case B: UI Scale 125% must persist');
+    bridgeA.dispose();
+    bridgeB.dispose();
+  }
+
+  // Case C: Tempo Lock + Tape Animation across instances + last-write-wins on same field
+  {
+    const storage = makeMockStorage();
+    const edA = new M.HydraEditor();
+    const edB = new M.HydraEditor();
+    const bridgeA = new M.HydraWebBridge(edA, makeStubRuntime(), { presetStore: new M.WebPresetStore(storage) });
+    const bridgeB = new M.HydraWebBridge(edB, makeStubRuntime(), { presetStore: new M.WebPresetStore(storage) });
+
+    edA.toggleTempoLock();
+    bridgeA.flushEditorEvents();
+    edB.toggleAnimationPaused();
+    bridgeB.flushEditorEvents();
+    edA.setUiScalePercent(110);
+    bridgeA.flushEditorEvents();
+    edB.setUiScalePercent(90);
+    bridgeB.flushEditorEvents();
+
+    const loadedC = new M.WebPresetStore(storage).loadPreferences();
+    assert.equal(loadedC.tempoLock, true, 'Case C: Tempo Lock preserved');
+    assert.equal(loadedC.animationPaused, true, 'Case C: Tape Animation paused preserved');
+    assert.equal(loadedC.uiScalePercent, 90, 'Case C: Latest explicit scale update wins');
+    bridgeA.dispose();
+    bridgeB.dispose();
+  }
+
+  // Case D: Legacy writer compatibility & M3.3.2 migration
+  {
+    const storage = makeMockStorage();
+    // M3.3.2 stored contextualHelp=false inside hydra.preferences.v1 only
+    storage.setItem(
+      'hydra.preferences.v1',
+      JSON.stringify({ uiScalePercent: 110, mixLock: true, tempoLock: false, animationPaused: false, contextualHelp: false })
+    );
+    const store = new M.WebPresetStore(storage);
+    assert.equal(store.loadPreferences().contextualHelp, false, 'Case D: M3.3.2 contextualHelp=false loads');
+
+    // Updating only uiScalePercent migrates contextualHelp=false into independent key
+    assert.equal(store.updatePreferences({ uiScalePercent: 125 }), true);
+    assert.equal(store.loadPreferences().uiScalePercent, 125);
+    assert.equal(store.loadPreferences().contextualHelp, false, 'Case D: M3.3.2 contextualHelp=false preserved on scale update');
+
+    // Simulate older pre-M3.3.2 writer overwriting hydra.preferences.v1 without contextualHelp
+    storage.setItem(
+      'hydra.preferences.v1',
+      JSON.stringify({ uiScalePercent: 150, mixLock: false, tempoLock: true, animationPaused: false })
+    );
+    const afterLegacyOverwrite = store.loadPreferences();
+    assert.equal(afterLegacyOverwrite.uiScalePercent, 150);
+    assert.equal(afterLegacyOverwrite.tempoLock, true);
+    assert.equal(afterLegacyOverwrite.contextualHelp, false, 'Case D: Independent key survives legacy writer overwrite');
+
+    // Corrupt main JSON falls back safely without losing independent contextualHelp
+    storage.setItem('hydra.preferences.v1', '{bad json');
+    const afterCorrupt = store.loadPreferences();
+    assert.equal(afterCorrupt.uiScalePercent, 100);
+    assert.equal(afterCorrupt.contextualHelp, false);
+  }
+
+  // Case E: Storage unavailable / write failure -> session-only status notice + valid data preserved + retry recovery
+  {
+    const noStorageStore = new M.WebPresetStore(null);
+    assert.equal(noStorageStore.updatePreferences({ mixLock: true }), false);
+
+    const storage = makeMockStorage();
+    const store = new M.WebPresetStore(storage);
+    assert.equal(store.updatePreferences({ uiScalePercent: 125, mixLock: true }), true);
+    const beforeFailureRaw = storage.getItem('hydra.preferences.v1');
+
+    const ed = new M.HydraEditor();
+    const bridge = new M.HydraWebBridge(ed, makeStubRuntime(), { presetStore: store });
+    storage.setThrowOnSet(true);
+
+    // Toggle scale to 150% while storage rejects writes -> applies in-session, flags failure, keeps prior stored value
+    ed.setUiScalePercent(150);
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.uiScalePercent, 150, 'Case E: Preference stays applied in current session');
+    assert.equal(ed.state.prefSaveFailed, 1, 'Case E: prefSaveFailed set when storage rejects write');
+    assert.equal(
+      ed.state.prefStatusMsg,
+      'Preference applied for this session only. Unable to save settings.'
+    );
+    assert.equal(storage.getItem('hydra.preferences.v1'), beforeFailureRaw, 'Case E: Existing valid storage untouched');
+
+    // Settings overlay renders failure notice without command overflow
+    ed.state.settingsOpen = 1;
+    ed.renderFrame();
+    assert.equal(ed.commands.overflowCount, 0);
+
+    // Re-enable storage and retry clicking the same 150% scale -> persists & clears warning!
+    storage.setThrowOnSet(false);
+    assert.equal(ed.setUiScalePercent(150), 1, 'Case E: Retrying same scale allowed when prefSaveFailed is active');
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.prefSaveFailed, 0, 'Case E: Retry success clears prefSaveFailed');
+    assert.equal(store.loadPreferences().uiScalePercent, 150, 'Case E: Retried preference persisted');
+    bridge.dispose();
+  }
+});
+
+test('M3.3.3: Tooltip region identity, dismissTooltip, Preset Browser coverage, multi-mode precedence, and knob-label non-overlap', () => {
+  const ed = new M.HydraEditor();
+  ed.renderFrame();
+
+  const findAllHits = (kind, targetId, aux) => {
+    const out = [];
+    for (let i = 0; i < ed.hits.count; i++) {
+      if (ed.hits.kind[i] !== kind) continue;
+      if (targetId !== undefined && ed.hits.targetId[i] !== targetId) continue;
+      if (aux !== undefined && ed.hits.aux[i] !== aux) continue;
+      const isCircle = ed.hits.shape[i] === M.HIT_SHAPE_CIRCLE;
+      out.push({
+        index: i,
+        x: isCircle ? ed.hits.x[i] : ed.hits.x[i] + ed.hits.w[i] * 0.5,
+        y: isCircle ? ed.hits.y[i] : ed.hits.y[i] + ed.hits.h[i] * 0.5,
+      });
+    }
+    return out;
+  };
+
+  // 1. Physical region identity: Graphic HEAD 1 vs Console HEAD 1 share semantic target but have distinct hover identities
+  const head1Hits = findAllHits(M.HIT_HEAD_BIT, undefined, 1);
+  assert.equal(head1Hits.length, 2, 'HEAD 1 exists in both Tape Transport graphic and Playback Heads console');
+  const [graphicH1, consoleH1] = head1Hits;
+  assert.notEqual(graphicH1.index, consoleH1.index);
+
+  ed.onPointerMove(graphicH1.x, graphicH1.y, M.POINTER_MOD_NONE, 1000);
+  ed.tick(1600);
+  assert.equal(ed.state.tooltip.visible, 1);
+  assert.equal(ed.state.tooltip.targetRegionIndex, graphicH1.index);
+  const graphicAnchorX = ed.state.tooltip.anchorX;
+
+  // Moving directly to Console HEAD 1 hides previous tooltip, resets timer, and re-anchors
+  ed.onPointerMove(consoleH1.x, consoleH1.y, M.POINTER_MOD_NONE, 1700);
+  assert.equal(ed.state.tooltip.visible, 0, 'Moving from graphic HEAD 1 to console HEAD 1 hides previous tooltip');
+  assert.equal(ed.state.tooltip.pending, 1, 'Moving to console HEAD 1 re-arms 600ms timer');
+  assert.equal(ed.state.tooltip.targetRegionIndex, consoleH1.index);
+  assert.notEqual(ed.state.tooltip.anchorX, graphicAnchorX);
+  ed.tick(2299);
+  assert.equal(ed.state.tooltip.visible, 0);
+  ed.tick(2300);
+  assert.equal(ed.state.tooltip.visible, 1);
+
+  // Clicking graphic HEAD 1 suppresses ONLY graphic HEAD 1 — moving directly to console HEAD 1 still arms!
+  ed.onPointerMove(graphicH1.x, graphicH1.y, M.POINTER_MOD_NONE, 2400);
+  ed.onPointerDown(graphicH1.x, graphicH1.y, M.POINTER_MOD_NONE, 2450);
+  ed.onPointerUp();
+  ed.onPointerMove(graphicH1.x + 1, graphicH1.y + 1, M.POINTER_MOD_NONE, 2500);
+  assert.equal(ed.state.tooltip.pending, 0, 'Clicked graphic HEAD 1 remains suppressed while pointer stays inside it');
+  ed.onPointerMove(consoleH1.x, consoleH1.y, M.POINTER_MOD_NONE, 2600);
+  assert.equal(ed.state.tooltip.pending, 1, 'Moving to console HEAD 1 clears graphic HEAD 1 suppression');
+
+  // 2. dismissTooltip() hides pending & visible tooltip without mutating params or emitting host events
+  ed.events.clear();
+  const timeBefore = ed.getParameterValue(M.HYDRA_PARAM_DELAY_MS);
+  ed.tick(3200);
+  assert.equal(ed.state.tooltip.visible, 1);
+  assert.equal(ed.dismissTooltip(), 1, 'dismissTooltip returns 1 when hiding visible tooltip');
+  assert.equal(ed.state.tooltip.visible, 0);
+  assert.equal(ed.state.tooltip.pending, 0);
+  assert.equal(ed.getParameterValue(M.HYDRA_PARAM_DELAY_MS), timeBefore);
+  assert.equal(ed.events.count, 0, 'dismissTooltip emits zero host/automation events');
+
+  // 3. Preset Browser coverage: Factory row, User row, and all prompt/delete/scroll actions have valid ASCII help
+  const entry = new M.HydraHelpEntry();
+  const browserCases = [
+    [M.HIT_PRESET_ROW, 0, 0, 'FACTORY PRESET'],
+    [M.HIT_PRESET_ROW, 0, 1, 'USER PRESET'],
+    [M.HIT_PRESET_ACTION, 0, M.PRESET_ACT_CONFIRM_DEL, 'CONFIRM DELETE'],
+    [M.HIT_PRESET_ACTION, 0, M.PRESET_ACT_CANCEL_DEL, 'KEEP PRESET'],
+    [M.HIT_PRESET_ACTION, 0, M.PRESET_ACT_COMMIT_TEXT, 'CONFIRM NAME'],
+    [M.HIT_PRESET_ACTION, 0, M.PRESET_ACT_CANCEL_TEXT, 'CANCEL EDIT'],
+    [M.HIT_PRESET_ACTION, 0, M.PRESET_ACT_SCROLL_UP, 'SCROLL UP'],
+    [M.HIT_PRESET_ACTION, 0, M.PRESET_ACT_SCROLL_DOWN, 'SCROLL DOWN'],
+  ];
+  for (const [kind, tid, aux, expectedTitle] of browserCases) {
+    assert.equal(M.resolveHydraHelp(ed.state, kind, tid, aux, entry), 1, `Help missing for ${expectedTitle}`);
+    assert.equal(entry.title, expectedTitle);
+    assert.ok(entry.body.length > 10 && !entry.body.includes('?'));
+  }
+  // Decorative backdrop & interior click-eaters remain without tooltips
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_OVERLAY_BACKDROP, 0, 0, entry), 0);
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_PRESET_ACTION, -1, 0, entry), 0);
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_SETTINGS_TOGGLE, -1, 0, entry), 0);
+
+  // 4. Semantic precedence matrix: WARP ON + ECHO RELAY OFF never tells user to "Enable Warp"
+  ed.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 1);
+  ed.syncHostParameter(M.HYDRA_PARAM_DELAY_ACTIVE, 0);
+  ed.syncHostParameter(M.HYDRA_PARAM_FREEZE, 0);
+  for (const pid of [
+    M.HYDRA_PARAM_WARP_ACTIVE,
+    M.HYDRA_PARAM_WARP_SPEED,
+    M.HYDRA_PARAM_WARP_GRAIN_MS,
+    M.HYDRA_PARAM_WARP_STEREO,
+    M.HYDRA_PARAM_WARP_FEEDBACK,
+  ]) {
+    assert.equal(M.resolveHydraHelp(ed.state, M.HIT_KNOB, pid, 0, entry), 1);
+    assert.ok(
+      entry.body.includes('Echo Relay'),
+      `WARP ON + ECHO RELAY OFF on param ${pid} must mention Echo Relay: ${entry.body}`
+    );
+    assert.ok(
+      !entry.body.includes('Enable Warp'),
+      `WARP ON + ECHO RELAY OFF on param ${pid} must NOT say Enable Warp: ${entry.body}`
+    );
+  }
+  // Warp Mode enum also mentions Echo Relay when WARP ON + ECHO RELAY OFF
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_ENUM_OPTION, M.HYDRA_PARAM_WARP_MODE, 0, entry), 1);
+  assert.ok(entry.body.includes('Echo Relay') && !entry.body.includes('Enable Warp'));
+
+  // Freeze ON + Echo Relay OFF
+  ed.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 0);
+  ed.syncHostParameter(M.HYDRA_PARAM_FREEZE, 1);
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_TOGGLE, M.HYDRA_PARAM_FREEZE, 0, entry), 1);
+  assert.ok(entry.body.includes('Echo Relay'), `FREEZE ON + ECHO RELAY OFF must mention Echo Relay: ${entry.body}`);
+
+  // Reverse ON + Echo Relay OFF (Warp OFF)
+  ed.syncHostParameter(M.HYDRA_PARAM_FREEZE, 0);
+  ed.syncHostParameter(M.HYDRA_PARAM_REVERSE, 1);
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_TOGGLE, M.HYDRA_PARAM_REVERSE, 0, entry), 1);
+  assert.ok(entry.body.includes('Echo Relay') && entry.body.includes('Reverse is enabled'));
+
+  // Reverse ON + Warp ON -> Warp override takes precedence
+  ed.syncHostParameter(M.HYDRA_PARAM_WARP_ACTIVE, 1);
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_TOGGLE, M.HYDRA_PARAM_REVERSE, 0, entry), 1);
+  assert.ok(entry.body.includes('Warp'));
+
+  // Feedback with Warp ON + Freeze ON -> explains both Freeze pause and WRP FB
+  ed.syncHostParameter(M.HYDRA_PARAM_FREEZE, 1);
+  ed.syncHostParameter(M.HYDRA_PARAM_DELAY_ACTIVE, 1);
+  assert.equal(M.resolveHydraHelp(ed.state, M.HIT_KNOB, M.HYDRA_PARAM_FEEDBACK, 0, entry), 1);
+  assert.ok(entry.body.includes('Freeze') && entry.body.includes('WRP FB'));
+
+  // Reset to defaults for geometric placement checks
+  ed.state.loadDefaults();
+  ed.renderFrame();
+
+  // 5. Geometric non-overlap check: Primary & Secondary knob tooltips stay cleanly ABOVE adjacent knob labels!
+  const checkKnobClearOfRowLabels = (paramId, labelBandTopY, name) => {
+    const pt = findAllHits(M.HIT_KNOB, paramId)[0];
+    assert.ok(pt, `Knob hit missing for ${name}`);
+    ed.onPointerMove(pt.x, pt.y, M.POINTER_MOD_NONE, 40000);
+    ed.tick(40600);
+    assert.equal(ed.state.tooltip.visible, 1, `Tooltip visible for ${name}`);
+    ed.renderFrame();
+    const bx = ed.state.tooltip.lastBoxX;
+    const by = ed.state.tooltip.lastBoxY;
+    const bw = ed.state.tooltip.lastBoxW;
+    const bh = ed.state.tooltip.lastBoxH;
+    assert.ok(bx >= 8 && by >= 8 && bx + bw <= 1192 && by + bh <= 752, `${name} clamped inside editor`);
+    assert.ok(
+      by + bh <= labelBandTopY,
+      `${name} tooltip bottom (${by + bh}) must clear knob label band top (${labelBandTopY})`
+    );
+    ed.onPointerLeave();
+  };
+
+  // Primary row labels sit at y ~ 419..434 (LOCK badge top = 419, label text top ~ 420)
+  checkKnobClearOfRowLabels(M.HYDRA_PARAM_DRY_WET, 416, 'TAPE MIX');
+  checkKnobClearOfRowLabels(M.HYDRA_PARAM_FEEDBACK, 416, 'FEEDBACK');
+  checkKnobClearOfRowLabels(M.HYDRA_PARAM_DELAY_MS, 416, 'TIME');
+  // Secondary row labels sit at y ~ 613..623
+  checkKnobClearOfRowLabels(M.HYDRA_PARAM_DELAY_WET, 610, 'ECHO LVL');
+});
+
+test('M3.3.3: Web preference persistence preserves legacy contextualHelp on partial failure, handles corrupt sidecar consistently, and retains failure warning until all failed fields save', () => {
+  // 1. Legacy contextualHelp=false must survive if separate-key setItem throws during full savePreferences()
+  {
+    const mem = new Map();
+    mem.set(
+      'hydra.preferences.v1',
+      JSON.stringify({ uiScalePercent: 100, mixLock: false, tempoLock: false, animationPaused: false, contextualHelp: false })
+    );
+    let failHelpKey = true;
+    const flakyStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => {
+        if (failHelpKey && k === 'hydra.contextualHelp.pref') throw new Error('QuotaExceededError');
+        mem.set(k, String(v));
+      },
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const store = new M.WebPresetStore(flakyStorage);
+    assert.equal(store.loadPreferences().contextualHelp, false);
+    const saved = store.savePreferences({
+      uiScalePercent: 125,
+      mixLock: true,
+      tempoLock: false,
+      animationPaused: false,
+      contextualHelp: false,
+    });
+    assert.equal(saved, false, 'savePreferences fails when independent contextualHelp key write throws');
+    const afterFail = store.loadPreferences();
+    assert.equal(afterFail.contextualHelp, false, 'Legacy contextualHelp=false must remain preserved after failed write');
+    assert.equal(afterFail.uiScalePercent, 100, 'Main record must remain unchanged when sidecar write fails');
+
+    // Recover once key is writable again
+    failHelpKey = false;
+    assert.equal(
+      store.savePreferences({
+        uiScalePercent: 125,
+        mixLock: true,
+        tempoLock: false,
+        animationPaused: false,
+        contextualHelp: false,
+      }),
+      true
+    );
+    assert.equal(store.loadPreferences().uiScalePercent, 125);
+    assert.equal(store.loadPreferences().contextualHelp, false);
+  }
+
+  // Exercise failure of the second write with an existing or missing help key.
+  for (const previous of [null, '0']) {
+    const helpKey = 'hydra.contextualHelp.pref';
+    const mainKey = 'hydra.preferences.v1';
+    const mem = new Map([[mainKey, '{"uiScalePercent":125}']]);
+    if (previous !== null) mem.set(helpKey, previous);
+    let blockRead = false;
+    const store = new M.WebPresetStore({
+      getItem(k) {
+        if (blockRead && k === helpKey) throw new Error('Cannot snapshot');
+        return mem.get(k) ?? null;
+      },
+      setItem(k, value) {
+        if (k === mainKey) throw new Error('Second write blocked');
+        mem.set(k, value);
+      },
+      removeItem: k => mem.delete(k),
+    });
+    const patch = { uiScalePercent: 150, contextualHelp: true };
+    assert.equal(store.updatePreferences(patch), false);
+    assert.equal(mem.get(helpKey) ?? null, previous);
+    blockRead = true;
+    assert.equal(store.updatePreferences(patch), false);
+    assert.equal(mem.get(helpKey) ?? null, previous);
+    assert.equal(mem.get(mainKey), '{"uiScalePercent":125}');
+  }
+
+  // 2. Corrupt separate key + legacy contextualHelp=false: scale-only update must NOT flip contextualHelp from true to false
+  {
+    const mem = new Map();
+    mem.set(
+      'hydra.preferences.v1',
+      JSON.stringify({ uiScalePercent: 100, mixLock: false, tempoLock: false, animationPaused: false, contextualHelp: false })
+    );
+    mem.set('hydra.contextualHelp.pref', '{corrupt');
+    const storage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const store = new M.WebPresetStore(storage);
+    assert.equal(store.loadPreferences().contextualHelp, true, 'Corrupt override resolves safely to true');
+    assert.equal(store.updatePreferences({ uiScalePercent: 125 }), true);
+    assert.equal(store.loadPreferences().uiScalePercent, 125);
+    assert.equal(
+      store.loadPreferences().contextualHelp,
+      true,
+      'Scale-only update must keep corrupt-override contextualHelp resolution consistent (true)'
+    );
+  }
+
+  // 3. HydraWebBridge retains failure warning & retries failed fields when another field is updated
+  {
+    const mem = new Map();
+    let failHelpKey = true;
+    const flakyStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => {
+        if (failHelpKey && k === 'hydra.contextualHelp.pref') throw new Error('ReadOnly');
+        mem.set(k, String(v));
+      },
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const makeRuntime = () => {
+      const controlState = {};
+      for (const d of M.HYDRA_PARAM_CATALOG) controlState[d.key] = d.defaultValue;
+      return {
+        getSnapshot: () => ({
+          audioStarted: true,
+          connected: true,
+          bypassed: false,
+          playing: false,
+          repeatEnabled: false,
+          micActive: false,
+          recording: false,
+          lowPowerMode: false,
+          loadedFileName: '',
+          statusMessage: '',
+          statusState: '',
+          actionFeedback: '',
+          latencyReport: '',
+          tempoSource: 0,
+          midiInputs: [],
+          selectedMidiInputId: '',
+          controlState,
+        }),
+        startAudio: async () => {},
+        toggleConnect: async () => true,
+        setBypass: () => {},
+        resetDsp: async () => {},
+        loadAudioFile: async () => {},
+        playAudio: async () => {},
+        stopAudio: () => {},
+        toggleRepeat: () => false,
+        toggleMicInput: async () => false,
+        toggleLiveRecording: async () => ({ active: false }),
+        runOfflineRender: async () => ({}),
+        runStressTest: async () => {},
+        setParamByKey: () => {},
+        applyControlState: () => {},
+        exportPresetJson: () => {},
+        importPresetFile: async () => {},
+        triggerTapTempo: () => {},
+        resetTapTempo: () => {},
+        setTempoSource: () => {},
+        transportCommand: () => {},
+        selectMidiInput: () => {},
+        resetMidiClock: () => {},
+        subscribe: () => () => {},
+      };
+    };
+
+    const store = new M.WebPresetStore(flakyStorage);
+    const ed = new M.HydraEditor();
+    const bridge = new M.HydraWebBridge(ed, makeRuntime(), { presetStore: store });
+
+    // Toggle contextual help OFF -> fails to persist help key
+    ed.toggleContextualHelp();
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.contextualHelp, 0);
+    assert.equal(ed.state.prefSaveFailed, 1, 'Failed contextualHelp save sets prefSaveFailed');
+
+    // Now change UI Scale while help key is STILL blocked -> must retry help too and KEEP warning!
+    ed.setUiScalePercent(125);
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.prefSaveFailed, 1, 'Warning must remain set while earlier failed field is still unsaved');
+    assert.equal(store.loadPreferences().uiScalePercent, 100, 'Atomic rollback prevents partial scale commit while help fails');
+
+    // Unblock help key and retry selecting the same UI Scale (125) -> both scale and help persist and warning clears!
+    failHelpKey = false;
+    ed.setUiScalePercent(125);
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.prefSaveFailed, 0, 'Warning clears once all failed fields persist');
+    const persisted = store.loadPreferences();
+    assert.equal(persisted.uiScalePercent, 125, 'Retried UI Scale persisted');
+    assert.equal(persisted.contextualHelp, false, 'Previously failed contextualHelp persisted on retry');
+    bridge.dispose();
+  }
+});
+
+
+
 

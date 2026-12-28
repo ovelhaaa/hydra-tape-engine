@@ -44,6 +44,7 @@ import {
   sanitizeDownloadFilename,
   serializePortablePresetJson,
   WebPresetStore,
+  WebUserPreferences,
 } from './WebPresetStore';
 
 export interface HydraTransportTelemetry {
@@ -143,6 +144,7 @@ export class HydraWebBridge {
   private hooks: HydraWebBridgeHooks;
   private unsubscribe: (() => void) | null = null;
   private syncingFromEditor = false;
+  private pendingFailedPrefMask = 0;
 
   constructor(editor: HydraEditor, runtime: HydraWebRuntime, hooks: HydraWebBridgeHooks = {}) {
     this.editor = editor;
@@ -156,7 +158,8 @@ export class HydraWebBridge {
       prefs.mixLock ? 1 : 0,
       prefs.tempoLock ? 1 : 0,
       prefs.uiScalePercent,
-      prefs.animationPaused ? 1 : 0
+      prefs.animationPaused ? 1 : 0,
+      prefs.contextualHelp ? 1 : 0
     );
     this.syncUserPresetListIntoEditor();
 
@@ -400,13 +403,30 @@ export class HydraWebBridge {
           const mixLock = (idA & 1) !== 0;
           const tempoLock = (idA & 2) !== 0;
           const animationPaused = (idA & 4) !== 0;
-          this.presetStore.savePreferences({
-            uiScalePercent: idB,
-            mixLock,
-            tempoLock,
-            animationPaused,
-          });
-          this.hooks.onAnimationPausedChanged?.(animationPaused);
+          const contextualHelp = (idA & 8) === 0;
+          const rawMask = (idA >>> 8) & 31;
+          const changedMask = rawMask !== 0 ? rawMask : 31;
+          const effectiveMask = changedMask | this.pendingFailedPrefMask;
+          const patch: Partial<WebUserPreferences> = {};
+          if ((effectiveMask & 1) !== 0) patch.mixLock = mixLock;
+          if ((effectiveMask & 2) !== 0) patch.tempoLock = tempoLock;
+          if ((effectiveMask & 4) !== 0) patch.animationPaused = animationPaused;
+          if ((effectiveMask & 8) !== 0) patch.contextualHelp = contextualHelp;
+          if ((effectiveMask & 16) !== 0) patch.uiScalePercent = idB;
+          const saved = this.presetStore.updatePreferences(patch);
+          if (saved) {
+            this.pendingFailedPrefMask = 0;
+            this.editor.setPreferenceStatus('', 0);
+          } else {
+            this.pendingFailedPrefMask = effectiveMask;
+            this.editor.setPreferenceStatus(
+              'Preference applied for this session only. Unable to save settings.',
+              1
+            );
+          }
+          if ((changedMask & 4) !== 0) {
+            this.hooks.onAnimationPausedChanged?.(animationPaused);
+          }
         }
       }
     } finally {

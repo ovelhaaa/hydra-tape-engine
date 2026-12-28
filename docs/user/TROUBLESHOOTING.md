@@ -32,7 +32,7 @@
 
 1. Check the **BYPASS** button in the top-right header (and your DAW's plugin bypass switch).
 2. Open the **ECHO** tab and confirm **ECHO RELAY** (`delayActive`) is **ON**.
-3. Check **ECHO LVL** (`delayWet`, bottom-left row) — **ECHO LVL** controls the repeat level independently of **MIX**. If `ECHO LVL` is at `0%`, direct echo repeats will be silent. *(Note: setting `MIX` (`dryWet`) to `0%` passes full dry input without the short ~200-sample tape texture, but does **not** silence repeats as long as `ECHO LVL > 0%`.)*
+3. Check **ECHO LVL** (`delayWet`, bottom-left row) — **ECHO LVL** controls the repeat level independently of **TAPE MIX**. If `ECHO LVL` is at `0%`, direct echo repeats will be silent. *(Note: setting `TAPE MIX` (`dryWet`) to `0%` passes full dry input without the short ~200-sample tape texture, but does **not** silence repeats as long as `ECHO LVL > 0%`.)*
 4. Make sure HYDRA is inserted on a **stereo** track or stereo bus (HYDRA is a stereo-in / stereo-out effect).
 
 ---
@@ -48,9 +48,12 @@
 
 - Click the **Settings (gear)** icon in the top-right corner of HYDRA and choose a different **UI Scale** (`75%`, `90%`, `100%`, `110%`, `125%`, `150%`).
 - If your DAW refuses a window resize request, HYDRA cleanly preserves the current working size without clipping.
-- If a saved scale preference ever becomes unusable, delete or edit `preferences.json`:
+- If a saved scale preference ever becomes unusable, delete or edit `preferences.json` (and `contextual_help.pref` for the Contextual Help toggle):
   - **Windows:** `%APPDATA%\Warehouse Plugins\HYDRA\preferences.json`
   - **Linux:** `${XDG_DATA_HOME:-$HOME/.local/share}/Warehouse Plugins/HYDRA/preferences.json`
+- **If Settings displays `"Preference applied for this session only. Unable to save settings."`:**
+  - Your preference change still applies immediately for the current session and audio processing is unaffected, while existing valid settings on disk are never erased.
+  - Check that your user account has write permission to the HYDRA app-data folder above (or that browser storage is enabled in the Web version), then toggle or re-select the setting in **Settings** to retry saving.
 
 ---
 

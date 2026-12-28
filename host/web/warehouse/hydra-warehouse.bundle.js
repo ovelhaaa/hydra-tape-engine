@@ -461,6 +461,7 @@ var WH_INK_LIGHT = 4042055935;
 var WH_INK_LIGHT_MUTED = 2829359359;
 var WH_SHADOW_SOFT = 370611490;
 var WH_SHADOW_MED = 336925501;
+var WH_SHADOW_DEEP = 185338485;
 var WH_RADIUS_PANEL = 2;
 var WH_RADIUS_CONTROL = 2.2;
 var WH_RADIUS_BAY = 2;
@@ -846,7 +847,7 @@ var UiEventQueue = class {
     this.push(UI_EVENT_SET_UI_SCALE, scalePercent, 0, scalePercent);
   }
   pushPrefsChanged(flagsMask, scalePercent) {
-    this.push(UI_EVENT_PREFS_CHANGED, flagsMask, 0, scalePercent);
+    this.push(UI_EVENT_PREFS_CHANGED, flagsMask, scalePercent, scalePercent);
   }
 };
 
@@ -926,6 +927,8 @@ var HIT_SHAPE_CIRCLE = 2;
 var MAX_HIT_REGIONS = 128;
 var HitTestResult = class {
   found = 0;
+  regionIndex = -1;
+  shape = 0;
   kind = 0;
   targetId = 0;
   aux = 0;
@@ -983,6 +986,8 @@ var HitRegionRegistry = class {
   }
   hitTest(px, py, out) {
     out.found = 0;
+    out.regionIndex = -1;
+    out.shape = 0;
     out.kind = 0;
     out.targetId = 0;
     out.aux = 0;
@@ -996,6 +1001,8 @@ var HitRegionRegistry = class {
       }
       if (hit) {
         out.found = 1;
+        out.regionIndex = i;
+        out.shape = s;
         out.kind = this.kind[i];
         out.targetId = this.targetId[i];
         out.aux = this.aux[i];
@@ -1897,7 +1904,7 @@ var BROWSER_H = 466;
 var SETTINGS_MENU_X = 468;
 var SETTINGS_MENU_Y = 70;
 var SETTINGS_MENU_W = 248;
-var SETTINGS_MENU_H = 228;
+var SETTINGS_MENU_H = 256;
 var TRANSPORT_X = 16;
 var TRANSPORT_Y = 90;
 var TRANSPORT_W = 760;
@@ -2084,7 +2091,7 @@ function buildHydraParamCatalog() {
     new ParameterDescriptor(HYDRA_PARAM_DELAY_ACTIVE, "delayActive", "ECHO", "", 0, 1, 1, 1, PARAM_KIND_BOOLEAN, 0),
     new ParameterDescriptor(HYDRA_PARAM_DELAY_MS, "delayTimeMs", "TIME", "ms", 10, 2e3, 500, 1, PARAM_KIND_CONTINUOUS, 0),
     new ParameterDescriptor(HYDRA_PARAM_FEEDBACK, "feedback", "FEEDBACK", "%", 0, 100, 40, 0.5, PARAM_KIND_CONTINUOUS, 0),
-    new ParameterDescriptor(HYDRA_PARAM_DRY_WET, "dryWet", "MIX", "%", 0, 100, 50, 0.5, PARAM_KIND_CONTINUOUS, 0),
+    new ParameterDescriptor(HYDRA_PARAM_DRY_WET, "dryWet", "TAPE MIX", "%", 0, 100, 50, 0.5, PARAM_KIND_CONTINUOUS, 0),
     new ParameterDescriptor(HYDRA_PARAM_DELAY_WET, "delayWet", "ECHO LVL", "%", 0, 100, 50, 0.5, PARAM_KIND_CONTINUOUS, 0),
     new ParameterDescriptor(HYDRA_PARAM_ACTIVE_HEADS, "activeHeads", "HEADS", "", 1, 7, 4, 1, PARAM_KIND_BITMASK, 0),
     new ParameterDescriptor(HYDRA_PARAM_BPM, "bpm", "BPM", "BPM", 30, 300, 120, 1, PARAM_KIND_CONTINUOUS, 0),
@@ -2943,12 +2950,160 @@ var HydraWorkflowHistory = class {
   }
 };
 
+// ui/hydra/model/HydraTooltipState.ts
+var TOOLTIP_HOVER_DELAY_MS = 600;
+var HydraTooltipState = class {
+  enabled = 1;
+  pending = 0;
+  visible = 0;
+  targetKind = 0;
+  targetId = -1;
+  targetAux = 0;
+  targetRegionIndex = -1;
+  hoverStartMs = -1;
+  // Target suppressed after click/drag/wheel until pointer leaves or changes physical control
+  suppressedKind = 0;
+  suppressedId = -1;
+  suppressedAux = 0;
+  suppressedRegionIndex = -1;
+  // Anchor rectangle in logical 1200x760 coordinates (from HitRegionRegistry)
+  anchorX = 0;
+  anchorY = 0;
+  anchorW = 0;
+  anchorH = 0;
+  // Last rendered tooltip bounds in logical 1200x760 coordinates (for tests & verification)
+  lastBoxX = 0;
+  lastBoxY = 0;
+  lastBoxW = 0;
+  lastBoxH = 0;
+  setEnabled(enabledFlag) {
+    const next = enabledFlag !== 0 ? 1 : 0;
+    if (this.enabled === next) return 0;
+    this.enabled = next;
+    if (next === 0) {
+      return this.clearAll();
+    }
+    return 0;
+  }
+  /**
+   * Immediately hides any visible or armed tooltip and suppresses re-arming
+   * on the exact same physical control until the pointer leaves or moves to another target.
+   */
+  dismiss() {
+    const wasVisible = this.visible;
+    if (this.targetKind !== 0) {
+      this.suppressedKind = this.targetKind;
+      this.suppressedId = this.targetId;
+      this.suppressedAux = this.targetAux;
+      this.suppressedRegionIndex = this.targetRegionIndex;
+    }
+    this.pending = 0;
+    this.visible = 0;
+    this.hoverStartMs = -1;
+    this.lastBoxW = 0;
+    this.lastBoxH = 0;
+    return wasVisible;
+  }
+  /**
+   * Fully clears hover, visible tooltip, pending timer, and suppression
+   * (used on pointer leave, focus loss, editor close, or overlay transition).
+   */
+  clearAll() {
+    const wasVisible = this.visible;
+    this.pending = 0;
+    this.visible = 0;
+    this.targetKind = 0;
+    this.targetId = -1;
+    this.targetAux = 0;
+    this.targetRegionIndex = -1;
+    this.hoverStartMs = -1;
+    this.suppressedKind = 0;
+    this.suppressedId = -1;
+    this.suppressedAux = 0;
+    this.suppressedRegionIndex = -1;
+    this.lastBoxW = 0;
+    this.lastBoxH = 0;
+    return wasVisible;
+  }
+  updateHoverTarget(kind, targetId, aux, regionIndex, anchorX, anchorY, anchorW, anchorH, nowMs, hasHelp) {
+    if (this.enabled === 0 || hasHelp === 0 || kind === 0) {
+      return this.clearAll();
+    }
+    if (this.suppressedKind === kind && this.suppressedId === targetId && this.suppressedAux === aux && this.suppressedRegionIndex === regionIndex) {
+      this.pending = 0;
+      const wasVisible2 = this.visible;
+      this.visible = 0;
+      return wasVisible2;
+    }
+    if (this.targetKind === kind && this.targetId === targetId && this.targetAux === aux && this.targetRegionIndex === regionIndex) {
+      if (this.visible === 0) {
+        this.anchorX = anchorX;
+        this.anchorY = anchorY;
+        this.anchorW = anchorW;
+        this.anchorH = anchorH;
+        if (this.pending === 0) {
+          this.pending = 1;
+          this.hoverStartMs = Number.isFinite(nowMs) && nowMs >= 0 ? nowMs : -1;
+        }
+      }
+      return 0;
+    }
+    const wasVisible = this.visible;
+    this.suppressedKind = 0;
+    this.suppressedId = -1;
+    this.suppressedAux = 0;
+    this.suppressedRegionIndex = -1;
+    this.targetKind = kind;
+    this.targetId = targetId;
+    this.targetAux = aux;
+    this.targetRegionIndex = regionIndex;
+    this.anchorX = anchorX;
+    this.anchorY = anchorY;
+    this.anchorW = anchorW;
+    this.anchorH = anchorH;
+    this.visible = 0;
+    this.pending = 1;
+    this.hoverStartMs = Number.isFinite(nowMs) && nowMs >= 0 ? nowMs : -1;
+    this.lastBoxW = 0;
+    this.lastBoxH = 0;
+    return wasVisible;
+  }
+  /**
+   * Advances the monotonic hover delay timer. Returns 1 strictly on the single
+   * frame transition where the tooltip becomes visible (0 on all other ticks).
+   */
+  tick(nowMs) {
+    if (this.enabled === 0 || this.pending === 0 || this.visible !== 0) {
+      return 0;
+    }
+    if (!Number.isFinite(nowMs) || nowMs < 0) {
+      return 0;
+    }
+    if (this.hoverStartMs < 0 || nowMs < this.hoverStartMs) {
+      this.hoverStartMs = nowMs;
+      return 0;
+    }
+    if (nowMs - this.hoverStartMs >= TOOLTIP_HOVER_DELAY_MS) {
+      this.pending = 0;
+      this.visible = 1;
+      return 1;
+    }
+    return 0;
+  }
+};
+
 // ui/hydra/model/HydraEditorState.ts
 var TWO_PI = Math.PI * 2;
 var HYDRA_MAX_USER_PRESETS = 64;
 var BROWSER_TEXT_NONE = 0;
 var BROWSER_TEXT_SAVE_AS = 1;
 var BROWSER_TEXT_RENAME = 2;
+var PREF_FIELD_MIX_LOCK = 1;
+var PREF_FIELD_TEMPO_LOCK = 2;
+var PREF_FIELD_ANIMATION = 4;
+var PREF_FIELD_CONTEXTUAL_HELP = 8;
+var PREF_FIELD_UI_SCALE = 16;
+var PREF_FIELD_ALL = 31;
 function sanitizeUiScalePercent(scale) {
   const s = Math.round(scale);
   if (s === 75 || s === 90 || s === 100 || s === 110 || s === 125 || s === 150) {
@@ -3029,6 +3184,12 @@ var HydraEditorState = class {
   // M3.1 P2: Compact Settings & UI Scaling state
   settingsOpen = 0;
   uiScalePercent = 100;
+  // M3.3.2: Contextual Help user preference (default ON, outside DSP ABI & presets)
+  contextualHelp = 1;
+  tooltip = new HydraTooltipState();
+  // M3.3.3: Non-invasive session-only fallback notice when preference persistence fails
+  prefSaveFailed = 0;
+  prefStatusMsg = "";
   // Pointer interaction state
   hoverKind = 0;
   hoverTargetId = -1;
@@ -3908,7 +4069,7 @@ function drawPresetBrowserOverlay(cmd, hits, state) {
   const showStatus = state.browserStatusMsg.length > 0 && state.hostTimeMs < state.browserStatusUntilMs;
   const leftFoot = showStatus ? state.browserStatusMsg : String(HYDRA_FACTORY_PRESETS.length) + " FACTORY  |  " + String(state.userPresetCount) + " USER";
   cmd.drawText(leftFoot, x + 12, footY + 20, 7.8, showStatus ? WH_AMBER : WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
-  const lockNote = state.mixLock !== 0 && state.tempoLock !== 0 ? "MIX + TEMPO LOCKED" : state.mixLock !== 0 ? "MIX LOCKED" : state.tempoLock !== 0 ? "TEMPO LOCKED" : "RECALL ALL";
+  const lockNote = state.mixLock !== 0 && state.tempoLock !== 0 ? "TAPE MIX + TEMPO LOCKED" : state.mixLock !== 0 ? "TAPE MIX LOCKED" : state.tempoLock !== 0 ? "TEMPO LOCKED" : "RECALL ALL";
   cmd.drawText(
     lockNote,
     x + w - 12,
@@ -3922,10 +4083,11 @@ function drawPresetBrowserOverlay(cmd, hits, state) {
 }
 function drawSettingsOverlay(cmd, hits, state) {
   hits.addRect(HIT_OVERLAY_BACKDROP, 0, 0, 0, 0, state.width, state.height);
+  const hasPrefWarn = state.prefSaveFailed !== 0;
   const x = SETTINGS_MENU_X;
   const y = SETTINGS_MENU_Y;
   const w = SETTINGS_MENU_W;
-  const h = SETTINGS_MENU_H;
+  const h = hasPrefWarn ? SETTINGS_MENU_H + 34 : SETTINGS_MENU_H;
   cmd.fillRoundedRect(x + 3, y + 5, w, h, WH_RADIUS_PANEL, WH_SHADOW_MED);
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_PANEL, WH_CHARCOAL);
   cmd.strokeRoundedRect(x, y, w, h, WH_RADIUS_PANEL, 1.25, WH_ORANGE);
@@ -3961,9 +4123,19 @@ function drawSettingsOverlay(cmd, hits, state) {
   }
   cmd.drawLine(x + pad, y + 114, x + w - pad, y + 114, 0.85, WH_DARK_BORDER);
   cmd.drawText("PRESET RECALL LOCKS & VIEW", x + pad, y + 129, 7.4, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
-  const toggleLabels = ["MIX LOCK (PRESETS)", "TEMPO LOCK (PRESETS)", "TAPE ANIMATION"];
-  const toggleStates = [state.mixLock !== 0, state.tempoLock !== 0, state.animationPaused === 0];
-  for (let t = 0; t < 3; t++) {
+  const toggleLabels = [
+    "TAPE MIX LOCK (PRESETS)",
+    "TEMPO LOCK (PRESETS)",
+    "TAPE ANIMATION",
+    "CONTEXTUAL HELP"
+  ];
+  const toggleStates = [
+    state.mixLock !== 0,
+    state.tempoLock !== 0,
+    state.animationPaused === 0,
+    state.contextualHelp !== 0
+  ];
+  for (let t = 0; t < 4; t++) {
     const ty = y + 137 + t * 28;
     const tw = w - pad * 2;
     const th = 22;
@@ -3982,6 +4154,29 @@ function drawSettingsOverlay(cmd, hits, state) {
       1,
       1
     );
+  }
+  if (hasPrefWarn) {
+    const ny = y + SETTINGS_MENU_H - 4;
+    const nw = w - pad * 2;
+    const nh = 30;
+    cmd.fillRoundedRect(x + pad, ny, nw, nh, 1.5, WH_CHARCOAL_DEEP);
+    cmd.strokeRoundedRect(x + pad, ny, nw, nh, 1.5, 0.85, WH_AMBER);
+    const msg = state.prefStatusMsg.length > 0 ? state.prefStatusMsg : "Preference applied for this session only. Unable to save settings.";
+    let splitIdx = -1;
+    for (let i = 0; i < msg.length - 1; i++) {
+      if (msg.charCodeAt(i) === 46 && msg.charCodeAt(i + 1) === 32) {
+        splitIdx = i + 1;
+        break;
+      }
+    }
+    if (splitIdx > 0) {
+      const line1 = truncateLabel(msg.slice(0, splitIdx), 46);
+      const line2 = truncateLabel(msg.slice(splitIdx + 1), 46);
+      cmd.drawText(line1, x + pad + 7, ny + 12, 7, WH_AMBER, TEXT_ALIGN_LEFT, 0, 0);
+      cmd.drawText(line2, x + pad + 7, ny + 23, 7, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 0, 0);
+    } else {
+      cmd.drawText(truncateLabel(msg, 46), x + pad + 7, ny + 18, 7, WH_AMBER, TEXT_ALIGN_LEFT, 0, 0);
+    }
   }
 }
 function drawNumericEntryOverlay(cmd, hits, state) {
@@ -4262,7 +4457,7 @@ function drawHydraPerformancePanel(cmd, hits, state) {
         hits,
         state,
         HIT_LOCK_MIX,
-        cx + 18,
+        cx + 32,
         row1Cy - WH_KNOB_HERO_R - 31,
         44,
         15,
@@ -4829,6 +5024,1395 @@ function drawHydraTapeTransport(cmd, hits, state) {
   void WH_REEL_RIM;
 }
 
+// ui/hydra/model/HydraHelpCatalog.ts
+var HydraHelpEntry = class {
+  id = "";
+  title = "";
+  body = "";
+  hasHelp = 0;
+};
+var HydraParamHelpDescriptor = class {
+  paramId;
+  stableId;
+  title;
+  defaultBody;
+  constructor(paramId, stableId, title, defaultBody) {
+    this.paramId = paramId;
+    this.stableId = stableId;
+    this.title = title;
+    this.defaultBody = defaultBody;
+  }
+};
+function buildHydraParamHelpCatalog() {
+  const list = [
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_FLUTTER_DEPTH,
+      "param.flutterDepth",
+      "FLUTTER",
+      "Adds fast pitch shimmer simulating high-frequency tape transport vibration."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WOW_DEPTH,
+      "param.wowDepth",
+      "WOW",
+      "Adds slow pitch drift simulating uneven capstan and reel motion."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_DROPOUT,
+      "param.dropoutSeverity",
+      "DROPOUT",
+      "Simulates brief random tape-contact losses with momentary level dips and high-frequency dulling."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_DRIVE,
+      "param.drive",
+      "DRIVE",
+      "Sets the tape record level and pushes magnetic saturation for harmonic warmth and compression."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_NOISE,
+      "param.noise",
+      "HISS",
+      "Controls simulated analog tape noise, subtly ducked by incoming audio."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_TAPE_SPEED,
+      "param.tapeSpeed",
+      "SPEED",
+      "Adjusts virtual tape speed, shifting high-frequency bandwidth, head-bump frequency, and reel speed."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_TAPE_AGE,
+      "param.tapeAge",
+      "AGE",
+      "Increases oxide wear, high-frequency rolloff, magnetic hysteresis, and feedback dispersion."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_HEAD_BUMP,
+      "param.headBumpAmount",
+      "HEAD BUMP",
+      "Boosts the low-frequency playback head resonance (60-200 Hz, shifting with Tape Speed)."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_AZIMUTH,
+      "param.azimuthError",
+      "AZIMUTH",
+      "Adds slowly drifting phase shift simulating tape head azimuth misalignment."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_FLUTTER_RATE,
+      "param.flutterRate",
+      "FLUT RATE",
+      "Sets the speed (0.1-20.0 Hz) of the fast flutter modulation."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WOW_RATE,
+      "param.wowRate",
+      "WOW RATE",
+      "Sets the speed (0.1-5.0 Hz) of the slow wow pitch drift."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_DELAY_ACTIVE,
+      "param.delayActive",
+      "ECHO RELAY",
+      "Switches the echo path on or off while keeping short tape coloration available when Warp is off."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_DELAY_MS,
+      "param.delayTimeMs",
+      "TIME",
+      "Sets the base delay time (10-2000 ms) between the input sound and its echoes."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_FEEDBACK,
+      "param.feedback",
+      "FEEDBACK",
+      "Feeds echoes back into the tape, controlling how long they repeat."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_DRY_WET,
+      "param.dryWet",
+      "TAPE MIX",
+      "Blends the dry signal with magnetic tape texture. Echo level is controlled separately."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_DELAY_WET,
+      "param.delayWet",
+      "ECHO LVL",
+      "Sets the volume of the echoes independently of Tape Mix."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_ACTIVE_HEADS,
+      "param.activeHeads",
+      "PLAYBACK HEADS",
+      "Selects any combination of the three playback heads (H1, H2, H3). At least one head stays active."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_BPM,
+      "param.bpm",
+      "BPM",
+      "Sets the tempo reference (30-300 BPM) for Musical Grid Sync and Rhythmic Reverse."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_HEADS_MUSICAL,
+      "param.headsMusical",
+      "MUSICAL GRID SYNC",
+      "Switches playback heads from TIME ratios (33%/66%/100%) to BPM divisions (1/8T, 1/8., 1/4)."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_GUITAR_FOCUS,
+      "param.guitarFocus",
+      "GUITAR FOCUS",
+      "Band-limits the tape input (150 Hz-5 kHz) so echoes sit cleanly behind guitar and midrange sources."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_TONE,
+      "param.tone",
+      "TONE",
+      "Shapes the high-frequency playback response of the tape, from warm and dark to open."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_PING_PONG,
+      "param.pingPong",
+      "PING-PONG",
+      "Cross-feeds left and right feedback channels so echoes alternate across the stereo field."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_FREEZE,
+      "param.freeze",
+      "FREEZE",
+      "Halts recording into the tape buffer so captured audio loops continuously while dry input plays."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_REVERSE,
+      "param.reverse",
+      "REVERSE",
+      "Plays delayed echoes backwards in crossfaded reverse windows."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_REVERSE_SMEAR,
+      "param.reverseSmear",
+      "PITCH SMEAR",
+      "Adds allpass diffusion during Reverse playback to soften slice transitions into smooth swells."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_SPRING,
+      "param.spring",
+      "SPRING REVERB",
+      "Engages the post-tape metallic spring reverb tank."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_SPRING_DECAY,
+      "param.springDecay",
+      "DECAY",
+      "Controls spring reverb tail length and active tank diffusion stages."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_SPRING_DAMPING,
+      "param.springDamping",
+      "DAMPING",
+      "Shapes the spring tank high-frequency cutoff (1.5-4.5 kHz) from dark and damped to bright."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_SPRING_MIX,
+      "param.springMix",
+      "SPG MIX",
+      "Blends the post-tape signal with the spring reverb output."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_RESET,
+      "param.reset",
+      "CLEAR TAPE BUFFER",
+      "Clears the tape delay line and spring reverb buffers to silence lingering repeats."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WARP_ACTIVE,
+      "param.warpActive",
+      "WARP",
+      "Engages granular pitch/time-scanning playback. Overrides Reverse and suppresses short Tape Mix texture."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WARP_SPEED,
+      "param.warpSpeed",
+      "WRP SPD",
+      "Sets the Warp grain scanning rate (0.00x-2.00x), shifting pitch and playback motion."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WARP_GRAIN_MS,
+      "param.warpGrainMs",
+      "GRAIN",
+      "Sets the Warp grain size (20-400 ms), from tight granular texture to smooth washes."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WARP_STEREO,
+      "param.warpStereo",
+      "STEREO",
+      "Offsets left and right Warp grain phases (0-100%) to widen the stereo image."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WARP_FEEDBACK,
+      "param.warpFeedback",
+      "WRP FB",
+      "Feeds band-limited Warp output back into the loop for cascading pitch trails."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_WARP_MODE,
+      "param.warpMode",
+      "WARP MODE",
+      "Selects single or dual Warp taps with smooth interpolation or stepped raw reads."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_REVERSE_MODE,
+      "param.reverseMode",
+      "TIMING MODE",
+      "Selects Rhythmic (BPM-synced), Free Time (TIME knob), or Legacy single-head Reverse timing."
+    ),
+    new HydraParamHelpDescriptor(
+      HYDRA_PARAM_REVERSE_DIVISION,
+      "param.reverseDivision",
+      "DIVISION",
+      "Sets the musical note division for Reverse windows when Timing Mode is Rhythmic."
+    )
+  ];
+  return list;
+}
+var HYDRA_PARAM_HELP_CATALOG = buildHydraParamHelpCatalog();
+function getHydraParamHelpDescriptor(paramId) {
+  const id = paramId | 0;
+  if (id < 0 || id >= HYDRA_PARAM_COUNT) return null;
+  return HYDRA_PARAM_HELP_CATALOG[id];
+}
+function setHelp(out, id, title, body) {
+  out.id = id;
+  out.title = title;
+  out.body = body;
+  out.hasHelp = 1;
+  return 1;
+}
+function clearHelp(out) {
+  out.id = "";
+  out.title = "";
+  out.body = "";
+  out.hasHelp = 0;
+  return 0;
+}
+function resolveParamHelp(state, paramId, out) {
+  const desc = getHydraParamHelpDescriptor(paramId);
+  if (!desc) return clearHelp(out);
+  const delayOn = state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
+  const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
+  const reverseOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
+  const reverseMode = Math.round(state.getParam(HYDRA_PARAM_REVERSE_MODE));
+  const gridSyncOn = state.getParam(HYDRA_PARAM_HEADS_MUSICAL) >= 0.5;
+  const freezeOn = state.getParam(HYDRA_PARAM_FREEZE) >= 0.5;
+  const springOn = state.getParam(HYDRA_PARAM_SPRING) >= 0.5;
+  if (paramId === HYDRA_PARAM_DRY_WET) {
+    if (warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Controls the dry signal level. Warp suppresses the short tape texture path."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_DELAY_WET) {
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Sets the echo output level. Enable Echo Relay to hear the repeats."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_DELAY_MS) {
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Sets the base delay time (10-2000 ms). Enable Echo Relay to hear echoes."
+      );
+    }
+    if (warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Warp is active: Grain and Warp Speed control timing instead of standard delay Time."
+      );
+    }
+    if (reverseOn && reverseMode === 0) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Reverse Rhythmic mode follows BPM and Division instead of delay Time."
+      );
+    }
+    if (reverseOn && reverseMode === 1) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Sets the free-running Reverse slice length (10-2000 ms)."
+      );
+    }
+    if (gridSyncOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Musical Grid Sync is active: playback heads follow BPM divisions instead of Time."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_FEEDBACK) {
+    if (warpOn && freezeOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Freeze pauses tape writes, and Warp uses Warp Feedback (WRP FB) instead of standard Feedback."
+      );
+    }
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Warp uses Warp Feedback (WRP FB) instead of standard Feedback. Turn on Echo Relay to hear Warp."
+      );
+    }
+    if (warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Warp is active: use Warp Feedback (WRP FB) to control repeats in Warp mode."
+      );
+    }
+    if (freezeOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Freeze pauses tape writes, and Echo Relay is off. Turn on Echo Relay to hear frozen audio."
+      );
+    }
+    if (freezeOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Freeze is active: tape buffer recording and feedback writes are paused until Freeze is turned off."
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Controls echo regeneration. Turn on Echo Relay to engage the feedback loop."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_BPM) {
+    if (state.tapStatus === 2) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Tempo is locked to Tap Tempo (30-300 BPM). Adjust BPM or tap again to update."
+      );
+    }
+    if (state.transportPlaying !== 0) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Following host DAW tempo during playback. Manual edits apply until host tempo changes."
+      );
+    }
+    if (gridSyncOn || reverseOn && reverseMode === 0) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Manual tempo (30-300 BPM) driving active sync while host DAW transport is stopped."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_FREEZE) {
+    if (freezeOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Active: tape recording is paused. Turn on Echo Relay to hear the frozen loop."
+      );
+    }
+    if (freezeOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Active: recording and feedback writes are paused while captured tape audio loops."
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Holds the captured tape buffer in a loop. Turn on Echo Relay to hear frozen repeats."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_PING_PONG) {
+    if (freezeOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Alternates feedback left and right. Tape recording is paused while Freeze is active."
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Alternates echoes between left and right channels when Echo Relay is enabled."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_REVERSE) {
+    if (warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Overridden while Warp is active. Turn off Warp to hear Reverse playback."
+      );
+    }
+    if (reverseOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Reverse is enabled. Turn on Echo Relay to hear the reversed echoes."
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Plays delayed echoes backwards. Turn on Echo Relay to hear Reverse echoes."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_REVERSE_SMEAR) {
+    if (warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Reverse is overridden while Warp is active. Turn off Warp to hear Pitch Smear."
+      );
+    }
+    if (reverseOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Reverse is enabled. Turn on Echo Relay to hear Pitch Smear."
+      );
+    }
+    if (!reverseOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Adds allpass diffusion during Reverse playback. Enable Reverse and Echo Relay to hear it."
+      );
+    }
+    if (!reverseOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Adds allpass diffusion during Reverse playback. Enable Reverse to hear it."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_WARP_ACTIVE) {
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Warp is enabled and suppresses short Tape Mix texture. Turn on Echo Relay to hear the warped echoes."
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Engages granular Warp playback and suppresses Tape Mix texture. Turn on Echo Relay to hear warped echoes."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_WARP_FEEDBACK) {
+    if (freezeOn && warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Freeze pauses Warp feedback writes, and Echo Relay is off. Turn on Echo Relay to hear frozen audio."
+      );
+    }
+    if (freezeOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Freeze is active: Warp feedback writes are paused until Freeze is turned off."
+      );
+    }
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Warp is enabled. Turn on Echo Relay to hear Warp feedback trails."
+      );
+    }
+    if (!warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Controls Warp loop feedback for cascading pitch trails. Enable Warp and Echo Relay to hear it."
+      );
+    }
+    if (!warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        "Controls Warp loop feedback for cascading pitch trails. Enable Warp to hear it."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if (paramId === HYDRA_PARAM_WARP_SPEED || paramId === HYDRA_PARAM_WARP_GRAIN_MS || paramId === HYDRA_PARAM_WARP_STEREO) {
+    if (warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        desc.defaultBody + " Warp is enabled. Turn on Echo Relay to hear this control."
+      );
+    }
+    if (!warpOn && !delayOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        desc.defaultBody + " Enable Warp and Echo Relay to hear this control."
+      );
+    }
+    if (!warpOn) {
+      return setHelp(
+        out,
+        desc.stableId,
+        desc.title,
+        desc.defaultBody + " Enable Warp to hear this control."
+      );
+    }
+    return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+  }
+  if ((paramId === HYDRA_PARAM_SPRING_DECAY || paramId === HYDRA_PARAM_SPRING_DAMPING || paramId === HYDRA_PARAM_SPRING_MIX) && !springOn) {
+    return setHelp(
+      out,
+      desc.stableId,
+      desc.title,
+      desc.defaultBody + " Enable Spring Reverb to hear it."
+    );
+  }
+  return setHelp(out, desc.stableId, desc.title, desc.defaultBody);
+}
+function resolveHydraHelp(state, kind, targetId, aux, out) {
+  if (kind === HIT_KNOB || kind === HIT_KNOB_VALUE || kind === HIT_TOGGLE) {
+    return resolveParamHelp(state, targetId, out);
+  }
+  if (kind === HIT_HEAD_BIT) {
+    const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
+    const gridSyncOn = state.getParam(HYDRA_PARAM_HEADS_MUSICAL) >= 0.5;
+    const delayOn = state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
+    let headLabel = "HEAD 1";
+    let freeRatio = "33% of Time";
+    let gridDiv = "1/8T triplet";
+    let stable = "head.1";
+    if (aux === HYDRA_HEAD_BIT_2) {
+      headLabel = "HEAD 2";
+      freeRatio = "66% of Time";
+      gridDiv = "1/8. dotted eighth";
+      stable = "head.2";
+    } else if (aux === HYDRA_HEAD_BIT_3) {
+      headLabel = "HEAD 3";
+      freeRatio = "100% of Time";
+      gridDiv = "1/4 quarter note";
+      stable = "head.3";
+    } else if (aux !== HYDRA_HEAD_BIT_1) {
+      return clearHelp(out);
+    }
+    if (warpOn) {
+      return setHelp(
+        out,
+        stable,
+        headLabel,
+        "Standard playback heads are bypassed while Warp is active."
+      );
+    }
+    if (!delayOn) {
+      return setHelp(
+        out,
+        stable,
+        headLabel,
+        "Toggles playback " + headLabel + ". Enable Echo Relay to hear the multi-head echoes."
+      );
+    }
+    if (gridSyncOn) {
+      return setHelp(
+        out,
+        stable,
+        headLabel,
+        "Toggles " + headLabel + " (" + gridDiv + " in Grid Sync). At least one head stays active."
+      );
+    }
+    return setHelp(
+      out,
+      stable,
+      headLabel,
+      "Toggles " + headLabel + " (" + freeRatio + "). Combine heads for rhythmic multi-tap echoes."
+    );
+  }
+  if (kind === HIT_ENUM_OPTION) {
+    const delayOn = state.getParam(HYDRA_PARAM_DELAY_ACTIVE) >= 0.5;
+    const warpOn = state.getParam(HYDRA_PARAM_WARP_ACTIVE) >= 0.5;
+    const reverseOn = state.getParam(HYDRA_PARAM_REVERSE) >= 0.5;
+    if (targetId === HYDRA_PARAM_REVERSE_MODE) {
+      let id = "enum.reverseMode.2";
+      let title = "LEGACY REVERSE";
+      let body = "Uses classic single-head reverse playback following Head 3 timing.";
+      if (aux === 0) {
+        id = "enum.reverseMode.0";
+        title = "RHYTHMIC REVERSE";
+        body = "Locks Reverse slice length to BPM and the selected musical Division.";
+      } else if (aux === 1) {
+        id = "enum.reverseMode.1";
+        title = "FREE TIME REVERSE";
+        body = "Sets Reverse slice length directly from the TIME knob (10-2000 ms).";
+      }
+      if (warpOn) {
+        body = body + " Reverse is overridden while Warp is active.";
+      } else if (reverseOn && !delayOn) {
+        body = body + " Turn on Echo Relay to hear Reverse.";
+      }
+      return setHelp(out, id, title, body);
+    }
+    if (targetId === HYDRA_PARAM_REVERSE_DIVISION) {
+      const reverseMode = Math.round(state.getParam(HYDRA_PARAM_REVERSE_MODE));
+      let body = reverseMode !== 0 ? "Selects the musical note division used when Reverse Timing Mode is set to Rhythmic." : "Sets the musical note division for Reverse windows synced to BPM.";
+      if (warpOn) {
+        body = body + " Reverse is overridden while Warp is active.";
+      } else if (reverseOn && !delayOn) {
+        body = body + " Turn on Echo Relay to hear Reverse.";
+      }
+      return setHelp(out, "param.reverseDivision", "REVERSE DIVISION", body);
+    }
+    if (targetId === HYDRA_PARAM_WARP_MODE) {
+      let id = "enum.warpMode.3";
+      let title = "2-TAP RAW";
+      let body = "Dual Warp taps with stepped integer reads for coarse granular shimmer.";
+      if (aux === 0) {
+        id = "enum.warpMode.0";
+        title = "2-TAP SMOOTH";
+        body = "Dual crossfaded Warp taps with smooth interpolation for lush pitch textures.";
+      } else if (aux === 1) {
+        id = "enum.warpMode.1";
+        title = "1-TAP SMOOTH";
+        body = "Single de-clicked Warp tap with smooth interpolation and rhythmic grain stepping.";
+      } else if (aux === 2) {
+        id = "enum.warpMode.2";
+        title = "1-TAP RAW";
+        body = "Single Warp tap with stepped integer reads for gritty lo-fi artifacts.";
+      }
+      if (warpOn && !delayOn) {
+        body = body + " Warp is enabled. Turn on Echo Relay to hear it.";
+      } else if (!warpOn && !delayOn) {
+        body = body + " Enable Warp and Echo Relay to hear it.";
+      } else if (!warpOn) {
+        body = body + " Enable Warp to hear it.";
+      }
+      return setHelp(out, id, title, body);
+    }
+    return resolveParamHelp(state, targetId, out);
+  }
+  if (kind === HIT_TAP_BUTTON) {
+    return setHelp(
+      out,
+      "ui.tapTempo",
+      "TAP TEMPO",
+      "Tap repeatedly to set the delay tempo (30-300 BPM)."
+    );
+  }
+  if (kind === HIT_BYPASS_TOGGLE) {
+    return setHelp(
+      out,
+      "ui.bypass",
+      "BYPASS",
+      "Engages a clickless 10 ms global bypass routing the dry input straight to the output."
+    );
+  }
+  if (kind === HIT_ANIM_TOGGLE) {
+    return setHelp(
+      out,
+      "ui.reelsToggle",
+      "TAPE ANIMATION",
+      "Pauses or resumes visual tape reel movement without affecting audio processing."
+    );
+  }
+  if (kind === HIT_LOCK_MIX) {
+    if (state.mixLock !== 0) {
+      return setHelp(
+        out,
+        "ui.mixLock",
+        "TAPE MIX LOCK",
+        "Locked: Tape Mix stays unchanged when switching presets. Click to unlock."
+      );
+    }
+    return setHelp(
+      out,
+      "ui.mixLock",
+      "TAPE MIX LOCK",
+      "Preserves your Tape Mix setting when switching Factory or User presets."
+    );
+  }
+  if (kind === HIT_LOCK_TEMPO) {
+    if (state.tempoLock !== 0) {
+      return setHelp(
+        out,
+        "ui.tempoLock",
+        "TEMPO LOCK",
+        "Locked: BPM, Grid Sync, and Reverse Division stay unchanged on preset recall."
+      );
+    }
+    return setHelp(
+      out,
+      "ui.tempoLock",
+      "TEMPO LOCK",
+      "Preserves BPM, Musical Grid Sync, and Reverse Division when switching presets."
+    );
+  }
+  if (kind === HIT_AB_SLOT) {
+    if (targetId === 0) {
+      return setHelp(
+        out,
+        "ui.abSlotA",
+        "SLOT A",
+        "Switches to comparison snapshot A for instant A/B auditioning."
+      );
+    }
+    return setHelp(
+      out,
+      "ui.abSlotB",
+      "SLOT B",
+      "Switches to comparison snapshot B for instant A/B auditioning."
+    );
+  }
+  if (kind === HIT_AB_COPY) {
+    return setHelp(
+      out,
+      "ui.abCopy",
+      state.activeSlot === 0 ? "COPY A TO B" : "COPY B TO A",
+      "Copies all current settings from the active slot into the inactive comparison slot."
+    );
+  }
+  if (kind === HIT_UNDO) {
+    return setHelp(
+      out,
+      "ui.undo",
+      "UNDO",
+      "Reverts the last parameter, preset, or A/B edit (Ctrl+Z)."
+    );
+  }
+  if (kind === HIT_REDO) {
+    return setHelp(
+      out,
+      "ui.redo",
+      "REDO",
+      "Re-applies the last undone edit (Ctrl+Y or Ctrl+Shift+Z)."
+    );
+  }
+  if (kind === HIT_SETTINGS_BTN) {
+    return setHelp(
+      out,
+      "ui.settings",
+      "PREFERENCES & SCALE",
+      "Opens UI zoom (75%-150%), preset recall locks, tape animation, and contextual help."
+    );
+  }
+  if (kind === HIT_PRESET_PREV) {
+    return setHelp(
+      out,
+      "ui.presetPrev",
+      "PREVIOUS PRESET",
+      "Loads the previous Factory or User preset."
+    );
+  }
+  if (kind === HIT_PRESET_NEXT) {
+    return setHelp(
+      out,
+      "ui.presetNext",
+      "NEXT PRESET",
+      "Loads the next Factory or User preset."
+    );
+  }
+  if (kind === HIT_PRESET_DISPLAY) {
+    return setHelp(
+      out,
+      "ui.presetBrowser",
+      "PRESET LIBRARY",
+      "Opens the preset browser to search, save, rename, delete, import, or export presets."
+    );
+  }
+  if (kind === HIT_TAB_SELECT) {
+    if (aux === HYDRA_TAB_ECHO) {
+      return setHelp(
+        out,
+        "ui.tab.echo",
+        "ECHO SECTION",
+        "Shows Echo Relay, Guitar Focus, and head alignment controls. Tabs never disable other stages."
+      );
+    }
+    if (aux === HYDRA_TAB_TAPE) {
+      return setHelp(
+        out,
+        "ui.tab.tape",
+        "TAPE SECTION",
+        "Shows Wow, Flutter, Dropout, Head Bump, and Azimuth mechanical tape controls."
+      );
+    }
+    if (aux === HYDRA_TAB_REVERSE) {
+      return setHelp(
+        out,
+        "ui.tab.reverse",
+        "REVERSE SECTION",
+        "Shows Reverse playback, Pitch Smear, timing mode, and rhythmic division controls."
+      );
+    }
+    if (aux === HYDRA_TAB_WARP) {
+      return setHelp(
+        out,
+        "ui.tab.warp",
+        "WARP SECTION",
+        "Shows granular Warp mode, scan speed, grain size, stereo spread, and Warp feedback."
+      );
+    }
+    if (aux === HYDRA_TAB_SPRING) {
+      return setHelp(
+        out,
+        "ui.tab.spring",
+        "SPRING SECTION",
+        "Shows the post-tape Spring Reverb toggle, Decay, Damping, and Spring Mix controls."
+      );
+    }
+  }
+  if (kind === HIT_SCALE_OPTION) {
+    return setHelp(
+      out,
+      "ui.scale",
+      "UI SCALE " + String(targetId) + "%",
+      "Resizes the editor interface to " + String(targetId) + "% and saves your preference."
+    );
+  }
+  if (kind === HIT_SETTINGS_TOGGLE) {
+    if (targetId === 0) {
+      return setHelp(
+        out,
+        "ui.pref.mixLock",
+        "TAPE MIX LOCK",
+        "Preserves Tape Mix when recalling presets. Saved as a global user preference."
+      );
+    }
+    if (targetId === 1) {
+      return setHelp(
+        out,
+        "ui.pref.tempoLock",
+        "TEMPO LOCK",
+        "Preserves BPM, Musical Grid Sync, and Reverse Division when recalling presets."
+      );
+    }
+    if (targetId === 2) {
+      return setHelp(
+        out,
+        "ui.pref.animation",
+        "TAPE ANIMATION",
+        "Enables or pauses visual reel and tape transport motion without affecting audio."
+      );
+    }
+    if (targetId === 3) {
+      return setHelp(
+        out,
+        "ui.pref.contextualHelp",
+        "CONTEXTUAL HELP",
+        "Shows or hides hover help tooltips across the interface. Saved in user preferences."
+      );
+    }
+  }
+  if (kind === HIT_PRESET_SEARCH) {
+    return setHelp(
+      out,
+      "ui.browser.search",
+      "FILTER PRESETS",
+      "Type to filter Factory and User presets by name or category."
+    );
+  }
+  if (kind === HIT_PRESET_ROW) {
+    if (aux === 0) {
+      return setHelp(
+        out,
+        "ui.browser.factoryRow",
+        "FACTORY PRESET",
+        "Loads this factory preset while respecting active parameter locks."
+      );
+    }
+    if (aux === 1) {
+      return setHelp(
+        out,
+        "ui.browser.userRow",
+        "USER PRESET",
+        "Loads this saved user preset while respecting active parameter locks."
+      );
+    }
+    return clearHelp(out);
+  }
+  if (kind === HIT_PRESET_ACTION) {
+    if (aux === PRESET_ACT_SAVE) {
+      return setHelp(
+        out,
+        "ui.browser.save",
+        "SAVE PRESET",
+        "Overwrites the active User preset, or prompts Save As when editing a Factory preset."
+      );
+    }
+    if (aux === PRESET_ACT_SAVE_AS) {
+      return setHelp(
+        out,
+        "ui.browser.saveAs",
+        "SAVE AS",
+        "Saves current sound settings as a new portable User preset."
+      );
+    }
+    if (aux === PRESET_ACT_IMPORT) {
+      return setHelp(
+        out,
+        "ui.browser.import",
+        "IMPORT PRESET",
+        "Imports a portable HYDRA JSON preset file into your User bank."
+      );
+    }
+    if (aux === PRESET_ACT_EXPORT) {
+      return setHelp(
+        out,
+        "ui.browser.export",
+        "EXPORT PRESET",
+        "Exports current sound settings to a portable JSON preset file."
+      );
+    }
+    if (aux === PRESET_ACT_RENAME) {
+      return setHelp(
+        out,
+        "ui.browser.rename",
+        "RENAME PRESET",
+        "Renames this User preset in your library."
+      );
+    }
+    if (aux === PRESET_ACT_DELETE) {
+      return setHelp(
+        out,
+        "ui.browser.delete",
+        "DELETE PRESET",
+        "Removes this User preset from your library after confirmation."
+      );
+    }
+    if (aux === PRESET_ACT_CONFIRM_DEL) {
+      return setHelp(
+        out,
+        "ui.browser.confirmDelete",
+        "CONFIRM DELETE",
+        "Permanently removes this user preset from your library."
+      );
+    }
+    if (aux === PRESET_ACT_CANCEL_DEL) {
+      return setHelp(
+        out,
+        "ui.browser.cancelDelete",
+        "KEEP PRESET",
+        "Cancels deletion and keeps this user preset unchanged."
+      );
+    }
+    if (aux === PRESET_ACT_COMMIT_TEXT) {
+      return setHelp(
+        out,
+        "ui.browser.confirmName",
+        "CONFIRM NAME",
+        "Saves the entered preset name and closes the prompt."
+      );
+    }
+    if (aux === PRESET_ACT_CANCEL_TEXT) {
+      return setHelp(
+        out,
+        "ui.browser.cancelEdit",
+        "CANCEL EDIT",
+        "Cancels preset naming without modifying your library."
+      );
+    }
+    if (aux === PRESET_ACT_SCROLL_UP) {
+      return setHelp(
+        out,
+        "ui.browser.scrollUp",
+        "SCROLL UP",
+        "Scrolls the preset list upward."
+      );
+    }
+    if (aux === PRESET_ACT_SCROLL_DOWN) {
+      return setHelp(
+        out,
+        "ui.browser.scrollDown",
+        "SCROLL DOWN",
+        "Scrolls the preset list downward."
+      );
+    }
+    if (aux === PRESET_ACT_CLOSE) {
+      return setHelp(
+        out,
+        "ui.browser.close",
+        "CLOSE LIBRARY",
+        "Closes the Preset Library overlay (Esc)."
+      );
+    }
+  }
+  return clearHelp(out);
+}
+
+// ui/hydra/components/HydraTooltipRenderer.ts
+var TOOLTIP_MARGIN = 8;
+var TOOLTIP_GAP = 8;
+var TOOLTIP_PAD_X = 11;
+var TOOLTIP_PAD_Y = 8;
+var TOOLTIP_ACCENT_W = 2.5;
+var TOOLTIP_TITLE_FONT = 8.4;
+var TOOLTIP_BODY_FONT = 9.2;
+var TOOLTIP_LINE_HEIGHT = 13;
+var TOOLTIP_TITLE_GAP = 4.5;
+var TOOLTIP_MAX_TEXT_W = 228;
+var TOOLTIP_MIN_BOX_W = 148;
+var TOOLTIP_MAX_LINES = 4;
+function rectOverlapArea(ax, ay, aw, ah, bx, by, bw, bh) {
+  const x0 = ax > bx ? ax : bx;
+  const y0 = ay > by ? ay : by;
+  const ax1 = ax + aw;
+  const bx1 = bx + bw;
+  const ay1 = ay + ah;
+  const by1 = by + bh;
+  const x1 = ax1 < bx1 ? ax1 : bx1;
+  const y1 = ay1 < by1 ? ay1 : by1;
+  if (x1 <= x0 || y1 <= y0) return 0;
+  return (x1 - x0) * (y1 - y0);
+}
+function estimateCharWidth(code, fontSize, mono) {
+  if (mono) {
+    return fontSize * 0.63;
+  }
+  if (code === 32) return fontSize * 0.3;
+  if (code === 105 || // i
+  code === 108 || // l
+  code === 73 || // I
+  code === 46 || // .
+  code === 44 || // ,
+  code === 58 || // :
+  code === 39 || // '
+  code === 33 || // !
+  code === 40 || // (
+  code === 41) {
+    return fontSize * 0.31;
+  }
+  if (code === 102 || code === 106 || code === 114 || code === 116 || code === 45 || code === 47) {
+    return fontSize * 0.39;
+  }
+  if (code === 109 || code === 119 || code === 77 || code === 87 || code === 37) {
+    return fontSize * 0.78;
+  }
+  if (code >= 65 && code <= 90) {
+    return fontSize * 0.62;
+  }
+  return fontSize * 0.53;
+}
+function estimateTextWidth(text, fontSize, mono) {
+  let w = 0;
+  for (let i = 0; i < text.length; i++) {
+    w += estimateCharWidth(text.charCodeAt(i), fontSize, mono);
+  }
+  return w;
+}
+function wrapTooltipLines(text, maxLineWidth, outLines) {
+  let lineCount = 0;
+  let lineStart = 0;
+  let lastSpace = -1;
+  let lineWidth = 0;
+  const n = text.length;
+  for (let i = 0; i < n; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 32) {
+      lastSpace = i;
+    }
+    lineWidth += estimateCharWidth(code, TOOLTIP_BODY_FONT, false);
+    if (lineWidth > maxLineWidth && i > lineStart) {
+      let breakAt = lastSpace > lineStart ? lastSpace : i;
+      if (lineCount === TOOLTIP_MAX_LINES - 1) {
+        outLines[lineCount] = text.slice(lineStart, n);
+        return lineCount + 1;
+      }
+      outLines[lineCount] = text.slice(lineStart, breakAt);
+      lineCount += 1;
+      lineStart = breakAt;
+      while (lineStart < n && text.charCodeAt(lineStart) === 32) {
+        lineStart += 1;
+      }
+      lastSpace = -1;
+      lineWidth = 0;
+      i = lineStart - 1;
+    }
+  }
+  if (lineStart < n && lineCount < TOOLTIP_MAX_LINES) {
+    outLines[lineCount] = text.slice(lineStart, n);
+    lineCount += 1;
+  }
+  return lineCount;
+}
+var HydraTooltipRenderer = class {
+  entry = new HydraHelpEntry();
+  wrappedLines = ["", "", "", ""];
+  scoreCandidate(cx, cy, boxW, boxH, ax, ay, aw, ah, originRegionIndex, hits, preferencePenalty, shiftPenalty) {
+    let score = preferencePenalty + shiftPenalty;
+    const selfOverlap = rectOverlapArea(cx, cy, boxW, boxH, ax, ay, aw, ah);
+    if (selfOverlap > 0) {
+      score += 1e6 + selfOverlap * 50;
+    }
+    if (hits !== null) {
+      const n = hits.count;
+      for (let i = 0; i < n; i++) {
+        if (i === originRegionIndex) continue;
+        const rk = hits.kind[i];
+        if (rk === HIT_OVERLAY_BACKDROP) continue;
+        if (rk === HIT_SETTINGS_TOGGLE && hits.targetId[i] < 0) continue;
+        if (rk === HIT_PRESET_ACTION && hits.aux[i] === 0) continue;
+        let ox = 0;
+        let oy = 0;
+        let ow = 0;
+        let oh = 0;
+        if (hits.shape[i] === HIT_SHAPE_CIRCLE) {
+          const r = hits.w[i];
+          const topPad = rk === HIT_KNOB ? r >= 38 ? 22 : r >= 30 ? 16 : 14 : 0;
+          const botPad = rk === HIT_KNOB ? r >= 38 ? 15 : 12 : 0;
+          ox = hits.x[i] - r;
+          oy = hits.y[i] - r - topPad;
+          ow = r * 2;
+          oh = r * 2 + topPad + botPad;
+        } else {
+          ox = hits.x[i];
+          oy = hits.y[i];
+          ow = hits.w[i];
+          oh = hits.h[i];
+        }
+        const ov = rectOverlapArea(cx, cy, boxW, boxH, ox, oy, ow, oh);
+        if (ov > 0) {
+          score += 500 + ov * 2;
+        }
+      }
+    }
+    return score;
+  }
+  draw(cmd, state, hits = null) {
+    const tip = state.tooltip;
+    if (tip.enabled === 0 || tip.visible === 0 || state.contextualHelp === 0) {
+      tip.lastBoxW = 0;
+      tip.lastBoxH = 0;
+      return 0;
+    }
+    if (state.dragKind !== 0 || state.numericParamId >= 0) {
+      tip.lastBoxW = 0;
+      tip.lastBoxH = 0;
+      return 0;
+    }
+    const found = resolveHydraHelp(
+      state,
+      tip.targetKind,
+      tip.targetId,
+      tip.targetAux,
+      this.entry
+    );
+    if (found === 0 || this.entry.hasHelp === 0) {
+      tip.lastBoxW = 0;
+      tip.lastBoxH = 0;
+      return 0;
+    }
+    const lineCount = wrapTooltipLines(this.entry.body, TOOLTIP_MAX_TEXT_W, this.wrappedLines);
+    if (lineCount <= 0) {
+      tip.lastBoxW = 0;
+      tip.lastBoxH = 0;
+      return 0;
+    }
+    const titleW = estimateTextWidth(this.entry.title, TOOLTIP_TITLE_FONT, true) * 1.06;
+    let maxBodyW = 0;
+    for (let i = 0; i < lineCount; i++) {
+      const lw = estimateTextWidth(this.wrappedLines[i], TOOLTIP_BODY_FONT, false) * 1.06;
+      if (lw > maxBodyW) maxBodyW = lw;
+    }
+    let contentW = titleW > maxBodyW ? titleW : maxBodyW;
+    if (contentW > TOOLTIP_MAX_TEXT_W + 14) {
+      contentW = TOOLTIP_MAX_TEXT_W + 14;
+    }
+    let boxW = contentW + TOOLTIP_PAD_X * 2 + TOOLTIP_ACCENT_W + 4;
+    if (boxW < TOOLTIP_MIN_BOX_W) boxW = TOOLTIP_MIN_BOX_W;
+    const maxAllowedW = state.width - TOOLTIP_MARGIN * 2;
+    if (boxW > maxAllowedW) boxW = maxAllowedW;
+    const titleBlockH = TOOLTIP_TITLE_FONT + 2;
+    const bodyBlockH = lineCount * TOOLTIP_LINE_HEIGHT;
+    let boxH = TOOLTIP_PAD_Y * 2 + titleBlockH + TOOLTIP_TITLE_GAP + bodyBlockH;
+    const ax = tip.anchorX;
+    const ay = tip.anchorY;
+    const aw = tip.anchorW;
+    const ah = tip.anchorH;
+    const anchorCx = ax + aw * 0.5;
+    const anchorCy = ay + ah * 0.5;
+    const minX = TOOLTIP_MARGIN;
+    const maxX = state.width - TOOLTIP_MARGIN - boxW;
+    const minY = TOOLTIP_MARGIN;
+    const maxY = state.height - TOOLTIP_MARGIN - boxH;
+    let bestBx = minX;
+    let bestBy = minY;
+    let bestScore = 1e18;
+    for (let dir = 0; dir < 4; dir++) {
+      let rawX = anchorCx - boxW * 0.5;
+      let rawY = ay - boxH - TOOLTIP_GAP;
+      let pref = 0;
+      if (dir === 0) {
+        rawX = anchorCx - boxW * 0.5;
+        rawY = ay - boxH - TOOLTIP_GAP;
+        pref = 0;
+      } else if (dir === 1) {
+        rawX = anchorCx - boxW * 0.5;
+        rawY = ay + ah + TOOLTIP_GAP;
+        pref = 15;
+      } else if (dir === 2) {
+        rawX = ax + aw + TOOLTIP_GAP;
+        rawY = anchorCy - boxH * 0.5;
+        pref = 30;
+      } else {
+        rawX = ax - TOOLTIP_GAP - boxW;
+        rawY = anchorCy - boxH * 0.5;
+        pref = 35;
+      }
+      let clampedX = rawX;
+      if (clampedX < minX) clampedX = minX;
+      if (clampedX > maxX) clampedX = maxX;
+      let clampedY = rawY;
+      if (clampedY < minY) clampedY = minY;
+      if (clampedY > maxY) clampedY = maxY;
+      const shiftX = Math.abs(clampedX - rawX);
+      const shiftY = Math.abs(clampedY - rawY);
+      const shiftPenalty = shiftX * 0.5 + shiftY * 2;
+      const score = this.scoreCandidate(
+        clampedX,
+        clampedY,
+        boxW,
+        boxH,
+        ax,
+        ay,
+        aw,
+        ah,
+        tip.targetRegionIndex,
+        hits,
+        pref,
+        shiftPenalty
+      );
+      if (score < bestScore) {
+        bestScore = score;
+        bestBx = clampedX;
+        bestBy = clampedY;
+      }
+    }
+    const bx = Math.round(bestBx);
+    const by = Math.round(bestBy);
+    boxW = Math.round(boxW);
+    boxH = Math.round(boxH);
+    tip.lastBoxX = bx;
+    tip.lastBoxY = by;
+    tip.lastBoxW = boxW;
+    tip.lastBoxH = boxH;
+    cmd.fillRoundedRect(bx + 2, by + 3.5, boxW, boxH, WH_RADIUS_CONTROL, WH_SHADOW_DEEP);
+    cmd.fillRoundedRect(bx + 1, by + 1.8, boxW, boxH, WH_RADIUS_CONTROL, WH_SHADOW_MED);
+    cmd.fillRoundedRect(bx, by, boxW, boxH, WH_RADIUS_CONTROL, WH_CHARCOAL);
+    cmd.drawLine(bx + 2, by + 1, bx + boxW - 2, by + 1, 0.75, WH_GRAPHITE_LIGHT);
+    cmd.strokeRoundedRect(bx, by, boxW, boxH, WH_RADIUS_CONTROL, 1, WH_DARK_BORDER);
+    cmd.fillRect(bx + 1, by + 2, TOOLTIP_ACCENT_W, boxH - 4, WH_ORANGE);
+    const textX = bx + TOOLTIP_PAD_X + TOOLTIP_ACCENT_W;
+    const titleBaselineY = by + TOOLTIP_PAD_Y + TOOLTIP_TITLE_FONT - 0.5;
+    cmd.drawText(
+      this.entry.title,
+      textX,
+      titleBaselineY,
+      TOOLTIP_TITLE_FONT,
+      WH_ORANGE,
+      TEXT_ALIGN_LEFT,
+      1,
+      1
+    );
+    const firstBodyY = titleBaselineY + TOOLTIP_TITLE_GAP + TOOLTIP_BODY_FONT;
+    for (let i = 0; i < lineCount; i++) {
+      cmd.drawText(
+        this.wrappedLines[i],
+        textX,
+        firstBodyY + i * TOOLTIP_LINE_HEIGHT,
+        TOOLTIP_BODY_FONT,
+        WH_INK_LIGHT,
+        TEXT_ALIGN_LEFT,
+        0,
+        0
+      );
+    }
+    return 1;
+  }
+};
+
 // ui/hydra/model/HydraNumericParser.ts
 var NumericParseResult = class {
   valid = 0;
@@ -4976,6 +6560,8 @@ var HydraEditor = class {
   tmpBefore = new HydraHistorySnapshot();
   tmpAfter = new HydraHistorySnapshot();
   tmpParse = new NumericParseResult();
+  tmpHelp = new HydraHelpEntry();
+  tooltipRenderer = new HydraTooltipRenderer();
   stagedUserParams = new Float64Array(HYDRA_PARAM_COUNT);
   ffiTextBuilder = "";
   constructor() {
@@ -5157,37 +6743,83 @@ var HydraEditor = class {
     this.state.history.isApplying = 0;
     return popped;
   }
-  emitPrefsChanged() {
-    const flags = (this.state.mixLock !== 0 ? 1 : 0) | (this.state.tempoLock !== 0 ? 2 : 0) | (this.state.animationPaused !== 0 ? 4 : 0);
+  emitPrefsChanged(changedMask) {
+    const cleanMask = (changedMask & PREF_FIELD_ALL) !== 0 ? changedMask & PREF_FIELD_ALL : PREF_FIELD_ALL;
+    const flags = (this.state.mixLock !== 0 ? 1 : 0) | (this.state.tempoLock !== 0 ? 2 : 0) | (this.state.animationPaused !== 0 ? 4 : 0) | (this.state.contextualHelp === 0 ? 8 : 0) | cleanMask << 8;
     this.events.pushPrefsChanged(flags, this.state.uiScalePercent);
   }
   toggleMixLock() {
     this.state.mixLock = this.state.mixLock !== 0 ? 0 : 1;
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_MIX_LOCK);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
   toggleTempoLock() {
     this.state.tempoLock = this.state.tempoLock !== 0 ? 0 : 1;
-    this.emitPrefsChanged();
+    this.emitPrefsChanged(PREF_FIELD_TEMPO_LOCK);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
+  toggleAnimationPaused() {
+    this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
+    this.state.resetAnimationClock();
+    this.emitPrefsChanged(PREF_FIELD_ANIMATION);
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  toggleContextualHelp() {
+    const next = this.state.contextualHelp !== 0 ? 0 : 1;
+    this.state.contextualHelp = next;
+    this.state.tooltip.setEnabled(next);
+    this.emitPrefsChanged(PREF_FIELD_CONTEXTUAL_HELP);
+    this.state.dirty.markFull(this.state.width, this.state.height);
+    return 1;
+  }
+  syncHostContextualHelp(enabled) {
+    const next = enabled !== 0 ? 1 : 0;
+    this.state.contextualHelp = next;
+    if (this.state.tooltip.setEnabled(next) !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+  }
+  setPreferenceStatus(msg, failed) {
+    const nextFailed = failed !== 0 ? 1 : 0;
+    const nextMsg = nextFailed !== 0 ? msg.length > 0 ? msg : "Preference applied for this session only. Unable to save settings." : "";
+    if (this.state.prefSaveFailed === nextFailed && this.state.prefStatusMsg === nextMsg) {
+      return;
+    }
+    this.state.prefSaveFailed = nextFailed;
+    this.state.prefStatusMsg = nextMsg;
+    this.state.dirty.markFull(this.state.width, this.state.height);
+  }
+  dismissTooltip() {
+    const wasVisible = this.state.tooltip.dismiss();
+    if (wasVisible !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
+    return wasVisible;
+  }
   setUiScalePercent(scalePercent) {
     const clean = sanitizeUiScalePercent(scalePercent);
-    if (clean === this.state.uiScalePercent) return 0;
+    const prev = this.state.uiScalePercent;
+    if (clean === prev && this.state.prefSaveFailed === 0) return 0;
     this.state.uiScalePercent = clean;
-    this.events.pushSetUiScale(clean);
-    this.emitPrefsChanged();
+    this.state.tooltip.clearAll();
+    if (clean !== prev) {
+      this.events.pushSetUiScale(clean);
+    }
+    this.emitPrefsChanged(PREF_FIELD_UI_SCALE);
     this.state.dirty.markFull(this.state.width, this.state.height);
     return 1;
   }
   /** Syncs persisted preferences from host without emitting events or touching Undo history. */
-  syncHostPreferences(mixLock, tempoLock, uiScalePercent, animPaused) {
+  syncHostPreferences(mixLock, tempoLock, uiScalePercent, animPaused, contextualHelp = 1) {
     this.state.mixLock = mixLock !== 0 ? 1 : 0;
     this.state.tempoLock = tempoLock !== 0 ? 1 : 0;
     this.state.uiScalePercent = sanitizeUiScalePercent(uiScalePercent);
     this.state.animationPaused = animPaused !== 0 ? 1 : 0;
+    this.state.contextualHelp = contextualHelp !== 0 ? 1 : 0;
+    this.state.tooltip.setEnabled(this.state.contextualHelp);
     this.state.resetAnimationClock();
     this.state.dirty.markFull(this.state.width, this.state.height);
   }
@@ -5238,6 +6870,7 @@ var HydraEditor = class {
   openNumericEntry(paramId, centerX, centerY) {
     const desc = getHydraParamDescriptor(paramId);
     if (!desc) return 0;
+    this.state.tooltip.clearAll();
     this.state.browserOpen = 0;
     this.state.settingsOpen = 0;
     this.state.numericParamId = paramId;
@@ -5288,6 +6921,9 @@ var HydraEditor = class {
   }
   closeAllOverlays() {
     let changed = false;
+    if (this.state.tooltip.clearAll() !== 0) {
+      changed = true;
+    }
     if (this.state.browserOpen !== 0) {
       this.state.browserOpen = 0;
       this.state.browserSearchFocused = 0;
@@ -5307,9 +6943,18 @@ var HydraEditor = class {
       this.state.dirty.markFull(this.state.width, this.state.height);
     }
   }
-  /** Documented focus-loss policy: safely cancels open numeric/text entry without accidental commits. */
+  /** Documented focus-loss policy: safely cancels open numeric/text entry and hides tooltips. */
   onFocusLost() {
     let changed = 0;
+    if (this.state.tooltip.clearAll() !== 0) {
+      changed = 1;
+    }
+    if (this.state.hoverKind !== HIT_NONE) {
+      this.state.hoverKind = HIT_NONE;
+      this.state.hoverTargetId = -1;
+      this.state.hoverAux = 0;
+      changed = 1;
+    }
     if (this.state.numericParamId >= 0) {
       this.cancelNumericEntry();
       changed = 1;
@@ -5359,6 +7004,8 @@ var HydraEditor = class {
       this.state.presetName = text;
       if (this.state.activeSlot === 0) this.state.slotAPresetName = text;
       else this.state.slotBPresetName = text;
+    } else if (targetKind === 6) {
+      this.setPreferenceStatus(text, idx);
     }
     this.state.dirty.markFull(this.state.width, this.state.height);
   }
@@ -5381,6 +7028,9 @@ var HydraEditor = class {
   tick(nowMs) {
     const animChanged = this.state.advanceAnimation(nowMs);
     let extra = 0;
+    if (this.state.tooltip.tick(nowMs) !== 0) {
+      extra = 1;
+    }
     if (this.state.tapFlashUntilMs > 0 && nowMs >= this.state.tapFlashUntilMs) {
       this.state.tapFlashUntilMs = 0;
       extra = 1;
@@ -5404,6 +7054,9 @@ var HydraEditor = class {
   // Platform-Independent Keyboard Input (Numeric Entry, Search, Focused Undo)
   // =========================================================================
   onKeyDown(keyCode, charCode, modifiers) {
+    if (this.state.tooltip.dismiss() !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
     const code = keyCode | 0;
     const ch = charCode | 0;
     const mods = modifiers | 0;
@@ -5551,10 +7204,14 @@ var HydraEditor = class {
   onPointerDown(x, y, modifiers, nowMs) {
     if (!isValidPointerCoord(x, y)) return 0;
     this.state.hostTimeMs = nowMs;
+    const tipDismissed = this.state.tooltip.dismiss();
+    if (tipDismissed !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
     if (this.hits.hitTest(x, y, this.tmpHit) === 0) {
       this.cancelNumericEntry();
       this.state.pressKind = HIT_NONE;
-      return 0;
+      return tipDismissed !== 0 ? 1 : 0;
     }
     const kind = this.tmpHit.kind;
     const targetId = this.tmpHit.targetId;
@@ -5636,10 +7293,9 @@ var HydraEditor = class {
       } else if (targetId === 1) {
         this.toggleTempoLock();
       } else if (targetId === 2) {
-        this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
-        this.state.resetAnimationClock();
-        this.emitPrefsChanged();
-        this.state.dirty.markFull(this.state.width, this.state.height);
+        this.toggleAnimationPaused();
+      } else if (targetId === 3) {
+        this.toggleContextualHelp();
       }
       return 1;
     }
@@ -5816,17 +7472,17 @@ var HydraEditor = class {
       return 1;
     }
     if (kind === HIT_ANIM_TOGGLE) {
-      this.state.animationPaused = this.state.animationPaused !== 0 ? 0 : 1;
-      this.state.resetAnimationClock();
-      this.emitPrefsChanged();
-      this.state.dirty.markFull(this.state.width, this.state.height);
-      return 1;
+      return this.toggleAnimationPaused();
     }
     return 0;
   }
-  onPointerMove(x, y, modifiers) {
+  onPointerMove(x, y, modifiers, nowMs = -1) {
     if (!isValidPointerCoord(x, y)) return 0;
+    if (Number.isFinite(nowMs) && nowMs >= 0) {
+      this.state.hostTimeMs = nowMs;
+    }
     if (this.state.dragKind === HIT_KNOB && this.state.dragParamId >= 0) {
+      this.state.tooltip.dismiss();
       const dy = y - this.state.dragLastY;
       this.state.dragLastY = y;
       if (Math.abs(y - this.state.dragStartY) > 3) {
@@ -5850,7 +7506,43 @@ var HydraEditor = class {
     const nextKind = hit !== 0 ? this.tmpHit.kind : HIT_NONE;
     const nextTarget = hit !== 0 ? this.tmpHit.targetId : -1;
     const nextAux = hit !== 0 ? this.tmpHit.aux : 0;
-    if (nextKind !== this.state.hoverKind || nextTarget !== this.state.hoverTargetId || nextAux !== this.state.hoverAux) {
+    const nextRegion = hit !== 0 ? this.tmpHit.regionIndex : -1;
+    let ax = 0;
+    let ay = 0;
+    let aw = 0;
+    let ah = 0;
+    let hasHelp = 0;
+    if (hit !== 0 && this.state.numericParamId < 0) {
+      if (this.tmpHit.shape === HIT_SHAPE_CIRCLE) {
+        const r = this.tmpHit.w;
+        const topPad = nextKind === HIT_KNOB ? r >= 38 ? 22 : r >= 30 ? 16 : 14 : 0;
+        const botPad = nextKind === HIT_KNOB ? r >= 38 ? 15 : 12 : 0;
+        ax = this.tmpHit.x - r;
+        ay = this.tmpHit.y - r - topPad;
+        aw = r * 2;
+        ah = r * 2 + topPad + botPad;
+      } else {
+        ax = this.tmpHit.x;
+        ay = this.tmpHit.y;
+        aw = this.tmpHit.w;
+        ah = this.tmpHit.h;
+      }
+      hasHelp = resolveHydraHelp(this.state, nextKind, nextTarget, nextAux, this.tmpHelp);
+    }
+    const tipDirty = this.state.tooltip.updateHoverTarget(
+      nextKind,
+      nextTarget,
+      nextAux,
+      nextRegion,
+      ax,
+      ay,
+      aw,
+      ah,
+      nowMs,
+      hasHelp
+    );
+    const hoverChanged = nextKind !== this.state.hoverKind || nextTarget !== this.state.hoverTargetId || nextAux !== this.state.hoverAux;
+    if (hoverChanged || tipDirty !== 0) {
       this.state.hoverKind = nextKind;
       this.state.hoverTargetId = nextTarget;
       this.state.hoverAux = nextAux;
@@ -5893,7 +7585,8 @@ var HydraEditor = class {
   }
   onPointerLeave() {
     if (this.state.dragKind !== HIT_NONE) return;
-    if (this.state.hoverKind !== HIT_NONE) {
+    const tipCleared = this.state.tooltip.clearAll();
+    if (this.state.hoverKind !== HIT_NONE || tipCleared !== 0) {
       this.state.hoverKind = HIT_NONE;
       this.state.hoverTargetId = -1;
       this.state.hoverAux = 0;
@@ -5902,6 +7595,9 @@ var HydraEditor = class {
   }
   onWheel(x, y, deltaY, modifiers) {
     if (!isValidPointerCoord(x, y)) return 0;
+    if (this.state.tooltip.dismiss() !== 0) {
+      this.state.dirty.markFull(this.state.width, this.state.height);
+    }
     if (this.state.browserOpen !== 0 && x >= BROWSER_X && x <= BROWSER_X + BROWSER_W && y >= BROWSER_Y && y <= BROWSER_Y + BROWSER_H) {
       const total = countFilteredPresets(this.state);
       const maxScroll = total > BROWSER_VISIBLE_ROWS ? total - BROWSER_VISIBLE_ROWS : 0;
@@ -6044,6 +7740,7 @@ var HydraEditor = class {
     } else if (st.numericParamId >= 0) {
       drawNumericEntryOverlay(cmd, hits, st);
     }
+    this.tooltipRenderer.draw(cmd, st, hits);
     st.dirty.clear();
     return cmd.count;
   }
@@ -6055,6 +7752,7 @@ var HydraEditor = class {
 // host/web/warehouse/WebPresetStore.ts
 var STORAGE_KEY_PRESETS = "hydra.userPresets.v1";
 var STORAGE_KEY_PREFS = "hydra.preferences.v1";
+var STORAGE_KEY_CONTEXTUAL_HELP = "hydra.contextualHelp.pref";
 var MAX_JSON_BYTES = 256 * 1024;
 function getSafeStorage() {
   try {
@@ -6198,40 +7896,116 @@ var WebPresetStore = class {
   list() {
     return this.presets;
   }
-  loadPreferences() {
-    const defaults = {
+  readLegacyPreferencesRaw() {
+    const out = {
       uiScalePercent: 100,
       mixLock: false,
       tempoLock: false,
       animationPaused: false
     };
-    if (!this.storage) return defaults;
+    if (!this.storage) return out;
     try {
       const raw = this.storage.getItem(STORAGE_KEY_PREFS);
-      if (!raw) return defaults;
+      if (!raw) return out;
       const parsed = JSON.parse(raw);
-      return {
-        uiScalePercent: sanitizeUiScalePercent(Number(parsed.uiScalePercent ?? 100)),
-        mixLock: Boolean(parsed.mixLock),
-        tempoLock: Boolean(parsed.tempoLock),
-        animationPaused: Boolean(parsed.animationPaused)
-      };
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
+      const obj = parsed;
+      if (typeof obj.uiScalePercent === "number" && Number.isFinite(obj.uiScalePercent)) {
+        out.uiScalePercent = sanitizeUiScalePercent(obj.uiScalePercent);
+      }
+      if (typeof obj.mixLock === "boolean") out.mixLock = obj.mixLock;
+      if (typeof obj.tempoLock === "boolean") out.tempoLock = obj.tempoLock;
+      if (typeof obj.animationPaused === "boolean") out.animationPaused = obj.animationPaused;
+      if (typeof obj.contextualHelp === "boolean") {
+        out.legacyContextualHelp = obj.contextualHelp;
+      }
     } catch {
-      return defaults;
+    }
+    return out;
+  }
+  readContextualHelpOverrideState() {
+    if (!this.storage) return { state: "missing", value: true };
+    try {
+      const raw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+      if (raw === null || raw === void 0) return { state: "missing", value: true };
+      const clean = raw.trim().toLowerCase();
+      if (clean === "1" || clean === "true") return { state: "valid", value: true };
+      if (clean === "0" || clean === "false") return { state: "valid", value: false };
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === "boolean") return { state: "valid", value: parsed };
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const obj = parsed;
+        if (typeof obj.contextualHelp === "boolean") {
+          return { state: "valid", value: obj.contextualHelp };
+        }
+      }
+      return { state: "corrupt", value: true };
+    } catch {
+      return { state: "corrupt", value: true };
+    }
+  }
+  loadPreferences() {
+    const legacy = this.readLegacyPreferencesRaw();
+    const override = this.readContextualHelpOverrideState();
+    const contextualHelp = override.state === "valid" ? override.value : override.state === "corrupt" ? true : legacy.legacyContextualHelp !== void 0 ? legacy.legacyContextualHelp : true;
+    return {
+      uiScalePercent: legacy.uiScalePercent,
+      mixLock: legacy.mixLock,
+      tempoLock: legacy.tempoLock,
+      animationPaused: legacy.animationPaused,
+      contextualHelp
+    };
+  }
+  updatePreferences(patch) {
+    if (!this.storage) return false;
+    const touchesLegacy = patch.uiScalePercent !== void 0 || patch.mixLock !== void 0 || patch.tempoLock !== void 0 || patch.animationPaused !== void 0;
+    const touchesHelp = patch.contextualHelp !== void 0;
+    if (!touchesLegacy && !touchesHelp) return true;
+    let wroteHelpFirst = false;
+    let prevHelpRaw = null;
+    try {
+      const current = touchesLegacy ? this.readLegacyPreferencesRaw() : null;
+      const override = touchesLegacy && !touchesHelp ? this.readContextualHelpOverrideState() : null;
+      const shouldMigrateLegacyHelp = touchesLegacy && !touchesHelp && current !== null && current.legacyContextualHelp !== void 0 && override !== null && override.state === "missing";
+      const needsHelpWrite = touchesHelp || shouldMigrateLegacyHelp;
+      if (needsHelpWrite) {
+        if (touchesLegacy) prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+        const nextHelp = touchesHelp ? Boolean(patch.contextualHelp) : Boolean(current && current.legacyContextualHelp);
+        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, nextHelp ? "1" : "0");
+        wroteHelpFirst = true;
+      }
+      if (touchesLegacy && current !== null) {
+        const merged = {
+          uiScalePercent: patch.uiScalePercent !== void 0 ? sanitizeUiScalePercent(patch.uiScalePercent) : current.uiScalePercent,
+          mixLock: patch.mixLock !== void 0 ? Boolean(patch.mixLock) : current.mixLock,
+          tempoLock: patch.tempoLock !== void 0 ? Boolean(patch.tempoLock) : current.tempoLock,
+          animationPaused: patch.animationPaused !== void 0 ? Boolean(patch.animationPaused) : current.animationPaused
+        };
+        this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(merged));
+      }
+      return true;
+    } catch {
+      if (wroteHelpFirst) {
+        try {
+          if (prevHelpRaw === null || prevHelpRaw === void 0) {
+            this.storage.removeItem(STORAGE_KEY_CONTEXTUAL_HELP);
+          } else {
+            this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, prevHelpRaw);
+          }
+        } catch {
+        }
+      }
+      return false;
     }
   }
   savePreferences(prefs) {
-    if (!this.storage) return;
-    try {
-      const clean = {
-        uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
-        mixLock: Boolean(prefs.mixLock),
-        tempoLock: Boolean(prefs.tempoLock),
-        animationPaused: Boolean(prefs.animationPaused)
-      };
-      this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(clean));
-    } catch {
-    }
+    return this.updatePreferences({
+      uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
+      mixLock: Boolean(prefs.mixLock),
+      tempoLock: Boolean(prefs.tempoLock),
+      animationPaused: Boolean(prefs.animationPaused),
+      contextualHelp: prefs.contextualHelp !== false
+    });
   }
   loadPresetsFromStorage() {
     this.presets = [];
@@ -6364,6 +8138,7 @@ var HydraWebBridge = class {
   hooks;
   unsubscribe = null;
   syncingFromEditor = false;
+  pendingFailedPrefMask = 0;
   constructor(editor, runtime, hooks = {}) {
     this.editor = editor;
     this.runtime = runtime;
@@ -6374,7 +8149,8 @@ var HydraWebBridge = class {
       prefs.mixLock ? 1 : 0,
       prefs.tempoLock ? 1 : 0,
       prefs.uiScalePercent,
-      prefs.animationPaused ? 1 : 0
+      prefs.animationPaused ? 1 : 0,
+      prefs.contextualHelp ? 1 : 0
     );
     this.syncUserPresetListIntoEditor();
     const snap = runtime.getSnapshot();
@@ -6598,13 +8374,30 @@ var HydraWebBridge = class {
           const mixLock = (idA & 1) !== 0;
           const tempoLock = (idA & 2) !== 0;
           const animationPaused = (idA & 4) !== 0;
-          this.presetStore.savePreferences({
-            uiScalePercent: idB,
-            mixLock,
-            tempoLock,
-            animationPaused
-          });
-          this.hooks.onAnimationPausedChanged?.(animationPaused);
+          const contextualHelp = (idA & 8) === 0;
+          const rawMask = idA >>> 8 & 31;
+          const changedMask = rawMask !== 0 ? rawMask : 31;
+          const effectiveMask = changedMask | this.pendingFailedPrefMask;
+          const patch = {};
+          if ((effectiveMask & 1) !== 0) patch.mixLock = mixLock;
+          if ((effectiveMask & 2) !== 0) patch.tempoLock = tempoLock;
+          if ((effectiveMask & 4) !== 0) patch.animationPaused = animationPaused;
+          if ((effectiveMask & 8) !== 0) patch.contextualHelp = contextualHelp;
+          if ((effectiveMask & 16) !== 0) patch.uiScalePercent = idB;
+          const saved = this.presetStore.updatePreferences(patch);
+          if (saved) {
+            this.pendingFailedPrefMask = 0;
+            this.editor.setPreferenceStatus("", 0);
+          } else {
+            this.pendingFailedPrefMask = effectiveMask;
+            this.editor.setPreferenceStatus(
+              "Preference applied for this session only. Unable to save settings.",
+              1
+            );
+          }
+          if ((changedMask & 4) !== 0) {
+            this.hooks.onAnimationPausedChanged?.(animationPaused);
+          }
         }
       }
     } finally {
@@ -7028,11 +8821,18 @@ function mountWarehouseEditor(runtime, container) {
   let hostLowPowerMode = runtime.getSnapshot().lowPowerMode;
   let lastRenderAt = 0;
   let rafId = 0;
+  let tooltipTimerId = null;
   let disposed = false;
   let activePointerId = null;
   let tabHidden = document.hidden;
   let paintCount = 0;
   let hostControlsRef = null;
+  const clearTooltipTimer = () => {
+    if (tooltipTimerId !== null) {
+      clearTimeout(tooltipTimerId);
+      tooltipTimerId = null;
+    }
+  };
   const paintNow = () => {
     if (!ctx || disposed) return;
     editor.renderFrame();
@@ -7103,11 +8903,34 @@ function mountWarehouseEditor(runtime, container) {
     if (st.params[22] >= 0.5) return false;
     return true;
   };
-  const scheduleLoop = () => {
-    if (disposed || rafId !== 0) return;
-    if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
-      rafId = requestAnimationFrame(loop);
+  const syncTooltipTimer = () => {
+    if (disposed || tabHidden || editor.state.tooltip.pending === 0 || shouldAnimateContinuous()) {
+      clearTooltipTimer();
+      return;
     }
+    if (tooltipTimerId !== null) return;
+    const now = performance.now();
+    const start = editor.state.tooltip.hoverStartMs >= 0 ? editor.state.tooltip.hoverStartMs : now;
+    const remainingMs = Math.max(16, Math.ceil(600 - (now - start)) + 8);
+    tooltipTimerId = setTimeout(() => {
+      tooltipTimerId = null;
+      if (disposed || tabHidden) return;
+      if (editor.tick(performance.now()) !== 0 || editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      if (editor.state.tooltip.pending !== 0) {
+        syncTooltipTimer();
+      }
+    }, remainingMs);
+  };
+  const scheduleLoop = () => {
+    if (disposed) return;
+    if (rafId === 0 && (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0)) {
+      clearTooltipTimer();
+      rafId = requestAnimationFrame(loop);
+      return;
+    }
+    syncTooltipTimer();
   };
   const unsubscribePreview = runtime.subscribe({
     onStateChange: (snap) => {
@@ -7168,7 +8991,13 @@ function mountWarehouseEditor(runtime, container) {
     ];
   };
   const onPointerDown = (e) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
+    clearTooltipTimer();
+    if (e.button !== 0 && e.pointerType === "mouse") {
+      if (editor.dismissTooltip() !== 0) {
+        paintNow();
+      }
+      return;
+    }
     e.preventDefault();
     try {
       canvas.focus({ preventScroll: true });
@@ -7190,14 +9019,22 @@ function mountWarehouseEditor(runtime, container) {
   };
   const onPointerMove = (e) => {
     const [lx, ly] = toLogical(e.clientX, e.clientY);
-    const changed = editor.onPointerMove(lx, ly, readModifiers(e));
+    const prevPendingKind = editor.state.tooltip.targetKind;
+    const prevPendingId = editor.state.tooltip.targetId;
+    const prevPendingAux = editor.state.tooltip.targetAux;
+    const prevPendingRegion = editor.state.tooltip.targetRegionIndex;
+    const changed = editor.onPointerMove(lx, ly, readModifiers(e), performance.now());
+    const targetSwitched = editor.state.tooltip.targetKind !== prevPendingKind || editor.state.tooltip.targetId !== prevPendingId || editor.state.tooltip.targetAux !== prevPendingAux || editor.state.tooltip.targetRegionIndex !== prevPendingRegion;
+    if (targetSwitched || editor.state.tooltip.pending === 0) {
+      clearTooltipTimer();
+    }
     if (changed !== 0) {
       bridge.flushEditorEvents();
       if (editor.state.dirty.hasDirty !== 0) {
         paintNow();
       }
-      scheduleLoop();
     }
+    scheduleLoop();
   };
   const onPointerUpOrCancel = (e) => {
     if (activePointerId !== null && e.pointerId === activePointerId) {
@@ -7217,6 +9054,7 @@ function mountWarehouseEditor(runtime, container) {
     }
   };
   const onPointerLeave = () => {
+    clearTooltipTimer();
     editor.onPointerLeave();
     if (editor.state.dirty.hasDirty !== 0) {
       paintNow();
@@ -7224,6 +9062,7 @@ function mountWarehouseEditor(runtime, container) {
   };
   const onDoubleClick = (e) => {
     e.preventDefault();
+    clearTooltipTimer();
     try {
       canvas.focus({ preventScroll: true });
     } catch {
@@ -7236,6 +9075,7 @@ function mountWarehouseEditor(runtime, container) {
     scheduleLoop();
   };
   const onWheel = (e) => {
+    clearTooltipTimer();
     const [lx, ly] = toLogical(e.clientX, e.clientY);
     const changed = editor.onWheel(lx, ly, e.deltaY, readModifiers(e));
     if (changed !== 0) {
@@ -7243,27 +9083,43 @@ function mountWarehouseEditor(runtime, container) {
       bridge.flushEditorEvents();
       paintNow();
       scheduleLoop();
+    } else if (editor.state.dirty.hasDirty !== 0) {
+      paintNow();
     }
   };
   const onKeyDown = (e) => {
+    clearTooltipTimer();
     const { keyCode, charCode } = translateKeyEvent(e);
-    if (keyCode === 0 && charCode === 0) return;
+    if (keyCode === 0 && charCode === 0) {
+      if (editor.dismissTooltip() !== 0) {
+        paintNow();
+      }
+      return;
+    }
     const consumed = editor.onKeyDown(keyCode, charCode, readKeyModifiers(e));
     if (consumed !== 0) {
       e.preventDefault();
       bridge.flushEditorEvents();
       paintNow();
       scheduleLoop();
+    } else if (editor.state.dirty.hasDirty !== 0) {
+      paintNow();
     }
   };
   const onCanvasBlur = () => {
+    clearTooltipTimer();
     if (editor.onFocusLost() !== 0) {
       paintNow();
     }
   };
   const onVisibilityChange = () => {
     tabHidden = document.hidden;
-    if (!tabHidden) {
+    if (tabHidden) {
+      clearTooltipTimer();
+      if (editor.onFocusLost() !== 0) {
+        paintNow();
+      }
+    } else {
       editor.state.lastAnimTimeMs = performance.now();
       scheduleLoop();
     }
@@ -7292,6 +9148,8 @@ function mountWarehouseEditor(runtime, container) {
     }
     if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
       rafId = requestAnimationFrame(loop);
+    } else {
+      syncTooltipTimer();
     }
   };
   resizeCanvas();
@@ -7307,6 +9165,7 @@ function mountWarehouseEditor(runtime, container) {
     }),
     dispose: () => {
       disposed = true;
+      clearTooltipTimer();
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;

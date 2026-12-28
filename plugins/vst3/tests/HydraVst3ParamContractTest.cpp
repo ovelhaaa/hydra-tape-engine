@@ -165,6 +165,16 @@ int main(int argc, char** argv) {
   check(headsSpec && sanitizePlainValue(*headsSpec, 0.0) == 1.0,
         "activeHeads bitmask 0 must sanitize to 1 (H1)");
 
+  // M3.3.2: Public VST3 automation titles for dryWet & delayWet must remain preserved
+  const auto* dryWetSpec = findParamSpec(HYDRA_DSP_PARAM_DRY_WET);
+  const auto* delayWetSpec = findParamSpec(HYDRA_DSP_PARAM_DELAY_WET);
+  check(dryWetSpec && std::string(dryWetSpec->displayName) == "Texture Mix" &&
+            std::string(dryWetSpec->jsonKey) == "dryWet",
+        "ID 14 (dryWet) must preserve public VST3 automation title 'Texture Mix'");
+  check(delayWetSpec && std::string(delayWetSpec->displayName) == "Echo Level" &&
+            std::string(delayWetSpec->jsonKey) == "delayWet",
+        "ID 15 (delayWet) must preserve public VST3 automation title 'Echo Level'");
+
   // 4. Verify all 7 factory presets
   const auto& presets = getFactoryPresets();
   check(presets.size() == 7, "Must define 7 factory presets");

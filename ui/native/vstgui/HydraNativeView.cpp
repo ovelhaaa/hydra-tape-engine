@@ -28,6 +28,7 @@ HydraNativeView::HydraNativeView(
 
 HydraNativeView::~HydraNativeView() {
   stopAnimationTimer();
+  stopTooltipTimer();
   if (pointerActive_) {
     handleWindowFocusLost();
   }
@@ -121,6 +122,41 @@ void HydraNativeView::stopAnimationTimer() {
   }
 }
 
+void HydraNativeView::stopTooltipTimer() {
+  if (tooltipTimer_) {
+    tooltipTimer_->stop();
+    tooltipTimer_ = nullptr;
+  }
+}
+
+void HydraNativeView::syncTooltipTimerState() {
+  const bool needTooltipTimer =
+      isAttached_ && windowVisible_ && animationTimer_ == nullptr &&
+      editor_.isInitialized() && editor_.isTooltipPending();
+  if (needTooltipTimer) {
+    if (!tooltipTimer_) {
+      tooltipTimer_ = VSTGUI::makeOwned<VSTGUI::CVSTGUITimer>(
+          [this](VSTGUI::CVSTGUITimer*) { onTooltipTick(); },
+          50u,
+          true);
+    }
+  } else {
+    stopTooltipTimer();
+  }
+}
+
+void HydraNativeView::onTooltipTick() {
+  if (!editor_.isInitialized() || !windowVisible_) {
+    stopTooltipTimer();
+    return;
+  }
+  if (editor_.tick(elapsedMs())) {
+    editor_.renderFrame();
+    invalid();
+  }
+  syncTooltipTimerState();
+}
+
 void HydraNativeView::syncAnimationTimerState() {
   const bool shouldRun = isAttached_ && animationEnabled_ && windowVisible_ &&
                          editor_.isInitialized() && !editor_.isAnimationPaused() &&
@@ -130,6 +166,7 @@ void HydraNativeView::syncAnimationTimerState() {
   } else {
     stopAnimationTimer();
   }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::onAnimationTick() {
@@ -137,6 +174,7 @@ void HydraNativeView::onAnimationTick() {
   ++animationTicks_;
   if (editor_.isAnimationPaused() || editor_.isBypassed()) {
     stopAnimationTimer();
+    syncTooltipTimerState();
     return;
   }
   if (editor_.tick(elapsedMs())) {
@@ -195,6 +233,7 @@ bool HydraNativeView::attached(VSTGUI::CView* parent) {
 bool HydraNativeView::removed(VSTGUI::CView* parent) {
   isAttached_ = false;
   stopAnimationTimer();
+  stopTooltipTimer();
   if (pointerActive_) {
     handleWindowFocusLost();
   }
@@ -203,7 +242,15 @@ bool HydraNativeView::removed(VSTGUI::CView* parent) {
 
 void HydraNativeView::onMouseDownEvent(VSTGUI::MouseDownEvent& event) {
   if (!editor_.isInitialized()) return;
-  if (!event.buttonState.isLeft()) return;
+  if (!event.buttonState.isLeft()) {
+    const bool wasVisible = editor_.dismissTooltip();
+    syncTooltipTimerState();
+    if (wasVisible) {
+      editor_.renderFrame();
+      invalid();
+    }
+    return;
+  }
 
   double lx = 0.0;
   double ly = 0.0;
@@ -223,6 +270,7 @@ void HydraNativeView::onMouseDownEvent(VSTGUI::MouseDownEvent& event) {
     invalid();
     event.consumed = true;
   }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::onMouseMoveEvent(VSTGUI::MouseMoveEvent& event) {
@@ -239,6 +287,13 @@ void HydraNativeView::onMouseMoveEvent(VSTGUI::MouseMoveEvent& event) {
     invalid();
     event.consumed = true;
   }
+  if (editor_.isTooltipPending() && animationTimer_ == nullptr) {
+    if (editor_.tick(elapsedMs())) {
+      editor_.renderFrame();
+      invalid();
+    }
+  }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::onMouseUpEvent(VSTGUI::MouseUpEvent& event) {
@@ -276,6 +331,13 @@ void HydraNativeView::onMouseEnterEvent(VSTGUI::MouseEnterEvent& event) {
     editor_.renderFrame();
     invalid();
   }
+  if (editor_.isTooltipPending() && animationTimer_ == nullptr) {
+    if (editor_.tick(elapsedMs())) {
+      editor_.renderFrame();
+      invalid();
+    }
+  }
+  syncTooltipTimerState();
   event.consumed = true;
 }
 
@@ -286,6 +348,7 @@ void HydraNativeView::onMouseExitEvent(VSTGUI::MouseExitEvent& event) {
     editor_.renderFrame();
     invalid();
   }
+  syncTooltipTimerState();
   event.consumed = true;
 }
 
@@ -297,12 +360,17 @@ void HydraNativeView::onMouseWheelEvent(VSTGUI::MouseWheelEvent& event) {
   viewToLogical(event.mousePosition, lx, ly);
 
   const double editorDeltaY = -event.deltaY;
+  const bool wasVisible = editor_.isTooltipVisible();
   if (editor_.wheel(lx, ly, editorDeltaY, translateModifiers(event.modifiers))) {
     editor_.renderFrame();
     dispatchEditorEvents();
     invalid();
     event.consumed = true;
+  } else if (wasVisible && !editor_.isTooltipVisible()) {
+    editor_.renderFrame();
+    invalid();
   }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::onKeyboardEvent(VSTGUI::KeyboardEvent& event) {
@@ -342,15 +410,28 @@ void HydraNativeView::onKeyboardEvent(VSTGUI::KeyboardEvent& event) {
       break;
   }
 
-  if (keyCode == 0 && charCode == 0) return;
+  if (keyCode == 0 && charCode == 0) {
+    const bool wasVisible = editor_.dismissTooltip();
+    syncTooltipTimerState();
+    if (wasVisible) {
+      editor_.renderFrame();
+      invalid();
+    }
+    return;
+  }
 
+  const bool wasVisible = editor_.isTooltipVisible();
   if (editor_.keyDown(keyCode, charCode, keyMods)) {
     editor_.renderFrame();
     dispatchEditorEvents();
     syncAnimationTimerState();
     invalid();
     event.consumed = true;
+  } else if (wasVisible && !editor_.isTooltipVisible()) {
+    editor_.renderFrame();
+    invalid();
   }
+  syncTooltipTimerState();
 }
 
 void HydraNativeView::looseFocus() {
@@ -369,6 +450,7 @@ void HydraNativeView::handleWindowFocusLost() {
   if (editor_.focusLost()) {
     dirty = true;
   }
+  stopTooltipTimer();
   if (dirty) {
     editor_.renderFrame();
     dispatchEditorEvents();

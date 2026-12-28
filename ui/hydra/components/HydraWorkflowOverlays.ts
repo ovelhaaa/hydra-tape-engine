@@ -733,9 +733,9 @@ export function drawPresetBrowserOverlay(
 
   const lockNote =
     state.mixLock !== 0 && state.tempoLock !== 0
-      ? 'MIX + TEMPO LOCKED'
+      ? 'TAPE MIX + TEMPO LOCKED'
       : state.mixLock !== 0
-      ? 'MIX LOCKED'
+      ? 'TAPE MIX LOCKED'
       : state.tempoLock !== 0
       ? 'TEMPO LOCKED'
       : 'RECALL ALL';
@@ -761,10 +761,11 @@ export function drawSettingsOverlay(
 ): void {
   hits.addRect(HIT_OVERLAY_BACKDROP, 0, 0, 0, 0, state.width, state.height);
 
+  const hasPrefWarn = state.prefSaveFailed !== 0;
   const x = SETTINGS_MENU_X;
   const y = SETTINGS_MENU_Y;
   const w = SETTINGS_MENU_W;
-  const h = SETTINGS_MENU_H;
+  const h = hasPrefWarn ? SETTINGS_MENU_H + 34 : SETTINGS_MENU_H;
 
   cmd.fillRoundedRect(x + 3, y + 5, w, h, WH_RADIUS_PANEL, WH_SHADOW_MED);
   cmd.fillRoundedRect(x, y, w, h, WH_RADIUS_PANEL, WH_CHARCOAL);
@@ -807,9 +808,19 @@ export function drawSettingsOverlay(
   cmd.drawLine(x + pad, y + 114, x + w - pad, y + 114, 0.85, WH_DARK_BORDER);
   cmd.drawText('PRESET RECALL LOCKS & VIEW', x + pad, y + 129, 7.4, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
 
-  const toggleLabels = ['MIX LOCK (PRESETS)', 'TEMPO LOCK (PRESETS)', 'TAPE ANIMATION'];
-  const toggleStates = [state.mixLock !== 0, state.tempoLock !== 0, state.animationPaused === 0];
-  for (let t = 0; t < 3; t++) {
+  const toggleLabels = [
+    'TAPE MIX LOCK (PRESETS)',
+    'TEMPO LOCK (PRESETS)',
+    'TAPE ANIMATION',
+    'CONTEXTUAL HELP',
+  ];
+  const toggleStates = [
+    state.mixLock !== 0,
+    state.tempoLock !== 0,
+    state.animationPaused === 0,
+    state.contextualHelp !== 0,
+  ];
+  for (let t = 0; t < 4; t++) {
     const ty = y + 137 + t * 28;
     const tw = w - pad * 2;
     const th = 22;
@@ -828,6 +839,34 @@ export function drawSettingsOverlay(
       1,
       1
     );
+  }
+
+  if (hasPrefWarn) {
+    const ny = y + SETTINGS_MENU_H - 4;
+    const nw = w - pad * 2;
+    const nh = 30;
+    cmd.fillRoundedRect(x + pad, ny, nw, nh, 1.5, WH_CHARCOAL_DEEP);
+    cmd.strokeRoundedRect(x + pad, ny, nw, nh, 1.5, 0.85, WH_AMBER);
+    const msg =
+      state.prefStatusMsg.length > 0
+        ? state.prefStatusMsg
+        : 'Preference applied for this session only. Unable to save settings.';
+    // Split cleanly at period + space if present for compact 2-line studio readout
+    let splitIdx = -1;
+    for (let i = 0; i < msg.length - 1; i++) {
+      if (msg.charCodeAt(i) === 46 && msg.charCodeAt(i + 1) === 32) {
+        splitIdx = i + 1;
+        break;
+      }
+    }
+    if (splitIdx > 0) {
+      const line1 = truncateLabel(msg.slice(0, splitIdx), 46);
+      const line2 = truncateLabel(msg.slice(splitIdx + 1), 46);
+      cmd.drawText(line1, x + pad + 7, ny + 12, 7.0, WH_AMBER, TEXT_ALIGN_LEFT, 0, 0);
+      cmd.drawText(line2, x + pad + 7, ny + 23, 7.0, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 0, 0);
+    } else {
+      cmd.drawText(truncateLabel(msg, 46), x + pad + 7, ny + 18, 7.0, WH_AMBER, TEXT_ALIGN_LEFT, 0, 0);
+    }
   }
 }
 

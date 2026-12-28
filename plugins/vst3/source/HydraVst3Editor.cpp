@@ -513,7 +513,12 @@ void HydraVst3Editor::syncAllFromController() {
 
   auto& ed = nativeView_->editor();
   const auto& prefs = hydraController_->preferences();
-  ed.syncPreferences(prefs.mixLock, prefs.tempoLock, prefs.uiScalePercent, prefs.animationPaused);
+  ed.syncPreferences(
+      prefs.mixLock,
+      prefs.tempoLock,
+      prefs.uiScalePercent,
+      prefs.animationPaused,
+      prefs.contextualHelp);
   nativeView_->setAnimationEnabled(!prefs.animationPaused);
 
   for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
@@ -838,14 +843,41 @@ void HydraVst3Editor::handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev) {
     }
 
     case kUiEventPrefsChanged: {
-      HydraUserPreferences prefs{};
-      prefs.mixLock = (ev.idA & 1) != 0;
-      prefs.tempoLock = (ev.idA & 2) != 0;
-      prefs.animationPaused = (ev.idA & 4) != 0;
-      prefs.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(ev.idB);
-      hydraController_->handleEditorPreferencesChanged(prefs);
+      const int32_t rawMask = (ev.idA >> 8) & 31;
+      const int32_t changedMask = (rawMask != 0) ? rawMask : 31;
+      const int32_t effectiveMask = changedMask | pendingFailedPrefMask_;
+      HydraPreferencesPatch patch{};
+      if ((effectiveMask & 1) != 0) {
+        patch.hasMixLock = true;
+        patch.mixLock = (ev.idA & 1) != 0;
+      }
+      if ((effectiveMask & 2) != 0) {
+        patch.hasTempoLock = true;
+        patch.tempoLock = (ev.idA & 2) != 0;
+      }
+      if ((effectiveMask & 4) != 0) {
+        patch.hasAnimationPaused = true;
+        patch.animationPaused = (ev.idA & 4) != 0;
+      }
+      if ((effectiveMask & 8) != 0) {
+        patch.hasContextualHelp = true;
+        patch.contextualHelp = (ev.idA & 8) == 0;
+      }
+      if ((effectiveMask & 16) != 0) {
+        patch.hasUiScale = true;
+        patch.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(ev.idB);
+      }
+      const bool saved = hydraController_->handleEditorPreferencesPatch(patch);
+      pendingFailedPrefMask_ = saved ? 0 : effectiveMask;
       if (nativeView_) {
-        nativeView_->setAnimationEnabled(!prefs.animationPaused);
+        if ((changedMask & 4) != 0) {
+          nativeView_->setAnimationEnabled((ev.idA & 4) == 0);
+        }
+        nativeView_->editor().setPreferenceStatus(
+            saved ? "" : "Preference applied for this session only. Unable to save settings.",
+            !saved);
+        nativeView_->editor().renderFrame();
+        nativeView_->invalid();
       }
       break;
     }

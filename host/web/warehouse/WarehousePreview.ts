@@ -132,11 +132,19 @@ export function mountWarehouseEditor(
   let hostLowPowerMode = runtime.getSnapshot().lowPowerMode;
   let lastRenderAt = 0;
   let rafId = 0;
+  let tooltipTimerId: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   let activePointerId: number | null = null;
   let tabHidden = document.hidden;
   let paintCount = 0;
   let hostControlsRef: WebHostControls | null = null;
+
+  const clearTooltipTimer = () => {
+    if (tooltipTimerId !== null) {
+      clearTimeout(tooltipTimerId);
+      tooltipTimerId = null;
+    }
+  };
 
   const paintNow = () => {
     if (!ctx || disposed) return;
@@ -221,11 +229,35 @@ export function mountWarehouseEditor(
     return true;
   };
 
-  const scheduleLoop = () => {
-    if (disposed || rafId !== 0) return;
-    if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
-      rafId = requestAnimationFrame(loop);
+  const syncTooltipTimer = () => {
+    if (disposed || tabHidden || editor.state.tooltip.pending === 0 || shouldAnimateContinuous()) {
+      clearTooltipTimer();
+      return;
     }
+    if (tooltipTimerId !== null) return;
+    const now = performance.now();
+    const start = editor.state.tooltip.hoverStartMs >= 0 ? editor.state.tooltip.hoverStartMs : now;
+    const remainingMs = Math.max(16, Math.ceil(600 - (now - start)) + 8);
+    tooltipTimerId = setTimeout(() => {
+      tooltipTimerId = null;
+      if (disposed || tabHidden) return;
+      if (editor.tick(performance.now()) !== 0 || editor.state.dirty.hasDirty !== 0) {
+        paintNow();
+      }
+      if (editor.state.tooltip.pending !== 0) {
+        syncTooltipTimer();
+      }
+    }, remainingMs);
+  };
+
+  const scheduleLoop = () => {
+    if (disposed) return;
+    if (rafId === 0 && (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0)) {
+      clearTooltipTimer();
+      rafId = requestAnimationFrame(loop);
+      return;
+    }
+    syncTooltipTimer();
   };
 
   const unsubscribePreview = runtime.subscribe({
@@ -292,7 +324,13 @@ export function mountWarehouseEditor(
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    clearTooltipTimer();
+    if (e.button !== 0 && e.pointerType === 'mouse') {
+      if (editor.dismissTooltip() !== 0) {
+        paintNow();
+      }
+      return;
+    }
     e.preventDefault();
     try {
       canvas.focus({ preventScroll: true });
@@ -318,14 +356,26 @@ export function mountWarehouseEditor(
 
   const onPointerMove = (e: PointerEvent) => {
     const [lx, ly] = toLogical(e.clientX, e.clientY);
-    const changed = editor.onPointerMove(lx, ly, readModifiers(e));
+    const prevPendingKind = editor.state.tooltip.targetKind;
+    const prevPendingId = editor.state.tooltip.targetId;
+    const prevPendingAux = editor.state.tooltip.targetAux;
+    const prevPendingRegion = editor.state.tooltip.targetRegionIndex;
+    const changed = editor.onPointerMove(lx, ly, readModifiers(e), performance.now());
+    const targetSwitched =
+      editor.state.tooltip.targetKind !== prevPendingKind ||
+      editor.state.tooltip.targetId !== prevPendingId ||
+      editor.state.tooltip.targetAux !== prevPendingAux ||
+      editor.state.tooltip.targetRegionIndex !== prevPendingRegion;
+    if (targetSwitched || editor.state.tooltip.pending === 0) {
+      clearTooltipTimer();
+    }
     if (changed !== 0) {
       bridge.flushEditorEvents();
       if (editor.state.dirty.hasDirty !== 0) {
         paintNow();
       }
-      scheduleLoop();
     }
+    scheduleLoop();
   };
 
   const onPointerUpOrCancel = (e: PointerEvent) => {
@@ -348,6 +398,7 @@ export function mountWarehouseEditor(
   };
 
   const onPointerLeave = () => {
+    clearTooltipTimer();
     editor.onPointerLeave();
     if (editor.state.dirty.hasDirty !== 0) {
       paintNow();
@@ -356,6 +407,7 @@ export function mountWarehouseEditor(
 
   const onDoubleClick = (e: MouseEvent) => {
     e.preventDefault();
+    clearTooltipTimer();
     try {
       canvas.focus({ preventScroll: true });
     } catch {
@@ -370,6 +422,7 @@ export function mountWarehouseEditor(
   };
 
   const onWheel = (e: WheelEvent) => {
+    clearTooltipTimer();
     const [lx, ly] = toLogical(e.clientX, e.clientY);
     const changed = editor.onWheel(lx, ly, e.deltaY, readModifiers(e));
     if (changed !== 0) {
@@ -377,22 +430,33 @@ export function mountWarehouseEditor(
       bridge.flushEditorEvents();
       paintNow();
       scheduleLoop();
+    } else if (editor.state.dirty.hasDirty !== 0) {
+      paintNow();
     }
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    clearTooltipTimer();
     const { keyCode, charCode } = translateKeyEvent(e);
-    if (keyCode === 0 && charCode === 0) return;
+    if (keyCode === 0 && charCode === 0) {
+      if (editor.dismissTooltip() !== 0) {
+        paintNow();
+      }
+      return;
+    }
     const consumed = editor.onKeyDown(keyCode, charCode, readKeyModifiers(e));
     if (consumed !== 0) {
       e.preventDefault();
       bridge.flushEditorEvents();
       paintNow();
       scheduleLoop();
+    } else if (editor.state.dirty.hasDirty !== 0) {
+      paintNow();
     }
   };
 
   const onCanvasBlur = () => {
+    clearTooltipTimer();
     if (editor.onFocusLost() !== 0) {
       paintNow();
     }
@@ -400,7 +464,12 @@ export function mountWarehouseEditor(
 
   const onVisibilityChange = () => {
     tabHidden = document.hidden;
-    if (!tabHidden) {
+    if (tabHidden) {
+      clearTooltipTimer();
+      if (editor.onFocusLost() !== 0) {
+        paintNow();
+      }
+    } else {
       editor.state.lastAnimTimeMs = performance.now();
       scheduleLoop();
     }
@@ -433,6 +502,8 @@ export function mountWarehouseEditor(
 
     if (shouldAnimateContinuous() || editor.state.dirty.hasDirty !== 0) {
       rafId = requestAnimationFrame(loop);
+    } else {
+      syncTooltipTimer();
     }
   };
 
@@ -450,6 +521,7 @@ export function mountWarehouseEditor(
     }),
     dispose: () => {
       disposed = true;
+      clearTooltipTimer();
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;

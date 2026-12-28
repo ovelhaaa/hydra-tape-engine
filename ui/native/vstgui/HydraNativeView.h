@@ -88,6 +88,9 @@ class HydraNativeView : public VSTGUI::CView {
   void stopAnimationTimer();
   void syncAnimationTimerState();
   void onAnimationTick();
+  void stopTooltipTimer();
+  void syncTooltipTimerState();
+  void onTooltipTick();
   void dispatchEditorEvents();
   double elapsedMs() const noexcept;
 
@@ -96,6 +99,7 @@ class HydraNativeView : public VSTGUI::CView {
   HydraNativeEditor editor_;
   warehouse::vstgui_backend::WarehouseVstguiRenderer renderer_;
   VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> animationTimer_;
+  VSTGUI::SharedPointer<VSTGUI::CVSTGUITimer> tooltipTimer_;
   EventCallback eventCallback_;
   warehouse::vstgui_backend::RendererFrameStats lastRenderStats_{};
   std::chrono::steady_clock::time_point startClock_;

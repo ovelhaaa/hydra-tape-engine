@@ -37,7 +37,7 @@
 4. **Reverse, Warp & Spring:** Did you try Reverse, Accidental Warp, Freeze, or Spring Reverb? Which felt most musical or surprising?
    > 
 
-5. **Usability & Legibility:** Were any knobs, tabs, readouts, or overlays (Preset Browser, A/B, Undo/Redo, Mix/Tempo Lock, Settings) confusing or hard to read?
+5. **Usability & Legibility:** Were any knobs, tabs, contextual help tooltips, readouts, or overlays (Preset Browser, A/B, Undo/Redo, Tape Mix/Tempo Lock, Settings) confusing or hard to read?
    > 
 
 6. **Presets:** Which factory presets did you like most, and what preset styles do you wish existed?

@@ -41,6 +41,7 @@ import {
   HYDRA_TAB_ECHO,
 } from './HydraParamIds';
 import { HydraHistorySnapshot, HydraWorkflowHistory } from './HydraWorkflowHistory';
+import { HydraTooltipState } from './HydraTooltipState';
 
 const TWO_PI = Math.PI * 2.0;
 
@@ -48,6 +49,14 @@ export const HYDRA_MAX_USER_PRESETS = 64;
 export const BROWSER_TEXT_NONE = 0;
 export const BROWSER_TEXT_SAVE_AS = 1;
 export const BROWSER_TEXT_RENAME = 2;
+
+// Selective preference change bitmask (packed into bits 8..12 of UI_EVENT_PREFS_CHANGED idA)
+export const PREF_FIELD_MIX_LOCK = 1;
+export const PREF_FIELD_TEMPO_LOCK = 2;
+export const PREF_FIELD_ANIMATION = 4;
+export const PREF_FIELD_CONTEXTUAL_HELP = 8;
+export const PREF_FIELD_UI_SCALE = 16;
+export const PREF_FIELD_ALL = 31;
 
 export function sanitizeUiScalePercent(scale: number): number {
   const s = Math.round(scale);
@@ -142,6 +151,14 @@ export class HydraEditorState {
   // M3.1 P2: Compact Settings & UI Scaling state
   public settingsOpen: number = 0;
   public uiScalePercent: number = 100;
+
+  // M3.3.2: Contextual Help user preference (default ON, outside DSP ABI & presets)
+  public contextualHelp: number = 1;
+  public tooltip: HydraTooltipState = new HydraTooltipState();
+
+  // M3.3.3: Non-invasive session-only fallback notice when preference persistence fails
+  public prefSaveFailed: number = 0;
+  public prefStatusMsg: string = '';
 
   // Pointer interaction state
   public hoverKind: number = 0;

@@ -28,10 +28,12 @@ export interface WebUserPreferences {
   mixLock: boolean;
   tempoLock: boolean;
   animationPaused: boolean;
+  contextualHelp: boolean;
 }
 
 const STORAGE_KEY_PRESETS = 'hydra.userPresets.v1';
 const STORAGE_KEY_PREFS = 'hydra.preferences.v1';
+const STORAGE_KEY_CONTEXTUAL_HELP = 'hydra.contextualHelp.pref';
 const MAX_JSON_BYTES = 256 * 1024;
 
 function getSafeStorage(): Storage | null {
@@ -220,42 +222,167 @@ export class WebPresetStore {
     return this.presets;
   }
 
-  public loadPreferences(): WebUserPreferences {
-    const defaults: WebUserPreferences = {
+  private readLegacyPreferencesRaw(): {
+    uiScalePercent: number;
+    mixLock: boolean;
+    tempoLock: boolean;
+    animationPaused: boolean;
+    legacyContextualHelp?: boolean;
+  } {
+    const out: {
+      uiScalePercent: number;
+      mixLock: boolean;
+      tempoLock: boolean;
+      animationPaused: boolean;
+      legacyContextualHelp?: boolean;
+    } = {
       uiScalePercent: 100,
       mixLock: false,
       tempoLock: false,
       animationPaused: false,
     };
-    if (!this.storage) return defaults;
+    if (!this.storage) return out;
     try {
       const raw = this.storage.getItem(STORAGE_KEY_PREFS);
-      if (!raw) return defaults;
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      return {
-        uiScalePercent: sanitizeUiScalePercent(Number(parsed.uiScalePercent ?? 100)),
-        mixLock: Boolean(parsed.mixLock),
-        tempoLock: Boolean(parsed.tempoLock),
-        animationPaused: Boolean(parsed.animationPaused),
-      };
+      if (!raw) return out;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out;
+      const obj = parsed as Record<string, unknown>;
+      if (typeof obj.uiScalePercent === 'number' && Number.isFinite(obj.uiScalePercent)) {
+        out.uiScalePercent = sanitizeUiScalePercent(obj.uiScalePercent);
+      }
+      if (typeof obj.mixLock === 'boolean') out.mixLock = obj.mixLock;
+      if (typeof obj.tempoLock === 'boolean') out.tempoLock = obj.tempoLock;
+      if (typeof obj.animationPaused === 'boolean') out.animationPaused = obj.animationPaused;
+      if (typeof obj.contextualHelp === 'boolean') {
+        out.legacyContextualHelp = obj.contextualHelp;
+      }
     } catch {
-      return defaults;
+      // Fall back safely to defaults on corrupt JSON or unavailable storage
+    }
+    return out;
+  }
+
+  private readContextualHelpOverrideState(): { state: 'missing' | 'valid' | 'corrupt'; value: boolean } {
+    if (!this.storage) return { state: 'missing', value: true };
+    try {
+      const raw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+      if (raw === null || raw === undefined) return { state: 'missing', value: true };
+      const clean = raw.trim().toLowerCase();
+      if (clean === '1' || clean === 'true') return { state: 'valid', value: true };
+      if (clean === '0' || clean === 'false') return { state: 'valid', value: false };
+      // Support JSON object format if ever written as JSON
+      const parsed = JSON.parse(raw) as unknown;
+      if (typeof parsed === 'boolean') return { state: 'valid', value: parsed };
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const obj = parsed as Record<string, unknown>;
+        if (typeof obj.contextualHelp === 'boolean') {
+          return { state: 'valid', value: obj.contextualHelp };
+        }
+      }
+      return { state: 'corrupt', value: true };
+    } catch {
+      // Corrupt override falls back safely to default ON
+      return { state: 'corrupt', value: true };
     }
   }
 
-  public savePreferences(prefs: WebUserPreferences): void {
-    if (!this.storage) return;
+  public loadPreferences(): WebUserPreferences {
+    const legacy = this.readLegacyPreferencesRaw();
+    const override = this.readContextualHelpOverrideState();
+    const contextualHelp =
+      override.state === 'valid'
+        ? override.value
+        : override.state === 'corrupt'
+        ? true
+        : legacy.legacyContextualHelp !== undefined
+        ? legacy.legacyContextualHelp
+        : true;
+    return {
+      uiScalePercent: legacy.uiScalePercent,
+      mixLock: legacy.mixLock,
+      tempoLock: legacy.tempoLock,
+      animationPaused: legacy.animationPaused,
+      contextualHelp,
+    };
+  }
+
+  public updatePreferences(patch: Partial<WebUserPreferences>): boolean {
+    if (!this.storage) return false;
+    const touchesLegacy =
+      patch.uiScalePercent !== undefined ||
+      patch.mixLock !== undefined ||
+      patch.tempoLock !== undefined ||
+      patch.animationPaused !== undefined;
+    const touchesHelp = patch.contextualHelp !== undefined;
+    if (!touchesLegacy && !touchesHelp) return true;
+
+    let wroteHelpFirst = false;
+    let prevHelpRaw: string | null = null;
     try {
-      const clean: WebUserPreferences = {
-        uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
-        mixLock: Boolean(prefs.mixLock),
-        tempoLock: Boolean(prefs.tempoLock),
-        animationPaused: Boolean(prefs.animationPaused),
-      };
-      this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(clean));
+      const current = touchesLegacy ? this.readLegacyPreferencesRaw() : null;
+      const override = touchesLegacy && !touchesHelp ? this.readContextualHelpOverrideState() : null;
+      const shouldMigrateLegacyHelp =
+        touchesLegacy &&
+        !touchesHelp &&
+        current !== null &&
+        current.legacyContextualHelp !== undefined &&
+        override !== null &&
+        override.state === 'missing';
+      const needsHelpWrite = touchesHelp || shouldMigrateLegacyHelp;
+
+      // Write the independent contextual-help key FIRST so a failure never strips a legacy
+      // contextualHelp value from STORAGE_KEY_PREFS or leaves partial state on disk.
+      if (needsHelpWrite) {
+        // A failed read cannot establish that the key was absent. Abort the
+        // combined save before replacing anything we could not restore.
+        if (touchesLegacy) prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+        const nextHelp = touchesHelp
+          ? Boolean(patch.contextualHelp)
+          : Boolean(current && current.legacyContextualHelp);
+        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, nextHelp ? '1' : '0');
+        wroteHelpFirst = true;
+      }
+
+      if (touchesLegacy && current !== null) {
+        const merged = {
+          uiScalePercent:
+            patch.uiScalePercent !== undefined
+              ? sanitizeUiScalePercent(patch.uiScalePercent)
+              : current.uiScalePercent,
+          mixLock: patch.mixLock !== undefined ? Boolean(patch.mixLock) : current.mixLock,
+          tempoLock: patch.tempoLock !== undefined ? Boolean(patch.tempoLock) : current.tempoLock,
+          animationPaused:
+            patch.animationPaused !== undefined ? Boolean(patch.animationPaused) : current.animationPaused,
+        };
+        this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(merged));
+      }
+      return true;
     } catch {
-      // Ignore quota / sandbox errors safely
+      // Roll back the sidecar key if it succeeded before the main key write failed
+      if (wroteHelpFirst) {
+        try {
+          if (prevHelpRaw === null || prevHelpRaw === undefined) {
+            this.storage.removeItem(STORAGE_KEY_CONTEXTUAL_HELP);
+          } else {
+            this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, prevHelpRaw);
+          }
+        } catch {
+          // Best-effort rollback only
+        }
+      }
+      return false;
     }
+  }
+
+  public savePreferences(prefs: WebUserPreferences): boolean {
+    return this.updatePreferences({
+      uiScalePercent: sanitizeUiScalePercent(prefs.uiScalePercent),
+      mixLock: Boolean(prefs.mixLock),
+      tempoLock: Boolean(prefs.tempoLock),
+      animationPaused: Boolean(prefs.animationPaused),
+      contextualHelp: prefs.contextualHelp !== false,
+    });
   }
 
   private loadPresetsFromStorage(): void {

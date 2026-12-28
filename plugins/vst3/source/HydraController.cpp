@@ -389,6 +389,7 @@ void HydraController::handleEditorPreferencesChanged(const HydraUserPreferences&
   prefs_.mixLock = prefs.mixLock;
   prefs_.tempoLock = prefs.tempoLock;
   prefs_.animationPaused = prefs.animationPaused;
+  prefs_.contextualHelp = prefs.contextualHelp;
   prefsStore_.save(prefs_);
 }
 

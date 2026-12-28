@@ -28,6 +28,7 @@ export interface WebUserPreferences {
   mixLock: boolean;
   tempoLock: boolean;
   animationPaused: boolean;
+  contextualHelp: boolean;
 }
 
 const STORAGE_KEY_PRESETS = 'hydra.userPresets.v1';
@@ -226,6 +227,7 @@ export class WebPresetStore {
       mixLock: false,
       tempoLock: false,
       animationPaused: false,
+      contextualHelp: true,
     };
     if (!this.storage) return defaults;
     try {
@@ -237,6 +239,7 @@ export class WebPresetStore {
         mixLock: Boolean(parsed.mixLock),
         tempoLock: Boolean(parsed.tempoLock),
         animationPaused: Boolean(parsed.animationPaused),
+        contextualHelp: parsed.contextualHelp !== false,
       };
     } catch {
       return defaults;
@@ -251,6 +254,7 @@ export class WebPresetStore {
         mixLock: Boolean(prefs.mixLock),
         tempoLock: Boolean(prefs.tempoLock),
         animationPaused: Boolean(prefs.animationPaused),
+        contextualHelp: prefs.contextualHelp !== false,
       };
       this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(clean));
     } catch {

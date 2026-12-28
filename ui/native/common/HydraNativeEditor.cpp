@@ -291,7 +291,7 @@ void HydraNativeEditor::refreshCommandViewLocked() {
 }
 
 bool HydraNativeEditor::tick(double timestampMs) {
-  if (slot_ < 0 || isAnimationPaused()) return false;
+  if (slot_ < 0) return false;
   std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
   auto* ex = exportsLocked();
   if (!ex) return false;
@@ -467,7 +467,8 @@ void HydraNativeEditor::syncPreferences(
     bool mixLock,
     bool tempoLock,
     int32_t uiScalePercent,
-    bool animationPaused) {
+    bool animationPaused,
+    bool contextualHelp) {
   animationPaused_ = animationPaused;
   if (slot_ < 0) return;
   std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
@@ -479,6 +480,15 @@ void HydraNativeEditor::syncPreferences(
       tempoLock ? 1.0 : 0.0,
       static_cast<double>(uiScalePercent),
       animationPaused ? 1.0 : 0.0);
+  ex->hydra_ui_set_contextual_help(static_cast<double>(slot_), contextualHelp ? 1.0 : 0.0);
+}
+
+void HydraNativeEditor::setContextualHelpEnabled(bool enabled) {
+  if (slot_ < 0) return;
+  std::lock_guard<std::mutex> lock(g_hydraUiRuntimeMutex);
+  auto* ex = exportsLocked();
+  if (!ex) return;
+  ex->hydra_ui_set_contextual_help(static_cast<double>(slot_), enabled ? 1.0 : 0.0);
 }
 
 namespace {

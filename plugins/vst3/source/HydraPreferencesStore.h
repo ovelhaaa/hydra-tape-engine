@@ -23,6 +23,7 @@ struct HydraUserPreferences {
   bool mixLock = false;
   bool tempoLock = false;
   bool animationPaused = false;
+  bool contextualHelp = true;
 
   static int32_t sanitizeScalePercent(int32_t rawPercent) noexcept;
   bool operator==(const HydraUserPreferences& other) const noexcept = default;

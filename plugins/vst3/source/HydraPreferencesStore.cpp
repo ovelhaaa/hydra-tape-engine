@@ -102,6 +102,7 @@ HydraUserPreferences HydraPreferencesStore::load() const {
   if (extractJsonBool(text, "mixLock", b)) prefs.mixLock = b;
   if (extractJsonBool(text, "tempoLock", b)) prefs.tempoLock = b;
   if (extractJsonBool(text, "animationPaused", b)) prefs.animationPaused = b;
+  if (extractJsonBool(text, "contextualHelp", b)) prefs.contextualHelp = b;
   return prefs;
 }
 
@@ -119,7 +120,8 @@ bool HydraPreferencesStore::save(const HydraUserPreferences& prefs) const {
   os << "  \"uiScalePercent\": " << HydraUserPreferences::sanitizeScalePercent(prefs.uiScalePercent) << ",\n";
   os << "  \"mixLock\": " << (prefs.mixLock ? "true" : "false") << ",\n";
   os << "  \"tempoLock\": " << (prefs.tempoLock ? "true" : "false") << ",\n";
-  os << "  \"animationPaused\": " << (prefs.animationPaused ? "true" : "false") << "\n";
+  os << "  \"animationPaused\": " << (prefs.animationPaused ? "true" : "false") << ",\n";
+  os << "  \"contextualHelp\": " << (prefs.contextualHelp ? "true" : "false") << "\n";
   os << "}\n";
   const std::string content = os.str();
 

@@ -115,7 +115,7 @@ export const BROWSER_H = 466;
 export const SETTINGS_MENU_X = 468;
 export const SETTINGS_MENU_Y = 70;
 export const SETTINGS_MENU_W = 248;
-export const SETTINGS_MENU_H = 228;
+export const SETTINGS_MENU_H = 256;
 
 // Upper Mechanical Deck
 export const TRANSPORT_X = 16;

@@ -157,7 +157,7 @@ export function drawHydraPerformancePanel(
         hits,
         state,
         HIT_LOCK_MIX,
-        cx + 18,
+        cx + 32,
         row1Cy - WH_KNOB_HERO_R - 31,
         44,
         15,

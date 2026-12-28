@@ -112,7 +112,13 @@ public:
     std::string slotBPresetName;
   };
 
-  void syncPreferences(bool mixLock, bool tempoLock, int32_t uiScalePercent, bool animationPaused);
+  void syncPreferences(
+      bool mixLock,
+      bool tempoLock,
+      int32_t uiScalePercent,
+      bool animationPaused,
+      bool contextualHelp = true);
+  void setContextualHelpEnabled(bool enabled);
   void syncAbState(const AbWorkflowSnapshot& snap);
   AbWorkflowSnapshot captureAbState() const;
   void setUserPresets(const std::vector<UserPresetMeta>& presets);
@@ -130,6 +136,9 @@ public:
   bool isMixLocked() const { return getWorkflowInt(9) != 0; }
   bool isTempoLocked() const { return getWorkflowInt(10) != 0; }
   int32_t uiScalePercent() const { return getWorkflowInt(11); }
+  bool isContextualHelpEnabled() const { return getWorkflowInt(17) != 0; }
+  bool isTooltipVisible() const { return getWorkflowInt(18) != 0; }
+  bool isTooltipPending() const { return getWorkflowInt(19) != 0; }
 
   /**
    * Returns a read-only bounded view of the most recently rendered frame.

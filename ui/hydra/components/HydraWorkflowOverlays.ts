@@ -733,9 +733,9 @@ export function drawPresetBrowserOverlay(
 
   const lockNote =
     state.mixLock !== 0 && state.tempoLock !== 0
-      ? 'MIX + TEMPO LOCKED'
+      ? 'TAPE MIX + TEMPO LOCKED'
       : state.mixLock !== 0
-      ? 'MIX LOCKED'
+      ? 'TAPE MIX LOCKED'
       : state.tempoLock !== 0
       ? 'TEMPO LOCKED'
       : 'RECALL ALL';
@@ -807,9 +807,19 @@ export function drawSettingsOverlay(
   cmd.drawLine(x + pad, y + 114, x + w - pad, y + 114, 0.85, WH_DARK_BORDER);
   cmd.drawText('PRESET RECALL LOCKS & VIEW', x + pad, y + 129, 7.4, WH_INK_LIGHT_MUTED, TEXT_ALIGN_LEFT, 1, 1);
 
-  const toggleLabels = ['MIX LOCK (PRESETS)', 'TEMPO LOCK (PRESETS)', 'TAPE ANIMATION'];
-  const toggleStates = [state.mixLock !== 0, state.tempoLock !== 0, state.animationPaused === 0];
-  for (let t = 0; t < 3; t++) {
+  const toggleLabels = [
+    'TAPE MIX LOCK (PRESETS)',
+    'TEMPO LOCK (PRESETS)',
+    'TAPE ANIMATION',
+    'CONTEXTUAL HELP',
+  ];
+  const toggleStates = [
+    state.mixLock !== 0,
+    state.tempoLock !== 0,
+    state.animationPaused === 0,
+    state.contextualHelp !== 0,
+  ];
+  for (let t = 0; t < 4; t++) {
     const ty = y + 137 + t * 28;
     const tw = w - pad * 2;
     const th = 22;

@@ -41,6 +41,7 @@ import {
   HYDRA_TAB_ECHO,
 } from './HydraParamIds';
 import { HydraHistorySnapshot, HydraWorkflowHistory } from './HydraWorkflowHistory';
+import { HydraTooltipState } from './HydraTooltipState';
 
 const TWO_PI = Math.PI * 2.0;
 
@@ -142,6 +143,10 @@ export class HydraEditorState {
   // M3.1 P2: Compact Settings & UI Scaling state
   public settingsOpen: number = 0;
   public uiScalePercent: number = 100;
+
+  // M3.3.2: Contextual Help user preference (default ON, outside DSP ABI & presets)
+  public contextualHelp: number = 1;
+  public tooltip: HydraTooltipState = new HydraTooltipState();
 
   // Pointer interaction state
   public hoverKind: number = 0;

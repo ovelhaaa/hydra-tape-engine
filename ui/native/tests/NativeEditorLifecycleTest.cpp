@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace hydra::native_ui;
@@ -353,6 +354,71 @@ int main() {
     ed.renderFrame();
     check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
           "M3.1 post-Escape frame validates cleanly");
+  }
+
+  // 8. M3.3.2 Compiled C++20 Tape Mix Clarity & Contextual Help Proof
+  {
+    HydraNativeEditor ed;
+    check(ed.initialize(), "M3.3.2 native tooltip editor initializes");
+    ed.clearEvents();
+    check(ed.isContextualHelpEnabled(), "M3.3.2 contextual help defaults to ON");
+
+    // Verify "TAPE MIX" is rendered in the canonical C++20 command stream
+    ed.renderFrame();
+    {
+      const auto& view = ed.commands();
+      bool foundTapeMix = false;
+      for (int32_t i = 0; i < view.commandCount; ++i) {
+        if (view.textLength[i] == 8) {
+          const int32_t off = view.textOffset[i];
+          if (std::string(view.textArena + off, view.textArena + off + 8) == "TAPE MIX") {
+            foundTapeMix = true;
+            break;
+          }
+        }
+      }
+      check(foundTapeMix, "M3.3.2 native C++20 command stream renders TAPE MIX label");
+    }
+
+    // Pause reel animation and confirm tooltip hover STILL arms and reveals on monotonic tick
+    ed.setAnimationPaused(true);
+    const double tapeMixX = 36.0 + (624.0 / 5.0) * 2.5;
+    const double tapeMixY = 368.0 + 114.0;
+    ed.pointerMove(tapeMixX, tapeMixY, kPointerModNone);
+    check(ed.isTooltipPending() && !ed.isTooltipVisible(),
+          "M3.3.2 pointerMove over TAPE MIX arms pending tooltip");
+    ed.tick(1000.0);
+    ed.tick(1599.0);
+    check(!ed.isTooltipVisible(), "M3.3.2 tooltip stays hidden before 600 ms");
+    check(ed.tick(1600.0), "M3.3.2 tick returns true on exact 600 ms reveal even when animationPaused");
+    check(ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.2 tooltip becomes visible at 600 ms");
+    check(ed.pendingEventCount() == 0,
+          "M3.3.2 tooltip hover and reveal emit zero host/automation events");
+
+    ed.renderFrame();
+    check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
+          "M3.3.2 frame with visible tooltip validates cleanly with zero overflows");
+
+    // Starting drag / wheel / focusLost hides tooltip immediately
+    ed.pointerDown(tapeMixX, tapeMixY, kPointerModNone, 1650.0);
+    check(!ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.2 pointerDown dismisses visible tooltip immediately");
+    ed.pointerUp();
+    ed.clearEvents();
+
+    // Disabling contextual help via preference suppresses future tooltips
+    ed.setContextualHelpEnabled(false);
+    check(!ed.isContextualHelpEnabled(), "M3.3.2 setContextualHelpEnabled(false) updates state");
+    ed.pointerMove(kTimeKnobX, kTimeKnobY, kPointerModNone);
+    ed.tick(3000.0);
+    ed.tick(4000.0);
+    check(!ed.isTooltipVisible() && !ed.isTooltipPending(),
+          "M3.3.2 disabled contextual help suppresses tooltips completely");
+
+    // Re-enabling via syncPreferences restores tooltips
+    ed.syncPreferences(false, false, 100, true, true);
+    check(ed.isContextualHelpEnabled(), "M3.3.2 syncPreferences re-enables contextual help");
   }
 
   std::printf("[NativeEditorLifecycleTest] FINAL TOTAL: %d passed, %d failed\n", gPass, gFail);

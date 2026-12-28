@@ -26,7 +26,7 @@ Thank you for helping test **HYDRA Magnetic Tape Echo (`0.3.0-beta.1`)**! Your m
    - Insert HYDRA on a stereo track and on a stereo send/return bus.
    - Try all 7 Factory Presets (`Init Studio Tape` through `Spring Chamber Tails`).
    - Save a custom User Preset, rename it, export it, and verify it persists after restarting your DAW.
-   - Test **A/B comparison**, **Undo/Redo**, **Mix Lock**, **Tempo Lock**, **UI Scale** (`75%–150%`), **Bypass**, and **Automation** (TIME, FEEDBACK, MIX, ECHO LVL, active heads, Reverse, Warp, Spring, Tempo Source).
+   - Test **A/B comparison**, **Undo/Redo**, **Tape Mix Lock**, **Tempo Lock**, **UI Scale** (`75%–150%`), **Contextual Help** tooltips (hover ~0.6 s & Settings toggle), **Bypass**, and **Automation** (TIME, FEEDBACK, TAPE MIX / *Texture Mix*, ECHO LVL / *Echo Level*, active heads, Reverse, Warp, Spring, Tempo Source).
    - Save your DAW project, close the DAW completely, reopen the project, and verify every parameter and A/B slot recalls identically.
    - Render/bounce a short stereo pass offline and compare it against real-time playback.
    - Record your results in **[DAW_TEST_MATRIX.md](DAW_TEST_MATRIX.md)**.
@@ -48,7 +48,7 @@ Spend 15–30 minutes actually making music with HYDRA on your primary instrumen
 3. **Accidental Warp Textures:** Load `Accidental Warp Octave`, adjust **WRP SPD** (`0.50x` to `2.00x`), **GRAIN**, and **WRP FB**. Does it inspire usable textures?
 
 ### For Mix Engineers & Producers
-1. **Aux Send & Insert Workflow:** Test HYDRA both as an insert (`MIX = 0%` with `ECHO LVL` controlling repeats for clean uncolored dry pass-through) and on a stereo send (`MIX = 100%` with **Mix Lock** ON, noting that the short ~200-sample modulated tape texture remains present alongside echoes unless Warp is active). Audition presets on drums (snare throws), vocals, and guitars.
+1. **Aux Send & Insert Workflow:** Test HYDRA both as an insert (`TAPE MIX = 0%` with `ECHO LVL` controlling repeats for clean uncolored dry pass-through) and on a stereo send (`TAPE MIX = 100%` with **Tape Mix Lock** ON, noting that the short ~200-sample modulated tape texture remains present alongside echoes unless Warp is active). Audition presets on drums (snare throws), vocals, and guitars.
 2. **Stereo Image & Clarity:** Toggle **PING-PONG** and **TONE** (`30%–70%`) in a dense mix. Do repeats remain readable without clouding the low mids?
 3. **Automation & Offline Bounce:** Automate **FEEDBACK**, **TIME**, and **BYPASS** over an 8-bar transition, then render offline. Confirm zero clicks, stuck tails, or recall drift.
 
@@ -61,8 +61,8 @@ When filling out **[FEEDBACK_FORM.md](FEEDBACK_FORM.md)**, please comment honest
 - **Tape Character** — How convincing and pleasant are Drive, Tone, Age, Wow/Flutter, and Hiss?
 - **Repeat Clarity** — Do multi-head echoes sit cleanly in a mix?
 - **Feedback Behavior** — How controllable and musical is high feedback?
-- **Ease of Use** — Are knobs, tabs, preset browser, A/B, and locks intuitive?
-- **Legibility** — Are labels, readouts, and contrast comfortable at your monitor scale (`75%–150%`)?
+- **Ease of Use & Parameter Clarity** — Are **TAPE MIX** vs **ECHO LVL**, contextual tooltips, knobs, tabs, preset browser, A/B, and locks intuitive?
+- **Legibility** — Are labels, tooltips, readouts, and contrast comfortable at your monitor scale (`75%–150%`)?
 - **Preset Usefulness** — Are the 7 factory presets good starting points?
 - **Perceived Issues** — Any glitches, visual quirks, audio clicks, or workflow friction.
 - **Continued Use** — Would you keep HYDRA in your regular plugin folder?

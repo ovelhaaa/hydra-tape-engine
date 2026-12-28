@@ -32,7 +32,7 @@
 
 1. Check the **BYPASS** button in the top-right header (and your DAW's plugin bypass switch).
 2. Open the **ECHO** tab and confirm **ECHO RELAY** (`delayActive`) is **ON**.
-3. Check **ECHO LVL** (`delayWet`, bottom-left row) — **ECHO LVL** controls the repeat level independently of **MIX**. If `ECHO LVL` is at `0%`, direct echo repeats will be silent. *(Note: setting `MIX` (`dryWet`) to `0%` passes full dry input without the short ~200-sample tape texture, but does **not** silence repeats as long as `ECHO LVL > 0%`.)*
+3. Check **ECHO LVL** (`delayWet`, bottom-left row) — **ECHO LVL** controls the repeat level independently of **TAPE MIX**. If `ECHO LVL` is at `0%`, direct echo repeats will be silent. *(Note: setting `TAPE MIX` (`dryWet`) to `0%` passes full dry input without the short ~200-sample tape texture, but does **not** silence repeats as long as `ECHO LVL > 0%`.)*
 4. Make sure HYDRA is inserted on a **stereo** track or stereo bus (HYDRA is a stereo-in / stereo-out effect).
 
 ---

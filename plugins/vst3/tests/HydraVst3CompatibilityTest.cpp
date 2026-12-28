@@ -229,6 +229,17 @@ int main() {
     check(prefs.uiScalePercent == 125, "Historical uiScalePercent must load as 125");
     check(prefs.mixLock && prefs.tempoLock && !prefs.animationPaused,
           "Historical Mix Lock, Tempo Lock, and animationPaused must load accurately");
+    check(prefs.contextualHelp,
+          "Historical preferences.json v1 without contextualHelp key must default contextualHelp to true");
+
+    // Round-trip contextualHelp = false persistence
+    HydraUserPreferences updatedPrefs = prefs;
+    updatedPrefs.contextualHelp = false;
+    check(prefStore.save(updatedPrefs), "Saving updated preferences with contextualHelp=false must succeed");
+    const HydraUserPreferences reloadedUpdated = prefStore.load();
+    check(!reloadedUpdated.contextualHelp && reloadedUpdated.uiScalePercent == 125 &&
+              reloadedUpdated.mixLock && reloadedUpdated.tempoLock,
+          "Reloaded preferences must preserve contextualHelp=false alongside existing preferences");
 
     // Corrupt preferences recovery
     {
@@ -236,8 +247,9 @@ int main() {
       bad << "{ corrupted json !!!";
     }
     const HydraUserPreferences fallbackPrefs = prefStore.load();
-    check(fallbackPrefs.uiScalePercent == 100 && !fallbackPrefs.mixLock && !fallbackPrefs.tempoLock,
-          "Corrupt preferences.json must fall back safely to defaults");
+    check(fallbackPrefs.uiScalePercent == 100 && !fallbackPrefs.mixLock && !fallbackPrefs.tempoLock &&
+              fallbackPrefs.contextualHelp,
+          "Corrupt preferences.json must fall back safely to defaults (including contextualHelp=true)");
   }
 
   // 5. Invalid/corrupted state recovery (bad magic, CRC bit-flip, truncated, oversized)

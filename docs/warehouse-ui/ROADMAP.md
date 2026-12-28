@@ -57,6 +57,15 @@
 - **Defect Fix & CI Workflow:** Fixed `HydraVst3Editor::applyScalePercent()` mutating geometry when a DAW rejects `IPlugFrame::resizeView()` (with regression tests in `HydraVst3HostLifecycleTest.cpp` & `PluginEditorHost.cpp`); added `.github/workflows/warehouse-plugin-test-bench.yml` (Profiles A/B/C, Linux `ASAN_UBSAN` option, all 6 downloadable artifacts).
 - **Verification:** Local pure-C++20 `TestBenchCoreSelfTest` (UBSan), `HydraDspAdapter` `44.1–192 kHz` × `16` block sizes + `0` RT-alloc UBSan probe, `npm run test:audio-params` (`38/38`), and `run_test_bench_visual_parity.py` compile check all PASS; full compiled `HYDRA.vst3` binary & GUI Test Bench runs await GitHub Actions execution and final manual DAW sign-off. See `M3_2_RESULTS.md` and `WAREHOUSE_TEST_BENCH_PT_BR.md`.
 
+## Milestone M3.3.2 (Implemented — Parameter Clarity & Contextual Help)
+- **Visual Clarity Without Breaking Compatibility:** Renamed the visual `MIX` control to **`TAPE MIX`** (preserving internal `dryWet` ID `14`, VST3 automation name `Texture Mix`, independent `ECHO LVL` / `Echo Level` ID `15`, FUIDs, state codec, and all 7 factory presets verbatim) and updated Settings / Browser lock wording to **Tape Mix Lock**.
+- **Shared Cross-Platform Contextual Help:** Implemented `HydraHelpCatalog.ts`, `HydraTooltipState.ts`, and `HydraTooltipRenderer.ts` in the canonical DOM-free GeaStack pipeline so identical Warehouse studio-tag tooltips (`600 ms` hover delay, edge clamping across `75%–150%`, live mode-aware descriptions for Warp/Echo Relay/Grid Sync/Reverse/Freeze/Locks, zero event interception, zero idle polling) render on both Web Canvas and Native VST3 VSTGUI.
+- **UI-Only Preference:** Added persistent `CONTEXTUAL HELP` (`ON`/`OFF`, default `ON`) in Settings (`preferences.json` / Web `localStorage`), isolated from DSP ABI, automation, and sound presets.
+- **Documentation & Semantic Audit:** Added `"Understanding Tape Mix and Echo Level"` with musical exploration examples, updated aux/send-return guidance, and aligned manual descriptions with canonical `tape_core.cpp` behavior (Tempo Lock, Spring Damping, Azimuth). See `docs/release/HYDRA_M332_RESULTS.md`.
+
+## Future DSP & Routing Candidates (Out of Scope for M3.3.x)
+- **Echo Only / Kill Dry Mode:** A dedicated opt-in aux/send routing switch that suppresses both direct dry input and the short ~200-sample modulated tape texture read while retaining pure echo repeats (distinct from `TAPE MIX = 100%` with Warp off). Deferred intentionally to a future DSP milestone so M3.3.x preserves 100% DSP, state, and parameter-ABI stability.
+
 ## Milestone M4 — macOS Universal2 Native Support & Signing
 - Add macOS CoreGraphics/CoreText private bundled font loading, `.vst3` Universal2 (`arm64` + `x86_64`) build, and notarized distribution.
 

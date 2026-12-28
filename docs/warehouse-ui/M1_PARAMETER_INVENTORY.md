@@ -7,7 +7,7 @@ Complete mapping of all **38 canonical DSP parameter IDs** (`include/hydra_dsp.h
 1. **`dryWet` (ID 14) vs. `delayWet` (ID 15):**
    - `dryWet` controls the **Dry vs. Immediate Tape Texture** blend (`textureWetGain = dryWet * 0.01f`, `dryGain = 1.0f - textureWetGain`).
    - `delayWet` controls the **Echo Repeat Mix** (`delayWetGain = delayWet * 0.01f`) added alongside the immediate tape path (`tapeSig = textureSig * textureGain + delaySig * delayGain`).
-   - HYDRA's Warehouse UI exposes **both** independently (`MIX` for `dryWet` in Performance, `ECHO LVL` for `delayWet` in Performance) rather than conflating them.
+   - HYDRA's Warehouse UI exposes **both** independently (`TAPE MIX` for `dryWet` — VST3 automation name *Texture Mix* — and `ECHO LVL` for `delayWet` — VST3 automation name *Echo Level* — in Performance) rather than conflating them.
 2. **`delayActive` (ID 11) Default Value Delta:**
    - C API `kParamSpecs` (`dsp/core/hydra_dsp_c_api.cpp`) declares default `0.0f`.
    - Web host (`host/web/index.html`, `host/web/presetSerialization.js`) declares default `1` (echo engaged on load).
@@ -23,7 +23,7 @@ Complete mapping of all **38 canonical DSP parameter IDs** (`include/hydra_dsp.h
 
 ## Complete 38-Parameter Table
 
-| ID | Canonical Key | C API / Web Channel | Type | Range | Default | Unit | UI Location (M1) | VST3 Mapping |
+| ID | Canonical Key | C API / Web Channel | Type | Range | Default | Unit | UI Location (M1 / M3.3.2) | VST3 Mapping |
 | ---: | --- | --- | --- | --- | ---: | --- | --- | --- |
 | 0 | `flutterDepth` | `p_0` AudioParam | Continuous | 0 – 45 | 14 | % | TAPE tab (`FLUTTER`) | Normalized 0..1 |
 | 1 | `wowDepth` | `p_1` AudioParam | Continuous | 0 – 35 | 10 | % | TAPE tab (`WOW`) | Normalized 0..1 |
@@ -39,8 +39,8 @@ Complete mapping of all **38 canonical DSP parameter IDs** (`include/hydra_dsp.h
 | 11 | `delayActive` | MessagePort cmd | Boolean | 0 – 1 | 1 (Web) / 0 (C) | — | Header (`ECHO ON/OFF`) | Step count 1 |
 | 12 | `delayTimeMs` | `p_12` AudioParam | Continuous | 10 – 2000 | 500 | ms | Performance (`TIME`) | Normalized 0..1 |
 | 13 | `feedback` | `p_13` AudioParam | Continuous | 0 – 100 | 40 | % | Performance (`FEEDBACK`) | Normalized 0..1 |
-| 14 | `dryWet` | `p_14` AudioParam | Continuous | 0 – 100 | 50 | % | Performance (`MIX`) | Normalized 0..1 |
-| 15 | `delayWet` | `p_15` AudioParam | Continuous | 0 – 100 | 50 | % | Performance (`ECHO LVL`) | Normalized 0..1 |
+| 14 | `dryWet` | `p_14` AudioParam | Continuous | 0 – 100 | 50 | % | Performance (`TAPE MIX`) | Normalized 0..1 (`Texture Mix`) |
+| 15 | `delayWet` | `p_15` AudioParam | Continuous | 0 – 100 | 50 | % | Performance (`ECHO LVL`) | Normalized 0..1 (`Echo Level`) |
 | 16 | `activeHeads` | MessagePort cmd | Bitmask | 1 – 7 | 4 (H3) | bitmask | Head Console + Transport Heads (`H1`, `H2`, `H3`) | Step count 6 (or 3 bools) |
 | 17 | `bpm` | `p_17` AudioParam | Continuous | 30 – 300 | 120 | BPM | Head Console (`BPM`) | Normalized 0..1 |
 | 18 | `headsMusical` | MessagePort cmd | Boolean | 0 – 1 | 0 | — | Head Console (`GRID SYNC`) | Step count 1 |

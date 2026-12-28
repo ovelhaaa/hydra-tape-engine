@@ -513,7 +513,12 @@ void HydraVst3Editor::syncAllFromController() {
 
   auto& ed = nativeView_->editor();
   const auto& prefs = hydraController_->preferences();
-  ed.syncPreferences(prefs.mixLock, prefs.tempoLock, prefs.uiScalePercent, prefs.animationPaused);
+  ed.syncPreferences(
+      prefs.mixLock,
+      prefs.tempoLock,
+      prefs.uiScalePercent,
+      prefs.animationPaused,
+      prefs.contextualHelp);
   nativeView_->setAnimationEnabled(!prefs.animationPaused);
 
   for (uint32_t id = 0; id < kCanonicalDspParamCount; ++id) {
@@ -842,6 +847,7 @@ void HydraVst3Editor::handleUiEvent(const warehouse::ui::WarehouseUiEvent& ev) {
       prefs.mixLock = (ev.idA & 1) != 0;
       prefs.tempoLock = (ev.idA & 2) != 0;
       prefs.animationPaused = (ev.idA & 4) != 0;
+      prefs.contextualHelp = (ev.idA & 8) == 0;
       prefs.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(ev.idB);
       hydraController_->handleEditorPreferencesChanged(prefs);
       if (nativeView_) {

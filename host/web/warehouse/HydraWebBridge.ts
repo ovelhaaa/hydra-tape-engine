@@ -156,7 +156,8 @@ export class HydraWebBridge {
       prefs.mixLock ? 1 : 0,
       prefs.tempoLock ? 1 : 0,
       prefs.uiScalePercent,
-      prefs.animationPaused ? 1 : 0
+      prefs.animationPaused ? 1 : 0,
+      prefs.contextualHelp ? 1 : 0
     );
     this.syncUserPresetListIntoEditor();
 
@@ -400,11 +401,13 @@ export class HydraWebBridge {
           const mixLock = (idA & 1) !== 0;
           const tempoLock = (idA & 2) !== 0;
           const animationPaused = (idA & 4) !== 0;
+          const contextualHelp = (idA & 8) === 0;
           this.presetStore.savePreferences({
             uiScalePercent: idB,
             mixLock,
             tempoLock,
             animationPaused,
+            contextualHelp,
           });
           this.hooks.onAnimationPausedChanged?.(animationPaused);
         }

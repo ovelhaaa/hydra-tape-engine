@@ -14,7 +14,7 @@ Rather than claiming to emulate a single museum specimen, HYDRA is built as a pl
 
 ---
 
-## 2. Signal Flow & Real `MIX` / `ECHO LVL` Architecture
+## 2. Signal Flow & Understanding Tape Mix and Echo Level
 
 ```text
 Stereo Input ─► Input Conditioning & Drive ─► Magnetic Saturation ─► Circular Tape Buffer
@@ -35,22 +35,46 @@ Stereo Input ─► Input Conditioning & Drive ─► Magnetic Saturation ─►
      └─────────────────────── (input × dryGain) ──────────────────────────────────────► (+) ─► Output Limiter ─► Stereo Out
 ```
 
-### 2.1 How `MIX` (`dryWet`) and `ECHO LVL` (`delayWet`) Actually Work
-Verified directly against HYDRA's compiled TapeCore DSP (`dsp/core/tape_core.cpp`, `plugins/vst3/source/HydraParameterMapping.cpp`):
+### 2.1 Understanding Tape Mix and Echo Level
 
-- **`textureGain = dryWet / 100`** (`MIX`, host parameter *Texture Mix*)
+HYDRA provides two independent wet controls — **TAPE MIX** (`dryWet`, VST3 automation name *Texture Mix*) and **ECHO LVL** (`delayWet`, VST3 automation name *Echo Level*) — because the magnetic tape texture path and the echo repeat path are routed independently inside the engine (`dsp/core/tape_core.cpp`, `plugins/vst3/source/HydraParameterMapping.cpp`):
+
+- **`textureGain = dryWet / 100`** (**TAPE MIX**, host parameter *Texture Mix*)
 - **`dryGain = 1 - textureGain`**
-- **`delayGain = delayWet / 100`** (`ECHO LVL`, host parameter *Echo Level*)
-- **`tapeSig = (textureSig × textureGain) + (delaySig × delayGain)`** (before dropout/azimuth/hiss/playback EQ/spring reverb and output limiting)
+- **`delayGain = delayWet / 100`** (**ECHO LVL**, host parameter *Echo Level*)
+- **`tapeSig = (textureSig × textureGain) + (delaySig × delayGain)`** (before dropout, azimuth, tape hiss, playback head EQ, optional spring reverb, and output limiting)
 
 Key practical consequences:
-1. **`MIX` is NOT a conventional global dry/wet fader over the echoes.** It crossfades between direct uncolored input (`dryGain`) and a **short modulated tape-texture read** (~200 samples, subject to wow/flutter modulation).
-2. **`ECHO LVL` independently controls the level of the delayed repeats (`delaySig`).**
-3. **`MIX = 0%` does NOT silence echoes.** At `MIX = 0%`, direct dry input passes at `100%` (`dryGain = 1`), the short ~200-sample texture read is off (`textureGain = 0`), and **echo repeats remain audible according to `ECHO LVL`**.
-4. **`ECHO LVL = 0%` enables pure tape coloration/texture.** With `ECHO LVL = 0%` and `MIX > 0%` (and Warp off), you can use HYDRA for short-path magnetic tape saturation, wow/flutter, tone, and subtle doubling without direct echo repeat output.
-5. **`MIX = 100%` removes direct dry input, NOT the short tape texture.** At `MIX = 100%`, `dryGain = 0` eliminates the uncolored dry signal, **but the short ~200-sample modulated tape texture remains present** unless **WARP** is active (Warp suppresses the short texture read completely).
-6. **Aux / Send-Return Bus Guidance:** When placing HYDRA on a stereo aux/send bus with `MIX = 100%` (and **Mix Lock** enabled), remember that in normal and Reverse modes the return still carries the short ~200-sample tape texture alongside the echo repeats — it is **not** a strictly echo-only return. If you want zero short-texture doubling on a direct track, use HYDRA as an insert with `MIX = 0%` and dial repeat level via `ECHO LVL`.
+1. **TAPE MIX is NOT a conventional global dry/wet fader over the echoes.** It crossfades between direct uncolored dry input (`dryGain`) and a **short modulated tape-texture read** (~200 samples, subject to wow/flutter modulation).
+2. **ECHO LVL independently controls the volume of the delayed repeats (`delaySig`).**
+3. **TAPE MIX at `0%` does NOT silence echoes.** At `TAPE MIX = 0%`, direct dry input passes at `100%` (`dryGain = 1`), the short ~200-sample texture read is off (`textureGain = 0`), and **echo repeats remain audible according to ECHO LVL**.
+4. **ECHO LVL at `0%` enables pure tape coloration/texture.** With `ECHO LVL = 0%` (or **ECHO RELAY** off), `TAPE MIX > 0%`, and **WARP** off, HYDRA acts as a short-path magnetic tape color stage (saturation, wow/flutter, tone, age, and subtle doubling) without echo repeats.
+5. **TAPE MIX at `100%` removes direct dry input, NOT necessarily the short tape texture.** At `TAPE MIX = 100%`, `dryGain = 0` eliminates the uncolored dry signal, **but the short ~200-sample modulated tape texture remains present alongside the echoes** unless **WARP** is active (Warp suppresses the short texture read completely).
+6. **Aux / Send-Return Bus Guidance:** When placing HYDRA on a stereo aux/send bus with `TAPE MIX = 100%` (and **Tape Mix Lock** enabled), remember that in normal and Reverse modes the return still includes the short ~200-sample tape texture alongside the echo repeats — it is **not** a strictly echo-only return (only **WARP** suppresses the short texture path). If you want zero short-texture doubling on a direct track, use HYDRA as an insert with `TAPE MIX = 0%` and dial repeat level with **ECHO LVL**.
 7. **Feedback Routing (Default Compiled Build):** In the default compiled build (approved Phase 7.1 / Phase 6.6 routing), when Warp is off, the feedback loop taps `tapeSig` (which carries the combined texture + delay signal after dropout, azimuth, and hiss, crossfaded toward the Reverse window signal when Reverse is active) through feedback conditioning (`HPF`, drive, head bump, gap loss, phase, staged saturation, and feedback compressor) back into the magnetic record head. When **WARP** is active, Warp uses its own dedicated feedback source (`warpFb`) scaled by `WRP FB` (`warpFeedback`).
+
+#### Musical Exploration Examples (With `WARP: OFF`)
+
+*(Treat these values as starting points for musical exploration — they do not modify HYDRA's 7 factory presets.)*
+
+1. **CLEAN SIGNAL WITH TAPE ECHOES** *(Full uncolored dry signal with independent magnetic echoes)*
+   - **Tape Mix:** `0%`
+   - **Echo Level:** `50%`
+   - **Feedback:** `35%`
+2. **TAPE COLOR ONLY** *(Short-path magnetic tape warmth and movement without echoes)*
+   - **Tape Mix:** `100%`
+   - **Echo Level:** `0%`
+   - **Feedback:** `0%`
+   - **Echo Relay:** `OFF`
+   - **Warp:** `OFF`
+3. **SUBTLE TAPE AMBIENCE** *(Gentle tape blend with restrained, supportive echoes)*
+   - **Tape Mix:** `35%`
+   - **Echo Level:** `20%`
+   - **Feedback:** `25%`
+4. **HEAVY MAGNETIC ECHO** *(Rich tape saturation blended with prominent, decaying repeats)*
+   - **Tape Mix:** `85%`
+   - **Echo Level:** `70%`
+   - **Feedback:** `55%`
 
 ### 2.2 Stage Precedence (Reverse vs Warp)
 - The five tabs (**ECHO**, **TAPE**, **REVERSE**, **WARP**, **SPRING**) organize controls on the faceplate. Tape Mechanics and Spring Reverb combine freely with Echo, Reverse, or Warp.
@@ -64,71 +88,76 @@ Key practical consequences:
 - **Preset Selector (`<` / Preset Name / `>`):** Step through Factory and User presets, or click the preset name to open the **Preset Browser** overlay. An indicator marks when a preset has been modified.
 - **A / B & Copy (`A>B` / `B>A`):** Instant comparison between two complete sound snapshots (saved inside your DAW project, never overwriting your sound preset files).
 - **Undo / Redo:** 64-step plugin edit history for knob drags, toggles, head selections, and preset recalls.
-- **Settings (Gear Icon):** Opens **Preferences & Scale** (UI Scale `75%`, `90%`, `100%`, `110%`, `125%`, `150%`, **Mix Lock**, **Tempo Lock**, and **Tape Animation** toggle).
+- **Settings (Gear Icon):** Opens **Preferences & Scale** (UI Scale `75%`, `90%`, `100%`, `110%`, `125%`, `150%`, **Tape Mix Lock (Presets)**, **Tempo Lock (Presets)**, **Tape Animation**, and **Contextual Help**).
 - **Bypass:** Global clickless bypass (`10 ms` crossfade) linked to your DAW's standard VST3 bypass parameter.
 
 ### 3.2 Tape Transport Bay, Playback Heads & Tempo Panel
 - **Animated Tape Transport (Top-Left):** Visualizes tape speed, direction (reverses smoothly in Reverse mode when Warp is off), active playback head indicators (`H1`, `H2`, `H3`), and pauses automatically when frozen, bypassed, or toggled via **REELS: ON/OFF** (or in Settings).
-- **Playback Heads (Top-Right):** Toggle any combination of **HEAD 1**, **HEAD 2**, and **HEAD 3** (`7` possible combinations; at least one head remains active), plus **MUSICAL GRID SYNC** (`headsMusical`) to align multi-head spacing to musical tempo ratios.
+- **Playback Heads (Top-Right):** Toggle any combination of **HEAD 1**, **HEAD 2**, and **HEAD 3** (`7` possible combinations; at least one head remains active), plus **MUSICAL GRID SYNC** (`headsMusical`) to align multi-head spacing to musical tempo ratios (`H1 = 1/8T`, `H2 = 1/8.`, `H3 = 1/4`).
   - Single head (`H1`, `H2`, or `H3`): clean, focused echoes.
   - Multi-head combinations (`H1+H2`, `H1+H3`, `H2+H3`, `H1+H2+H3`): syncopated, galloping, or dense overlapping repeats.
 - **Tempo & Routing Controls (Top-Right):**
-  - **TEMPO LOCK (`LOCK`):** Locks tempo settings (`BPM` and `TIME`) when browsing presets.
+  - **TEMPO LOCK (`LOCK`):** Locks **BPM**, **MUSICAL GRID SYNC**, and **REV DIV** when browsing presets.
   - **TAP TEMPO (`TAP`):** Sends a tap-tempo event (`30–300 BPM`) to the DSP. Clicking `TAP` does **not** automatically change the host-exposed `Tempo Source` parameter (see Section 4).
   - **PING-PONG (`pingPong`):** Cross-feeds left and right channels so repeats bounce across the stereo field.
-  - **FREEZE (`freeze`):** Locks the current contents of the tape buffer into a sustained ambient loop while keeping the dry signal playable over top.
+  - **FREEZE (`freeze`):** Stops writing new audio and feedback into the tape buffer, holding the captured tape contents in a sustained loop while keeping the dry signal playable over top.
 
 ### 3.3 Performance Panel (Bottom-Left)
 
 #### Primary Controls (Top Row)
 | Control | Range | Default | Musical Function |
 | :--- | :--- | :--- | :--- |
-| **TIME** (`delayTimeMs`) | `10–2000 ms` | `500 ms` | Master echo delay time. |
-| **FEEDBACK** (`feedback`) | `0–100%` | `40%` | Controls repeat decay and regeneration into the tape loop. High values build lush dub trails and controlled self-oscillation. |
-| **MIX** (`dryWet`) | `0–100%` | `50%` | Blends direct dry input (`1 - mix`) with the short modulated tape-texture read (~200 samples; suppressed when Warp is active). Does not mute echoes at `0%`. Includes a compact **Mix Lock** badge beside the knob. |
+| **TIME** (`delayTimeMs`) | `10–2000 ms` | `500 ms` | Master echo delay time (`H1` at 33%, `H2` at 66%, `H3` at 100%). Overridden when **GRID SYNC**, **WARP**, or **REVERSE (RHYTHM)** controls timing. |
+| **FEEDBACK** (`feedback`) | `0–100%` | `40%` | Controls repeat decay and regeneration into the tape loop. High values build lush dub trails and controlled self-oscillation. Paused while **FREEZE** is active. |
+| **TAPE MIX** (`dryWet`, VST3 *Texture Mix*) | `0–100%` | `50%` | Blends direct dry input (`1 - mix`) with the short modulated tape-texture read (~200 samples; suppressed when **WARP** is active). Does not mute echoes at `0%`. Includes a compact **Tape Mix Lock** (`LOCK`) badge beside the knob. |
 | **TONE** (`tone`) | `0–100%` | `50%` | Shapes playback brightness — lower values warm and darken the tape output; higher values keep it crisp and present. |
 | **DRIVE** (`drive`) | `0–100%` | `40%` | Input/tape saturation level — adds harmonic warmth, gentle compression, and vintage edge. |
 
 #### Tape Mechanics Sub-Plate (Bottom Row)
 | Control | Range | Default | Musical Function |
 | :--- | :--- | :--- | :--- |
-| **ECHO LVL** (`delayWet`) | `0–100%` | `50%` | Independent output level of the echo repeats (`0%` mutes direct echo repeats while preserving short tape texture when `MIX > 0%` and Warp is off). |
-| **SPEED** (`tapeSpeed`) | `0–100%` | `50%` | Virtual tape transport speed affecting bandwidth and tape response. |
-| **AGE** (`tapeAge`) | `0–100%` | `40%` | Simulates magnetic oxide aging and high-frequency wear across repeats. |
+| **ECHO LVL** (`delayWet`, VST3 *Echo Level*) | `0–100%` | `50%` | Independent output level of the echo repeats (`0%` mutes direct echo repeats while preserving short tape texture when `TAPE MIX > 0%` and Warp is off). |
+| **SPEED** (`tapeSpeed`) | `0–100%` | `50%` | Virtual tape transport speed affecting bandwidth, head-bump contour, and tape response. |
+| **AGE** (`tapeAge`) | `0–100%` | `40%` | Simulates magnetic oxide aging, high-frequency rolloff, and soft compression across the tape path. |
 | **HISS** (`noise`) | `0–100%` | `30%` | Subtle analog tape noise floor. Turn to `0%` for clean modern mixes. |
-| **BPM** (`bpm`) | `30–300 BPM` | `120 BPM` | Tempo reference used by rhythmic head sync and rhythmic Reverse divisions. |
+| **BPM** (`bpm`) | `30–300 BPM` | `120 BPM` | Tempo reference used by rhythmic head sync (`GRID SYNC`) and rhythmic Reverse divisions (`REV DIV`). |
 
 ### 3.4 Character & Sound-Design Bay (Bottom-Right Tabs)
 
 #### ECHO Tab
-- **ECHO RELAY (`delayActive`):** Engages or disengages the delay path while keeping tape coloration active when `MIX > 0%` and Warp is off.
+- **ECHO RELAY (`delayActive`):** Engages or disengages the echo path while retaining short tape coloration when `TAPE MIX > 0%` and Warp is off.
 - **GUITAR FOCUS (`guitarFocus`):** Shapes the echo midrange response so repeats sit behind electric guitars without muddying the low end.
 - **HEAD ALIGNMENT:** Direct access to **HEAD BUMP** (`0–100%`), **AZIMUTH** (`0–100%`), and **DROPOUT** (`0–40%`), plus live status readouts for **REVERSE**, **WARP**, and **SPRING**.
 
 #### TAPE Tab
 - **WOW (`wowDepth`, `0–35%`) & WOW RATE (`wowRate`, `0.1–5.0 Hz`):** Slow pitch drift mimicking capstan/reel eccentricity.
 - **FLUTTER (`flutterDepth`, `0–45%`) & FLUT RATE (`flutterRate`, `0.1–20.0 Hz`):** Faster pitch shimmer mimicking tape guide friction and transport ripple.
-- **OXIDE & HEAD ALIGNMENT:** **DROPOUT** (`0–40%` momentary oxide level dips), **HEAD BUMP** (`0–100%` low-frequency head resonance punch), and **AZIMUTH** (`0–100%` stereo L/R phase/HF offset).
+- **OXIDE & HEAD ALIGNMENT:** **DROPOUT** (`0–40%` momentary oxide level dips), **HEAD BUMP** (`0–100%` low-frequency head resonance punch), and **AZIMUTH** (`0–100%` slowly modulated allpass phase shift simulating misaligned tape head azimuth).
 
 #### REVERSE Tab
 - **REVERSE (`reverse`):** Enables windowed backward tape playback (active when **ECHO RELAY** is ON and **WARP** is OFF).
 - **PITCH SMEAR (`reverseSmear`):** Softens reverse window transitions into smoother ambient swells.
-- **TIMING MODE (`reverseMode`):** `RHYTHMIC` (tempo-synchronized reverse slices), `FREE TIME` (free-running window based on TIME), or `LEGACY` (classic window behavior).
+- **TIMING MODE (`reverseMode`):** `RHYTHMIC` (tempo-synchronized reverse slices), `FREE TIME` (free-running slice length based on TIME), or `LEGACY` (classic reverse behavior).
 - **DIVISION (`reverseDivision`):** Rhythmic slice length when in `RHYTHMIC` mode: `1/1`, `1/2`, `1/4`, `1/8`, `1/16`, `1/4.`, `1/8.`, `1/4T`, `1/8T`.
 
 #### WARP Tab (Accidental Warp)
 - **WARP (`warpActive`):** Engages HYDRA's dual-tap time and pitch manipulation stage. **Overrides Reverse and suppresses the short ~200-sample tape texture read while active.**
 - **WRP MODE (`warpMode`):** `2-TAP SMOOTH`, `1-TAP SMOOTH`, `1-TAP RAW`, `2-TAP RAW`.
 - **WRP SPD (`warpSpeed`, `0.00–2.00x`):** Pitch/playback ratio (`1.00x` is unity; `2.00x` pitches up an octave; `< 1.00x` slows and drops pitch).
-- **GRAIN (`warpGrainMs`, `20–400 ms`):** Tap window size — shorter grains sound tighter/granular, longer grains sound smoother and dreamier.
+- **GRAIN (`warpGrainMs`, `20–400 ms`):** Tap grain size — shorter grains sound tighter/granular, longer grains sound smoother and dreamier.
 - **STEREO (`warpStereo`, `0–100%`):** Stereo spread between warp taps.
 - **WRP FB (`warpFeedback`, `0–100%`):** Feeds warped pitch-shifted audio back through the Warp loop for cascading shimmer or pitch-diving trails.
 
 #### SPRING Tab
 - **SPRING (`spring`):** Engages the built-in spring reverb tank.
 - **DECAY (`springDecay`, `0–100%`):** Length of the spring reverb tail.
-- **DAMPING (`springDamping`, `0–100%`):** High-frequency absorption inside the spring tank.
+- **DAMPING (`springDamping`, `0–100%`):** Shapes the spring tank lowpass cutoff (`1.5–4.5 kHz`) — lower values damp more highs for a darker tank, higher values open the filter for a brighter tail.
 - **SPG MIX (`springMix`, `0–100%`):** Wet level of the spring reverb.
+
+### 3.5 Contextual Help Tooltips
+- Hovering steadily over any interactive control for ~`600 ms` displays a compact, non-intrusive studio-tag tooltip explaining the control's musical role — and adapting automatically when active modes (**WARP**, **ECHO RELAY**, **GRID SYNC**, **REVERSE**, **FREEZE**, **TAPE MIX LOCK**, **TEMPO LOCK**) change how that control behaves.
+- Tooltips hide immediately as soon as you click, drag, scroll, type, open a menu, or move away, and never intercept mouse input or send automation events to your DAW.
+- To turn contextual tooltips off or back on, open **Settings (gear icon)** and toggle **CONTEXTUAL HELP** (`ON` by default, persisted in `preferences.json` / Web storage independently of sound presets and DSP state).
 
 ---
 
@@ -139,7 +168,7 @@ Key practical consequences:
   - The native HYDRA faceplate does **not** include a `Tempo Source` switch. Clicking **TAP** sends a tap-tempo event to the engine, but does **not** automatically change `Tempo Source`.
   - To dedicate HYDRA strictly to **Tap Tempo** (ignoring DAW host tempo changes), select **`Tap Tempo`** on the host-exposed **`Tempo Source`** parameter (VST3 Parameter ID `1001`) via your DAW's generic parameter view or automation lane, then tap rhythmically on the **TAP** button.
   - Editing the **BPM** knob while `Tempo Source = Tap Tempo` leaves `Tempo Source` set to `Tap Tempo` — it does **not** automatically return to host sync. To restore DAW host sync, explicitly switch **`Tempo Source`** back to **`Host / Manual`** in your DAW's parameter view or automation lane.
-- **Automation:** All 39 host-exposed parameters (37 sound parameters + **Bypass** + **Tempo Source**) support DAW automation. The momentary **Reset** action is intentionally excluded from automation so playback never accidentally wipes your tape buffer.
+- **Automation:** All 39 host-exposed parameters (37 sound parameters + **Bypass** + **Tempo Source**) support DAW automation. Existing VST3 automation names (`Texture Mix` for **TAPE MIX** / `dryWet`, and `Echo Level` for **ECHO LVL** / `delayWet`) remain unchanged for 100% project compatibility. The momentary **Reset** action is intentionally excluded from automation so playback never accidentally wipes your tape buffer.
 
 ---
 
@@ -156,10 +185,10 @@ Key practical consequences:
 - Click **A>B** (or **B>A**) to copy the active slot into the other slot before experimenting.
 - Both A and B slots are saved with your DAW project, but are excluded from portable sound presets.
 
-### 5.3 Mix Lock & Tempo Lock
-- **Mix Lock:** Keeps your current **MIX** (`dryWet`) unchanged when recalling presets.
-- **Tempo Lock:** Keeps your current **TIME** and **BPM** unchanged when recalling presets (ideal for auditioning tone/character while locked to a song's groove).
-- Both lock preferences persist across sessions in `preferences.json`.
+### 5.3 Tape Mix Lock & Tempo Lock
+- **Tape Mix Lock:** Keeps your current **TAPE MIX** (`dryWet`) unchanged when recalling presets.
+- **Tempo Lock:** Keeps your current **BPM**, **MUSICAL GRID SYNC**, and **REV DIV** unchanged when recalling presets (ideal for auditioning tone/character while staying locked to a song's tempo grid).
+- Both lock preferences, along with **UI Scale**, **Tape Animation**, and **Contextual Help**, persist across sessions in `preferences.json`.
 
 ### 5.4 Bypass & Delay Tails
 - **Global Bypass (`Bypass`):** Clickless `10 ms` crossfade directly to dry input audio.
@@ -171,6 +200,7 @@ Key practical consequences:
 
 | Action | Gesture / Shortcut |
 | :--- | :--- |
+| Show contextual help | Hover steadily over any control (~`600 ms`); toggle in Settings → **CONTEXTUAL HELP** |
 | Adjust knob | Vertical drag or mouse wheel |
 | Fine adjustment | **Shift + Drag** or **Shift + Wheel** |
 | Reset knob to default | **Double-click** the **knob** |
@@ -183,60 +213,57 @@ Key practical consequences:
 
 ---
 
-## 7. Documentary Dialing Examples (`MIX` vs `ECHO LVL` & Musical Recipes)
+## 7. Documentary Dialing Examples (`TAPE MIX` vs `ECHO LVL` & Musical Recipes)
 
 *(These are manual starting-point settings for learning HYDRA's architecture — they are not additional factory presets.)*
 
-### A. Understanding `MIX` & `ECHO LVL` Examples
+### A. Understanding `TAPE MIX` & `ECHO LVL` Examples (`WARP: OFF`)
 
-1. **Clean Echo** *(Full uncolored dry signal + clean repeats, zero short ~200-sample doubling)*
-   - **MIX:** `0%` · **ECHO LVL:** `55%` · **ECHO RELAY:** `ON` · **Heads:** `H3`
-   - **TIME:** `380 ms` · **FEEDBACK:** `35%` · **TONE:** `55%` · **DRIVE:** `30%` · **HISS:** `0%` · **WOW / FLUTTER:** `0%`
+1. **Clean Signal With Tape Echoes** *(Full uncolored dry signal + clean repeats, zero short ~200-sample doubling)*
+   - **TAPE MIX:** `0%` · **ECHO LVL:** `50%` · **FEEDBACK:** `35%` · **ECHO RELAY:** `ON` · **WARP:** `OFF` · **Heads:** `H3`
+   - **TIME:** `380 ms` · **TONE:** `55%` · **DRIVE:** `30%` · **HISS:** `0%` · **WOW / FLUTTER:** `0%`
 2. **Tape Color Only** *(Short magnetic tape saturation & warmth with zero echo repeats)*
-   - **MIX:** `65–100%` · **ECHO LVL:** `0%` · **WARP:** `OFF` · **ECHO RELAY:** `OFF` · **FEEDBACK:** `0%`
+   - **TAPE MIX:** `100%` · **ECHO LVL:** `0%` · **FEEDBACK:** `0%` · **ECHO RELAY:** `OFF` · **WARP:** `OFF`
    - **DRIVE:** `55%` · **TONE:** `48%` · **AGE:** `45%` · **HEAD BUMP:** `42%` · **WOW:** `6%` · **FLUTTER:** `8%` · **HISS:** `12%`
-3. **Subtle Tape Doubling** *(Uses the ~200-sample modulated texture read for subtle ADT-like thickness)*
-   - **MIX:** `35%` · **ECHO LVL:** `0%` (or `15%` for faint room tail) · **WARP:** `OFF`
+3. **Subtle Tape Ambience** *(Balanced dry/texture blend with gentle background repeats)*
+   - **TAPE MIX:** `35%` · **ECHO LVL:** `20%` · **FEEDBACK:** `25%` · **WARP:** `OFF`
    - **DRIVE:** `42%` · **WOW:** `10%` · **FLUTTER:** `12%` · **AZIMUTH:** `25%` · **HISS:** `0%`
-4. **Vintage Echo** *(Balanced dry/texture blend with warm multi-head tape repeats)*
-   - **MIX:** `38%` · **ECHO LVL:** `60%` · **Heads:** `H1+H3` · **TIME:** `400 ms` · **FEEDBACK:** `48%`
-   - **TONE:** `42%` · **DRIVE:** `52%` · **AGE:** `52%` · **SPEED:** `48%` · **WOW:** `10%` · **FLUTTER:** `12%`
-5. **Modulated Tape Texture** *(Heavy lo-fi oxide drift, wobble, and stereo azimuth shift)*
-   - **MIX:** `85%` · **ECHO LVL:** `42%` · **Heads:** `H1+H2` · **TIME:** `560 ms` · **FEEDBACK:** `50%`
-   - **DRIVE:** `62%` · **AGE:** `76%` · **WOW:** `26%` · **FLUTTER:** `28%` · **DROPOUT:** `20%` · **AZIMUTH:** `38%` · **HISS:** `35%`
+4. **Heavy Magnetic Echo** *(Saturated tape character with bold, evolving multi-head repeats)*
+   - **TAPE MIX:** `85%` · **ECHO LVL:** `70%` · **FEEDBACK:** `55%` · **WARP:** `OFF` · **Heads:** `H1+H2`
+   - **TIME:** `560 ms` · **DRIVE:** `62%` · **AGE:** `76%` · **WOW:** `26%` · **FLUTTER:** `28%` · **DROPOUT:** `20%` · **AZIMUTH:** `38%` · **HISS:** `35%`
 
 ### B. Full Studio Recipes
 
 #### 1. Classic Slapback (Vocals, Rockabilly & Clean Guitar)
 *Starting point: Factory preset `Slapback Console`*
 - **Heads:** `H1` only
-- **TIME:** `115–145 ms` · **FEEDBACK:** `12–18%` · **MIX:** `30–38%` · **ECHO LVL:** `55%`
+- **TIME:** `115–145 ms` · **FEEDBACK:** `12–18%` · **TAPE MIX:** `30–38%` · **ECHO LVL:** `55%`
 - **TONE:** `58%` · **DRIVE:** `50%` · **HEAD BUMP:** `45%` · **WOW:** `6%` · **FLUTTER:** `8%`
 
 #### 2. Dub Echo (Snare Throws, Reggae Skank & Synth Stabs)
 *Starting point: Factory preset `Dub Tri-Head Echo`*
 - **Heads:** `H1+H2+H3` · **PING-PONG:** `ON`
-- **TIME:** `420–500 ms` · **FEEDBACK:** `62–78%` · **MIX:** `42%` · **ECHO LVL:** `68%`
+- **TIME:** `420–500 ms` · **FEEDBACK:** `62–78%` · **TAPE MIX:** `42%` · **ECHO LVL:** `68%`
 - **TONE:** `35%` · **DRIVE:** `58%` · **AGE:** `55%` · **SPRING:** `ON` (`DECAY 65%`, `SPG MIX 35%`)
 - *Performance tip:* Automate **FEEDBACK** briefly up to `85%` on snare hits, then pull back to `55%`.
 
 #### 3. Ambient Tape Wash (Pads, Ambient Guitar & Piano)
 - **Heads:** `H2+H3` · **PING-PONG:** `ON` · **SPRING:** `ON` (`DECAY 80%`, `DAMPING 40%`, `SPG MIX 55%`)
-- **TIME:** `650 ms` · **FEEDBACK:** `68%` · **MIX:** `55%` · **ECHO LVL:** `65%` · **TONE:** `40%` · **WOW:** `18%`
+- **TIME:** `650 ms` · **FEEDBACK:** `68%` · **TAPE MIX:** `55%` · **ECHO LVL:** `65%` · **TONE:** `40%` · **WOW:** `18%`
 - *Performance tip:* Engage **FREEZE** on a sustained chord to hold an evolving bed while playing melodies on top.
 
 #### 4. Rhythmic Multi-Head Delay (Arpeggios & Funk/Post-Rock Guitar)
 - **Heads:** `H1+H3` (or `H1+H2+H3`) · **GRID SYNC:** `ON` · **GTR FOCUS:** `ON`
-- **BPM:** Synced to DAW (`Tempo Source = Host / Manual`) · **FEEDBACK:** `38–48%` · **MIX:** `36%` · **ECHO LVL:** `58%` · **TONE:** `52%` · **PING-PONG:** `ON`
+- **BPM:** Synced to DAW (`Tempo Source = Host / Manual`) · **FEEDBACK:** `38–48%` · **TAPE MIX:** `36%` · **ECHO LVL:** `58%` · **TONE:** `52%` · **PING-PONG:** `ON`
 
 #### 5. Worn Tape Texture (Lo-Fi Keys, Drums & Boards-Style Synths)
 *Starting point: Factory preset `Worn Oxide Drift`*
-- **Heads:** `H1+H3` · **TIME:** `680 ms` · **FEEDBACK:** `54%` · **MIX:** `58%` · **ECHO LVL:** `64%`
+- **Heads:** `H1+H3` · **TIME:** `680 ms` · **FEEDBACK:** `54%` · **TAPE MIX:** `58%` · **ECHO LVL:** `64%`
 - **TONE:** `30%` · **DRIVE:** `66%` · **AGE:** `78%` · **SPEED:** `32%`
 - **WOW:** `26%` (`0.55 Hz`) · **FLUTTER:** `28%` · **DROPOUT:** `22%` · **AZIMUTH:** `38%` · **HISS:** `46%`
 
 #### 6. Reverse Atmosphere (Cinematic Swells & Experimental Leads)
 *Starting point: Factory preset `Reverse Rhythmic 1/4`*
 - **REVERSE:** `ON` · **WARP:** `OFF` *(Warp overrides Reverse)* · **REV MODE:** `RHYTHM` · **REV DIV:** `1/4` (or `1/2` for slower swells) · **SMEAR:** `ON`
-- **PING-PONG:** `ON` · **FEEDBACK:** `52%` · **MIX:** `48%` · **ECHO LVL:** `74%`
+- **PING-PONG:** `ON` · **FEEDBACK:** `52%` · **TAPE MIX:** `48%` · **ECHO LVL:** `74%`
 - *Optional twist:* Add **SPRING** (`DECAY 70%`, `SPG MIX 40%`) for lush backward ambient washes, or switch to **WARP** (`2-TAP SMOOTH`, `WRP SPD 2.00x`, `WRP FB 35%`, noting Warp replaces Reverse) for forward octave-up shimmer clouds.

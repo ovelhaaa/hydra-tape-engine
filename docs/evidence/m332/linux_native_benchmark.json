@@ -1,0 +1,67 @@
+{
+  "benchmark": "HYDRA-Native-VSTGUI-CPU-Benchmark",
+  "platform": "linux-x64",
+  "warmupFrames": 20,
+  "measuredFrames": 120,
+  "resolvedSansFont": "Barlow",
+  "resolvedMonoFont": "IBM Plex Mono",
+  "notes": "Measures synchronous CPU time (GeaStack command gen, zero-copy view access, VSTGUI offscreen draw submission). Does not include GPU presentation or display vsync.",
+  "scenarios": {
+    "default_100": {
+      "width": 1200, "height": 760, "commandCount": 1416, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 144.03, "medianUs": 133.42, "p95Us": 180.73, "p99Us": 361.67, "maxUs": 446.98, "meanMs": 0.1440, "p95Ms": 0.1807},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.06, "p95Us": 0.10, "p99Us": 0.14, "maxUs": 0.25, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 29095.40, "medianUs": 28724.81, "p95Us": 32068.76, "p99Us": 36481.83, "maxUs": 41344.81, "meanMs": 29.0954, "p95Ms": 32.0688},
+      "fullCpuFrame": {"meanUs": 29243.99, "medianUs": 28881.78, "p95Us": 32376.92, "p99Us": 36616.86, "maxUs": 41517.10, "meanMs": 29.2440, "p95Ms": 32.3769}
+    },
+    "tape_tab_100": {
+      "width": 1200, "height": 760, "commandCount": 1493, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 152.83, "medianUs": 142.22, "p95Us": 215.90, "p99Us": 231.32, "maxUs": 306.61, "meanMs": 0.1528, "p95Ms": 0.2159},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.07, "p95Us": 0.09, "p99Us": 0.11, "maxUs": 0.17, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 30840.05, "medianUs": 30583.89, "p95Us": 33792.06, "p99Us": 35724.32, "maxUs": 35822.57, "meanMs": 30.8400, "p95Ms": 33.7921},
+      "fullCpuFrame": {"meanUs": 30996.39, "medianUs": 30740.58, "p95Us": 34022.31, "p99Us": 35878.92, "maxUs": 35958.64, "meanMs": 30.9964, "p95Ms": 34.0223}
+    },
+    "warp_tab_100": {
+      "width": 1200, "height": 760, "commandCount": 1439, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 143.90, "medianUs": 136.39, "p95Us": 193.64, "p99Us": 212.21, "maxUs": 214.37, "meanMs": 0.1439, "p95Ms": 0.1936},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.07, "p95Us": 0.12, "p99Us": 0.16, "maxUs": 0.19, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 29483.98, "medianUs": 29215.43, "p95Us": 32426.04, "p99Us": 35101.99, "maxUs": 36461.23, "meanMs": 29.4840, "p95Ms": 32.4260},
+      "fullCpuFrame": {"meanUs": 29631.61, "medianUs": 29354.67, "p95Us": 32569.92, "p99Us": 35236.04, "maxUs": 36620.24, "meanMs": 29.6316, "p95Ms": 32.5699}
+    },
+    "all_heads_100": {
+      "width": 1200, "height": 760, "commandCount": 1431, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 143.38, "medianUs": 134.45, "p95Us": 187.95, "p99Us": 217.91, "maxUs": 384.88, "meanMs": 0.1434, "p95Ms": 0.1879},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.06, "p95Us": 0.09, "p99Us": 0.12, "maxUs": 0.14, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 28838.73, "medianUs": 28561.35, "p95Us": 30769.95, "p99Us": 32169.14, "maxUs": 44984.44, "meanMs": 28.8387, "p95Ms": 30.7700},
+      "fullCpuFrame": {"meanUs": 28985.26, "medianUs": 28706.59, "p95Us": 30953.90, "p99Us": 32298.17, "maxUs": 45115.39, "meanMs": 28.9853, "p95Ms": 30.9539}
+    },
+    "knob_drag_100": {
+      "width": 1200, "height": 760, "commandCount": 1416, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 148.08, "medianUs": 140.61, "p95Us": 191.59, "p99Us": 204.33, "maxUs": 209.21, "meanMs": 0.1481, "p95Ms": 0.1916},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.06, "p95Us": 0.10, "p99Us": 0.15, "maxUs": 0.17, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 30099.75, "medianUs": 29612.09, "p95Us": 34441.68, "p99Us": 35075.68, "maxUs": 36061.61, "meanMs": 30.0997, "p95Ms": 34.4417},
+      "fullCpuFrame": {"meanUs": 30253.74, "medianUs": 29747.01, "p95Us": 34591.02, "p99Us": 35266.80, "maxUs": 36224.92, "meanMs": 30.2537, "p95Ms": 34.5910}
+    },
+    "scale_150": {
+      "width": 1800, "height": 1140, "commandCount": 1431, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 148.96, "medianUs": 141.53, "p95Us": 197.36, "p99Us": 205.22, "maxUs": 236.89, "meanMs": 0.1490, "p95Ms": 0.1974},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.07, "p95Us": 0.11, "p99Us": 0.13, "maxUs": 0.15, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 40423.67, "medianUs": 39754.72, "p95Us": 45079.18, "p99Us": 49816.44, "maxUs": 57058.44, "meanMs": 40.4237, "p95Ms": 45.0792},
+      "fullCpuFrame": {"meanUs": 40577.15, "medianUs": 39914.11, "p95Us": 45226.27, "p99Us": 49969.69, "maxUs": 57207.47, "meanMs": 40.5772, "p95Ms": 45.2263}
+    },
+    "scale_200": {
+      "width": 2400, "height": 1520, "commandCount": 1431, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 154.98, "medianUs": 144.83, "p95Us": 196.47, "p99Us": 316.08, "maxUs": 391.62, "meanMs": 0.1550, "p95Ms": 0.1965},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.07, "p95Us": 0.11, "p99Us": 0.14, "maxUs": 0.15, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 52711.64, "medianUs": 51777.14, "p95Us": 60126.68, "p99Us": 66352.88, "maxUs": 84060.03, "meanMs": 52.7116, "p95Ms": 60.1267},
+      "fullCpuFrame": {"meanUs": 52870.82, "medianUs": 51960.07, "p95Us": 60272.49, "p99Us": 66501.69, "maxUs": 84400.39, "meanMs": 52.8708, "p95Ms": 60.2725}
+    },
+    "paused_idle_100": {
+      "width": 1200, "height": 760, "commandCount": 1417, "zeroCopyView": true, "idleDirtyTicks": 0,
+      "geastackCommandGen": {"meanUs": 148.85, "medianUs": 141.71, "p95Us": 190.54, "p99Us": 243.37, "maxUs": 265.44, "meanMs": 0.1488, "p95Ms": 0.1905},
+      "commandViewAccess": {"meanUs": 0.07, "medianUs": 0.06, "p95Us": 0.09, "p99Us": 0.10, "maxUs": 0.14, "meanMs": 0.0001, "p95Ms": 0.0001},
+      "vstguiDrawSubmission": {"meanUs": 29657.83, "medianUs": 29350.74, "p95Us": 32011.88, "p99Us": 33650.22, "maxUs": 39478.01, "meanMs": 29.6578, "p95Ms": 32.0119},
+      "fullCpuFrame": {"meanUs": 29810.38, "medianUs": 29523.64, "p95Us": 32159.37, "p99Us": 33794.08, "maxUs": 39617.41, "meanMs": 29.8104, "p95Ms": 32.1594}
+    }
+  }
+}

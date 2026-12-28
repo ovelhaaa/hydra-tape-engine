@@ -74,7 +74,7 @@ export function buildHydraParamCatalog(): ParameterDescriptor[] {
     new ParameterDescriptor(HYDRA_PARAM_DELAY_ACTIVE, 'delayActive', 'ECHO', '', 0, 1, 1, 1, PARAM_KIND_BOOLEAN, 0),
     new ParameterDescriptor(HYDRA_PARAM_DELAY_MS, 'delayTimeMs', 'TIME', 'ms', 10, 2000, 500, 1, PARAM_KIND_CONTINUOUS, 0),
     new ParameterDescriptor(HYDRA_PARAM_FEEDBACK, 'feedback', 'FEEDBACK', '%', 0, 100, 40, 0.5, PARAM_KIND_CONTINUOUS, 0),
-    new ParameterDescriptor(HYDRA_PARAM_DRY_WET, 'dryWet', 'MIX', '%', 0, 100, 50, 0.5, PARAM_KIND_CONTINUOUS, 0),
+    new ParameterDescriptor(HYDRA_PARAM_DRY_WET, 'dryWet', 'TAPE MIX', '%', 0, 100, 50, 0.5, PARAM_KIND_CONTINUOUS, 0),
     new ParameterDescriptor(HYDRA_PARAM_DELAY_WET, 'delayWet', 'ECHO LVL', '%', 0, 100, 50, 0.5, PARAM_KIND_CONTINUOUS, 0),
     new ParameterDescriptor(HYDRA_PARAM_ACTIVE_HEADS, 'activeHeads', 'HEADS', '', 1, 7, 4, 1, PARAM_KIND_BITMASK, 0),
     new ParameterDescriptor(HYDRA_PARAM_BPM, 'bpm', 'BPM', 'BPM', 30, 300, 120, 1, PARAM_KIND_CONTINUOUS, 0),

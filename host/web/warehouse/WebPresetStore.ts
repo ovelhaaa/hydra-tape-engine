@@ -263,33 +263,38 @@ export class WebPresetStore {
     return out;
   }
 
-  private readContextualHelpOverride(): boolean | undefined {
-    if (!this.storage) return undefined;
+  private readContextualHelpOverrideState(): { state: 'missing' | 'valid' | 'corrupt'; value: boolean } {
+    if (!this.storage) return { state: 'missing', value: true };
     try {
       const raw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
-      if (raw === null || raw === undefined) return undefined;
+      if (raw === null || raw === undefined) return { state: 'missing', value: true };
       const clean = raw.trim().toLowerCase();
-      if (clean === '1' || clean === 'true') return true;
-      if (clean === '0' || clean === 'false') return false;
+      if (clean === '1' || clean === 'true') return { state: 'valid', value: true };
+      if (clean === '0' || clean === 'false') return { state: 'valid', value: false };
       // Support JSON object format if ever written as JSON
       const parsed = JSON.parse(raw) as unknown;
-      if (typeof parsed === 'boolean') return parsed;
+      if (typeof parsed === 'boolean') return { state: 'valid', value: parsed };
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const obj = parsed as Record<string, unknown>;
-        if (typeof obj.contextualHelp === 'boolean') return obj.contextualHelp;
+        if (typeof obj.contextualHelp === 'boolean') {
+          return { state: 'valid', value: obj.contextualHelp };
+        }
       }
+      return { state: 'corrupt', value: true };
     } catch {
-      // Ignore corrupt override; caller falls back safely to default true
+      // Corrupt override falls back safely to default ON
+      return { state: 'corrupt', value: true };
     }
-    return undefined;
   }
 
   public loadPreferences(): WebUserPreferences {
     const legacy = this.readLegacyPreferencesRaw();
-    const independentHelp = this.readContextualHelpOverride();
+    const override = this.readContextualHelpOverrideState();
     const contextualHelp =
-      independentHelp !== undefined
-        ? independentHelp
+      override.state === 'valid'
+        ? override.value
+        : override.state === 'corrupt'
+        ? true
         : legacy.legacyContextualHelp !== undefined
         ? legacy.legacyContextualHelp
         : true;
@@ -312,13 +317,36 @@ export class WebPresetStore {
     const touchesHelp = patch.contextualHelp !== undefined;
     if (!touchesLegacy && !touchesHelp) return true;
 
+    let wroteHelpFirst = false;
+    let prevHelpRaw: string | null = null;
     try {
-      if (touchesLegacy) {
-        const current = this.readLegacyPreferencesRaw();
-        // Preserve any M3.3.2 contextualHelp value in its independent key before updating v1 record
-        if (!touchesHelp && current.legacyContextualHelp !== undefined && this.readContextualHelpOverride() === undefined) {
-          this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, current.legacyContextualHelp ? '1' : '0');
+      const current = touchesLegacy ? this.readLegacyPreferencesRaw() : null;
+      const override = touchesLegacy && !touchesHelp ? this.readContextualHelpOverrideState() : null;
+      const shouldMigrateLegacyHelp =
+        touchesLegacy &&
+        !touchesHelp &&
+        current !== null &&
+        current.legacyContextualHelp !== undefined &&
+        override !== null &&
+        override.state === 'missing';
+      const needsHelpWrite = touchesHelp || shouldMigrateLegacyHelp;
+
+      // Write the independent contextual-help key FIRST so a failure never strips a legacy
+      // contextualHelp value from STORAGE_KEY_PREFS or leaves partial state on disk.
+      if (needsHelpWrite) {
+        try {
+          prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+        } catch {
+          prevHelpRaw = null;
         }
+        const nextHelp = touchesHelp
+          ? Boolean(patch.contextualHelp)
+          : Boolean(current && current.legacyContextualHelp);
+        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, nextHelp ? '1' : '0');
+        wroteHelpFirst = true;
+      }
+
+      if (touchesLegacy && current !== null) {
         const merged = {
           uiScalePercent:
             patch.uiScalePercent !== undefined
@@ -331,11 +359,20 @@ export class WebPresetStore {
         };
         this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(merged));
       }
-      if (touchesHelp) {
-        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, patch.contextualHelp ? '1' : '0');
-      }
       return true;
     } catch {
+      // Roll back the sidecar key if it succeeded before the main key write failed
+      if (wroteHelpFirst) {
+        try {
+          if (prevHelpRaw === null || prevHelpRaw === undefined) {
+            this.storage.removeItem(STORAGE_KEY_CONTEXTUAL_HELP);
+          } else {
+            this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, prevHelpRaw);
+          }
+        } catch {
+          // Best-effort rollback only
+        }
+      }
       return false;
     }
   }

@@ -455,15 +455,41 @@ int main() {
     ed.tick(8600.0);
     check(ed.isTooltipVisible(), "M3.3.3 console HEAD 1 tooltip reveals after fresh 600 ms hover");
 
-    // M3.3.3: Session-only preference persistence failure notice renders cleanly and clears
+    // M3.3.3: Session-only preference persistence failure notice renders in Settings overlay and clears
+    auto streamContainsText = [](const warehouse::ui::WarehouseRenderCommandView& view,
+                                 std::string_view needle) -> bool {
+      const int32_t count = WarehouseRenderCommandReader::safeCommandCount(view);
+      warehouse::ui::DecodedRenderCommand cmd{};
+      for (int32_t i = 0; i < count; ++i) {
+        if (WarehouseRenderCommandReader::decode(view, i, cmd) == warehouse::ui::CommandValidationError::None &&
+            cmd.opcode == warehouse::ui::kCmdDrawText &&
+            cmd.text == needle) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const double settingsBtnX = 586.0 + 21.0;
+    const double settingsBtnY = 26.0 + 19.0;
+    ed.pointerDown(settingsBtnX, settingsBtnY, kPointerModNone, 9000.0);
+    ed.pointerUp();
+    check(ed.getWorkflowInt(14) == 1, "M3.3.3 Settings overlay opens for preference failure notice verification");
     check(!ed.isPrefSaveFailed(), "M3.3.3 prefSaveFailed defaults to false");
     ed.setPreferenceStatus("Preference applied for this session only. Unable to save settings.", true);
     check(ed.isPrefSaveFailed(), "M3.3.3 setPreferenceStatus(..., true) sets prefSaveFailed");
     ed.renderFrame();
     check(WarehouseRenderCommandReader::validateStream(ed.commands()).isCompletelyValid(),
           "M3.3.3 frame with preference failure notice validates cleanly");
+    check(streamContainsText(ed.commands(), "Preference applied for this session only."),
+          "M3.3.3 Settings overlay renders notice line 1 when prefSaveFailed is true");
+    check(streamContainsText(ed.commands(), "Unable to save settings."),
+          "M3.3.3 Settings overlay renders notice line 2 when prefSaveFailed is true");
     ed.setPreferenceStatus("", false);
     check(!ed.isPrefSaveFailed(), "M3.3.3 setPreferenceStatus('', false) clears prefSaveFailed");
+    ed.renderFrame();
+    check(!streamContainsText(ed.commands(), "Preference applied for this session only.") &&
+              !streamContainsText(ed.commands(), "Unable to save settings."),
+          "M3.3.3 clearing preference failure status removes notice lines from Settings overlay");
   }
 
   std::printf("[NativeEditorLifecycleTest] FINAL TOTAL: %d passed, %d failed\n", gPass, gFail);

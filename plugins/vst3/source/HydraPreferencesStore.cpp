@@ -185,35 +185,114 @@ void parseMainPreferencesFile(
   }
 }
 
-bool parseContextualHelpSidecar(const std::filesystem::path& helpPath, bool& outValue) {
+enum class SidecarParseState : uint8_t {
+  Missing = 0,
+  Valid,
+  Corrupt,
+};
+
+bool isAsciiWs(char ch) noexcept {
+  return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+}
+
+SidecarParseState inspectContextualHelpSidecar(const std::filesystem::path& helpPath, bool& outValue) {
+  std::error_code ec;
+  const bool exists = std::filesystem::exists(helpPath, ec);
+  if (ec) {
+    return SidecarParseState::Corrupt;
+  }
+  if (!exists) {
+    return SidecarParseState::Missing;
+  }
+
   std::string text;
   if (!readBoundedTextFile(helpPath, 4u * 1024u, text)) {
-    return false;
+    return SidecarParseState::Corrupt;
   }
-  if (extractJsonBool(text, "contextualHelp", outValue)) {
-    return true;
-  }
-  // Accept simple trimmed scalar tokens ('1'/'0'/'true'/'false') as well
+
   size_t start = 0;
-  while (start < text.size() &&
-         (text[start] == ' ' || text[start] == '\t' || text[start] == '\r' || text[start] == '\n')) {
-    ++start;
-  }
+  while (start < text.size() && isAsciiWs(text[start])) ++start;
   size_t end = text.size();
-  while (end > start &&
-         (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' || text[end - 1] == '\n')) {
-    --end;
+  while (end > start && isAsciiWs(text[end - 1])) --end;
+  if (start >= end) {
+    return SidecarParseState::Corrupt;
   }
+
   const std::string token = text.substr(start, end - start);
   if (token == "1" || token == "true") {
     outValue = true;
-    return true;
+    return SidecarParseState::Valid;
   }
   if (token == "0" || token == "false") {
     outValue = false;
-    return true;
+    return SidecarParseState::Valid;
   }
-  return false;
+
+  // Strict single-key JSON object form: {"contextualHelp": true|false}
+  size_t i = 0;
+  if (token[i] != '{') {
+    return SidecarParseState::Corrupt;
+  }
+  ++i;
+  while (i < token.size() && isAsciiWs(token[i])) ++i;
+  static constexpr const char kKey[] = "\"contextualHelp\"";
+  static constexpr size_t kKeyLen = sizeof(kKey) - 1u;
+  if (token.compare(i, kKeyLen, kKey) != 0) {
+    return SidecarParseState::Corrupt;
+  }
+  i += kKeyLen;
+  while (i < token.size() && isAsciiWs(token[i])) ++i;
+  if (i >= token.size() || token[i] != ':') {
+    return SidecarParseState::Corrupt;
+  }
+  ++i;
+  while (i < token.size() && isAsciiWs(token[i])) ++i;
+  bool parsedVal = true;
+  if (token.compare(i, 4u, "true") == 0) {
+    parsedVal = true;
+    i += 4u;
+  } else if (token.compare(i, 5u, "false") == 0) {
+    parsedVal = false;
+    i += 5u;
+  } else {
+    return SidecarParseState::Corrupt;
+  }
+  while (i < token.size() && isAsciiWs(token[i])) ++i;
+  if (i >= token.size() || token[i] != '}' || i + 1u != token.size()) {
+    return SidecarParseState::Corrupt;
+  }
+
+  outValue = parsedVal;
+  return SidecarParseState::Valid;
+}
+
+struct ResolvedPreferencesSnapshot {
+  HydraUserPreferences prefs{};
+  bool hasLegacyContextualHelp = false;
+  bool legacyContextualHelp = true;
+  SidecarParseState sidecarState = SidecarParseState::Missing;
+};
+
+ResolvedPreferencesSnapshot readResolvedPreferencesSnapshot(
+    const std::filesystem::path& mainPath,
+    const std::filesystem::path& helpPath) {
+  ResolvedPreferencesSnapshot snap{};
+  parseMainPreferencesFile(mainPath, snap.prefs, snap.hasLegacyContextualHelp, snap.legacyContextualHelp);
+
+  bool sidecarVal = true;
+  snap.sidecarState = inspectContextualHelpSidecar(helpPath, sidecarVal);
+  if (snap.sidecarState == SidecarParseState::Valid) {
+    snap.prefs.contextualHelp = sidecarVal;
+  } else if (snap.sidecarState == SidecarParseState::Corrupt) {
+    // Sidecar exists but is invalid/corrupt: fall back safely to default ON
+    snap.prefs.contextualHelp = true;
+  } else if (snap.hasLegacyContextualHelp) {
+    // Preserve M3.3.2 preference when independent sidecar has not been created yet
+    snap.prefs.contextualHelp = snap.legacyContextualHelp;
+  } else {
+    snap.prefs.contextualHelp = true;
+  }
+  return snap;
 }
 
 std::string serializeMainPreferencesJson(const HydraUserPreferences& prefs) {
@@ -274,27 +353,7 @@ std::filesystem::path HydraPreferencesStore::lockFilePath() const {
 }
 
 HydraUserPreferences HydraPreferencesStore::load() const {
-  HydraUserPreferences prefs{};
-  bool hasLegacyHelp = false;
-  bool legacyHelp = true;
-  parseMainPreferencesFile(filePath_, prefs, hasLegacyHelp, legacyHelp);
-
-  const auto helpPath = contextualHelpFilePath();
-  std::error_code ec;
-  const bool sidecarExists = std::filesystem::exists(helpPath, ec) && !ec;
-  bool sidecarVal = true;
-  if (parseContextualHelpSidecar(helpPath, sidecarVal)) {
-    prefs.contextualHelp = sidecarVal;
-  } else if (sidecarExists) {
-    // Sidecar exists but is invalid/corrupt: fall back safely to default ON
-    prefs.contextualHelp = true;
-  } else if (hasLegacyHelp) {
-    // Preserve M3.3.2 preference when independent sidecar has not been created yet
-    prefs.contextualHelp = legacyHelp;
-  } else {
-    prefs.contextualHelp = true;
-  }
-  return prefs;
+  return readResolvedPreferencesSnapshot(filePath_, contextualHelpFilePath()).prefs;
 }
 
 bool HydraPreferencesStore::update(
@@ -324,21 +383,9 @@ bool HydraPreferencesStore::update(
     return false;
   }
 
-  HydraUserPreferences merged{};
-  bool hasLegacyHelp = false;
-  bool legacyHelp = true;
-  parseMainPreferencesFile(filePath_, merged, hasLegacyHelp, legacyHelp);
-
   const auto helpPath = contextualHelpFilePath();
-  bool sidecarVal = true;
-  const bool hasValidSidecar = parseContextualHelpSidecar(helpPath, sidecarVal);
-  if (hasValidSidecar) {
-    merged.contextualHelp = sidecarVal;
-  } else if (hasLegacyHelp) {
-    merged.contextualHelp = legacyHelp;
-  } else {
-    merged.contextualHelp = true;
-  }
+  const ResolvedPreferencesSnapshot snap = readResolvedPreferencesSnapshot(filePath_, helpPath);
+  HydraUserPreferences merged = snap.prefs;
 
   if (patch.hasUiScale) {
     merged.uiScalePercent = HydraUserPreferences::sanitizeScalePercent(patch.uiScalePercent);
@@ -348,21 +395,45 @@ bool HydraPreferencesStore::update(
   if (patch.hasAnimationPaused) merged.animationPaused = patch.animationPaused;
   if (patch.hasContextualHelp) merged.contextualHelp = patch.contextualHelp;
 
-  if (patch.touchesMainFile()) {
-    // If migrating from an M3.3.2 preferences.json that held contextualHelp, persist it
-    // to the independent sidecar first so updating the v1 record never loses contextualHelp.
-    if (!patch.hasContextualHelp && hasLegacyHelp && !hasValidSidecar) {
-      if (!files::write(helpPath, serializeContextualHelpJson(legacyHelp), true)) {
-        return false;
-      }
+  const bool needsMainWrite = patch.touchesMainFile();
+  const bool shouldMigrateLegacyHelp =
+      needsMainWrite &&
+      !patch.hasContextualHelp &&
+      snap.hasLegacyContextualHelp &&
+      snap.sidecarState == SidecarParseState::Missing;
+  const bool needsSidecarWrite = patch.hasContextualHelp || shouldMigrateLegacyHelp;
+
+  // Snapshot previous sidecar content when both files are updated so a failed main-file
+  // write rolls back the sidecar and leaves the persisted snapshot unchanged.
+  bool hadPrevSidecar = false;
+  bool hasPrevSidecarBytes = false;
+  std::string prevSidecarBytes;
+  if (needsSidecarWrite && needsMainWrite) {
+    hadPrevSidecar = (snap.sidecarState != SidecarParseState::Missing);
+    if (hadPrevSidecar) {
+      hasPrevSidecarBytes = readBoundedTextFile(helpPath, 4u * 1024u, prevSidecarBytes);
     }
-    if (!files::write(filePath_, serializeMainPreferencesJson(merged), true)) {
+  }
+
+  // Write sidecar BEFORE main so a blocked sidecar path never mutates preferences.json
+  // or drops a legacy contextualHelp value before its replacement is safely committed.
+  if (needsSidecarWrite) {
+    const bool sidecarValToWrite = patch.hasContextualHelp ? merged.contextualHelp : snap.legacyContextualHelp;
+    if (!files::write(helpPath, serializeContextualHelpJson(sidecarValToWrite), true)) {
       return false;
     }
   }
 
-  if (patch.hasContextualHelp) {
-    if (!files::write(helpPath, serializeContextualHelpJson(merged.contextualHelp), true)) {
+  if (needsMainWrite) {
+    if (!files::write(filePath_, serializeMainPreferencesJson(merged), true)) {
+      if (needsSidecarWrite) {
+        if (!hadPrevSidecar) {
+          std::error_code rmEc;
+          std::filesystem::remove(helpPath, rmEc);
+        } else if (hasPrevSidecarBytes) {
+          (void)files::write(helpPath, prevSidecarBytes, true);
+        }
+      }
       return false;
     }
   }

@@ -144,6 +144,7 @@ export class HydraWebBridge {
   private hooks: HydraWebBridgeHooks;
   private unsubscribe: (() => void) | null = null;
   private syncingFromEditor = false;
+  private pendingFailedPrefMask = 0;
 
   constructor(editor: HydraEditor, runtime: HydraWebRuntime, hooks: HydraWebBridgeHooks = {}) {
     this.editor = editor;
@@ -405,16 +406,19 @@ export class HydraWebBridge {
           const contextualHelp = (idA & 8) === 0;
           const rawMask = (idA >>> 8) & 31;
           const changedMask = rawMask !== 0 ? rawMask : 31;
+          const effectiveMask = changedMask | this.pendingFailedPrefMask;
           const patch: Partial<WebUserPreferences> = {};
-          if ((changedMask & 1) !== 0) patch.mixLock = mixLock;
-          if ((changedMask & 2) !== 0) patch.tempoLock = tempoLock;
-          if ((changedMask & 4) !== 0) patch.animationPaused = animationPaused;
-          if ((changedMask & 8) !== 0) patch.contextualHelp = contextualHelp;
-          if ((changedMask & 16) !== 0) patch.uiScalePercent = idB;
+          if ((effectiveMask & 1) !== 0) patch.mixLock = mixLock;
+          if ((effectiveMask & 2) !== 0) patch.tempoLock = tempoLock;
+          if ((effectiveMask & 4) !== 0) patch.animationPaused = animationPaused;
+          if ((effectiveMask & 8) !== 0) patch.contextualHelp = contextualHelp;
+          if ((effectiveMask & 16) !== 0) patch.uiScalePercent = idB;
           const saved = this.presetStore.updatePreferences(patch);
           if (saved) {
+            this.pendingFailedPrefMask = 0;
             this.editor.setPreferenceStatus('', 0);
           } else {
+            this.pendingFailedPrefMask = effectiveMask;
             this.editor.setPreferenceStatus(
               'Preference applied for this session only. Unable to save settings.',
               1

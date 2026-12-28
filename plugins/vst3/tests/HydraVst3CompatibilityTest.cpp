@@ -35,6 +35,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 #if defined(_WIN32)
 #include <process.h>
@@ -381,39 +384,98 @@ int main() {
         p.mixLock = true;
         check(!badStore.update(p), "M3.3.3 Case E: update returns false when parent path is not a directory");
 
-        // Read-only directory (POSIX non-root) preserves existing valid file and recovers after chmod back
-#if !defined(_WIN32)
-        const auto roDir = m333Dir / "ro_dir";
-        std::filesystem::create_directories(roDir, ec);
-        const auto roPrefs = roDir / "preferences.json";
-        HydraPreferencesStore roStore(roPrefs);
-        HydraPreferencesPatch seed{};
-        seed.hasUiScale = true;
-        seed.uiScalePercent = 110;
-        check(roStore.update(seed), "M3.3.3 Case E: seed preferences succeeds before read-only");
+        // Deterministic cross-platform atomic rollback test: sidecar path blocked by a directory
+        {
+          const auto txDir = m333Dir / "tx_sidecar_blocked";
+          std::filesystem::create_directories(txDir, ec);
+          HydraPreferencesStore txStore(txDir / "preferences.json");
+          HydraUserPreferences initial{};
+          initial.uiScalePercent = 125;
+          initial.mixLock = true;
+          initial.contextualHelp = true;
+          check(txStore.save(initial), "M3.3.3 Case E: initial save before sidecar blocker succeeds");
 
-        std::filesystem::permissions(
-            roDir,
-            std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
-            std::filesystem::perm_options::replace,
-            ec);
-        if (!ec) {
-          HydraPreferencesPatch failPatch{};
-          failPatch.hasUiScale = true;
-          failPatch.uiScalePercent = 150;
-          const bool wroteInReadOnly = roStore.update(failPatch);
-          // Restore write perms before asserting so temp cleanup always succeeds
+          // Replace sidecar file with a directory so sidecar write fails deterministically on all OSes & root
+          std::filesystem::remove(txStore.contextualHelpFilePath(), ec);
+          std::filesystem::create_directories(txStore.contextualHelpFilePath(), ec);
+
+          HydraUserPreferences next = initial;
+          next.uiScalePercent = 150;
+          next.contextualHelp = false;
+          check(!txStore.save(next), "M3.3.3 Case E: save() returns false when sidecar path is blocked by directory");
+          check(txStore.load().uiScalePercent == 125,
+                "M3.3.3 Case E: failed save() preserves previous main preferences snapshot (scale stays 125)");
+
+          // Remove blocker and retry -> succeeds cleanly
+          std::filesystem::remove(txStore.contextualHelpFilePath(), ec);
+          check(txStore.save(next), "M3.3.3 Case E: retry save() succeeds after sidecar blocker is removed");
+          const auto afterRetry = txStore.load();
+          check(afterRetry.uiScalePercent == 150 && !afterRetry.contextualHelp,
+                "M3.3.3 Case E: retried save() persists both scale=150 and contextualHelp=false");
+        }
+
+        // Strict sidecar JSON validation & corrupt-sidecar resolution parity between load() and update()
+        {
+          const auto strictDir = m333Dir / "strict_sidecar";
+          std::filesystem::create_directories(strictDir, ec);
+          const auto strictPrefs = strictDir / "preferences.json";
+          HydraPreferencesStore strictStore(strictPrefs);
+          {
+            std::ofstream f(strictPrefs, std::ios::binary);
+            f << "{\n  \"version\": 1,\n  \"uiScalePercent\": 100,\n  \"contextualHelp\": false\n}\n";
+          }
+          {
+            std::ofstream f(strictStore.contextualHelpFilePath(), std::ios::binary);
+            f << "{\"contextualHelp\":falseBROKEN}";
+          }
+          check(strictStore.load().contextualHelp,
+                "M3.3.3 Case D/E: malformed trailing text in sidecar JSON falls back safely to true");
+
+          HydraPreferencesPatch scaleOnly{};
+          scaleOnly.hasUiScale = true;
+          scaleOnly.uiScalePercent = 125;
+          check(strictStore.update(scaleOnly),
+                "M3.3.3 Case D/E: scale-only update succeeds when sidecar is corrupt");
+          const auto afterScale = strictStore.load();
+          check(afterScale.uiScalePercent == 125 && afterScale.contextualHelp,
+                "M3.3.3 Case D/E: scale-only update preserves corrupt-sidecar resolution (true) and does not migrate legacy false");
+        }
+
+        // Read-only directory (POSIX non-root only; root bypasses DAC permissions)
+#if !defined(_WIN32)
+        if (::geteuid() != 0) {
+          const auto roDir = m333Dir / "ro_dir";
+          std::filesystem::create_directories(roDir, ec);
+          const auto roPrefs = roDir / "preferences.json";
+          HydraPreferencesStore roStore(roPrefs);
+          HydraPreferencesPatch seed{};
+          seed.hasUiScale = true;
+          seed.uiScalePercent = 110;
+          check(roStore.update(seed), "M3.3.3 Case E: seed preferences succeeds before read-only");
+
           std::filesystem::permissions(
               roDir,
-              std::filesystem::perms::owner_all,
+              std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
               std::filesystem::perm_options::replace,
               ec);
-          check(!wroteInReadOnly, "M3.3.3 Case E: update returns false when directory is read-only");
-          check(roStore.load().uiScalePercent == 110,
-                "M3.3.3 Case E: failed write preserves prior valid preferences on disk");
-          check(roStore.update(failPatch), "M3.3.3 Case E: retry succeeds once directory is writable again");
-          check(roStore.load().uiScalePercent == 150,
-                "M3.3.3 Case E: retried scale preference persisted accurately");
+          if (!ec) {
+            HydraPreferencesPatch failPatch{};
+            failPatch.hasUiScale = true;
+            failPatch.uiScalePercent = 150;
+            const bool wroteInReadOnly = roStore.update(failPatch);
+            // Restore write perms before asserting so temp cleanup always succeeds
+            std::filesystem::permissions(
+                roDir,
+                std::filesystem::perms::owner_all,
+                std::filesystem::perm_options::replace,
+                ec);
+            check(!wroteInReadOnly, "M3.3.3 Case E: update returns false when directory is read-only");
+            check(roStore.load().uiScalePercent == 110,
+                  "M3.3.3 Case E: failed write preserves prior valid preferences on disk");
+            check(roStore.update(failPatch), "M3.3.3 Case E: retry succeeds once directory is writable again");
+            check(roStore.load().uiScalePercent == 150,
+                  "M3.3.3 Case E: retried scale preference persisted accurately");
+          }
         }
 #endif
       }

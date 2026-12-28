@@ -2141,5 +2141,181 @@ test('M3.3.3: Tooltip region identity, dismissTooltip, Preset Browser coverage, 
   checkKnobClearOfRowLabels(M.HYDRA_PARAM_DELAY_WET, 610, 'ECHO LVL');
 });
 
+test('M3.3.3: Web preference persistence preserves legacy contextualHelp on partial failure, handles corrupt sidecar consistently, and retains failure warning until all failed fields save', () => {
+  // 1. Legacy contextualHelp=false must survive if separate-key setItem throws during full savePreferences()
+  {
+    const mem = new Map();
+    mem.set(
+      'hydra.preferences.v1',
+      JSON.stringify({ uiScalePercent: 100, mixLock: false, tempoLock: false, animationPaused: false, contextualHelp: false })
+    );
+    let failHelpKey = true;
+    const flakyStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => {
+        if (failHelpKey && k === 'hydra.contextualHelp.pref') throw new Error('QuotaExceededError');
+        mem.set(k, String(v));
+      },
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const store = new M.WebPresetStore(flakyStorage);
+    assert.equal(store.loadPreferences().contextualHelp, false);
+    const saved = store.savePreferences({
+      uiScalePercent: 125,
+      mixLock: true,
+      tempoLock: false,
+      animationPaused: false,
+      contextualHelp: false,
+    });
+    assert.equal(saved, false, 'savePreferences fails when independent contextualHelp key write throws');
+    const afterFail = store.loadPreferences();
+    assert.equal(afterFail.contextualHelp, false, 'Legacy contextualHelp=false must remain preserved after failed write');
+    assert.equal(afterFail.uiScalePercent, 100, 'Main record must remain unchanged when sidecar write fails');
+
+    // Recover once key is writable again
+    failHelpKey = false;
+    assert.equal(
+      store.savePreferences({
+        uiScalePercent: 125,
+        mixLock: true,
+        tempoLock: false,
+        animationPaused: false,
+        contextualHelp: false,
+      }),
+      true
+    );
+    assert.equal(store.loadPreferences().uiScalePercent, 125);
+    assert.equal(store.loadPreferences().contextualHelp, false);
+  }
+
+  // 2. Corrupt separate key + legacy contextualHelp=false: scale-only update must NOT flip contextualHelp from true to false
+  {
+    const mem = new Map();
+    mem.set(
+      'hydra.preferences.v1',
+      JSON.stringify({ uiScalePercent: 100, mixLock: false, tempoLock: false, animationPaused: false, contextualHelp: false })
+    );
+    mem.set('hydra.contextualHelp.pref', '{corrupt');
+    const storage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const store = new M.WebPresetStore(storage);
+    assert.equal(store.loadPreferences().contextualHelp, true, 'Corrupt override resolves safely to true');
+    assert.equal(store.updatePreferences({ uiScalePercent: 125 }), true);
+    assert.equal(store.loadPreferences().uiScalePercent, 125);
+    assert.equal(
+      store.loadPreferences().contextualHelp,
+      true,
+      'Scale-only update must keep corrupt-override contextualHelp resolution consistent (true)'
+    );
+  }
+
+  // 3. HydraWebBridge retains failure warning & retries failed fields when another field is updated
+  {
+    const mem = new Map();
+    let failHelpKey = true;
+    const flakyStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => {
+        if (failHelpKey && k === 'hydra.contextualHelp.pref') throw new Error('ReadOnly');
+        mem.set(k, String(v));
+      },
+      removeItem: (k) => mem.delete(k),
+      clear: () => mem.clear(),
+      key: (i) => Array.from(mem.keys())[i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const makeRuntime = () => {
+      const controlState = {};
+      for (const d of M.HYDRA_PARAM_CATALOG) controlState[d.key] = d.defaultValue;
+      return {
+        getSnapshot: () => ({
+          audioStarted: true,
+          connected: true,
+          bypassed: false,
+          playing: false,
+          repeatEnabled: false,
+          micActive: false,
+          recording: false,
+          lowPowerMode: false,
+          loadedFileName: '',
+          statusMessage: '',
+          statusState: '',
+          actionFeedback: '',
+          latencyReport: '',
+          tempoSource: 0,
+          midiInputs: [],
+          selectedMidiInputId: '',
+          controlState,
+        }),
+        startAudio: async () => {},
+        toggleConnect: async () => true,
+        setBypass: () => {},
+        resetDsp: async () => {},
+        loadAudioFile: async () => {},
+        playAudio: async () => {},
+        stopAudio: () => {},
+        toggleRepeat: () => false,
+        toggleMicInput: async () => false,
+        toggleLiveRecording: async () => ({ active: false }),
+        runOfflineRender: async () => ({}),
+        runStressTest: async () => {},
+        setParamByKey: () => {},
+        applyControlState: () => {},
+        exportPresetJson: () => {},
+        importPresetFile: async () => {},
+        triggerTapTempo: () => {},
+        resetTapTempo: () => {},
+        setTempoSource: () => {},
+        transportCommand: () => {},
+        selectMidiInput: () => {},
+        resetMidiClock: () => {},
+        subscribe: () => () => {},
+      };
+    };
+
+    const store = new M.WebPresetStore(flakyStorage);
+    const ed = new M.HydraEditor();
+    const bridge = new M.HydraWebBridge(ed, makeRuntime(), { presetStore: store });
+
+    // Toggle contextual help OFF -> fails to persist help key
+    ed.toggleContextualHelp();
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.contextualHelp, 0);
+    assert.equal(ed.state.prefSaveFailed, 1, 'Failed contextualHelp save sets prefSaveFailed');
+
+    // Now change UI Scale while help key is STILL blocked -> must retry help too and KEEP warning!
+    ed.setUiScalePercent(125);
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.prefSaveFailed, 1, 'Warning must remain set while earlier failed field is still unsaved');
+    assert.equal(store.loadPreferences().uiScalePercent, 100, 'Atomic rollback prevents partial scale commit while help fails');
+
+    // Unblock help key and retry selecting the same UI Scale (125) -> both scale and help persist and warning clears!
+    failHelpKey = false;
+    ed.setUiScalePercent(125);
+    bridge.flushEditorEvents();
+    assert.equal(ed.state.prefSaveFailed, 0, 'Warning clears once all failed fields persist');
+    const persisted = store.loadPreferences();
+    assert.equal(persisted.uiScalePercent, 125, 'Retried UI Scale persisted');
+    assert.equal(persisted.contextualHelp, false, 'Previously failed contextualHelp persisted on retry');
+    bridge.dispose();
+  }
+});
+
+
 
 

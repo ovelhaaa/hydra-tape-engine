@@ -7923,28 +7923,31 @@ var WebPresetStore = class {
     }
     return out;
   }
-  readContextualHelpOverride() {
-    if (!this.storage) return void 0;
+  readContextualHelpOverrideState() {
+    if (!this.storage) return { state: "missing", value: true };
     try {
       const raw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
-      if (raw === null || raw === void 0) return void 0;
+      if (raw === null || raw === void 0) return { state: "missing", value: true };
       const clean = raw.trim().toLowerCase();
-      if (clean === "1" || clean === "true") return true;
-      if (clean === "0" || clean === "false") return false;
+      if (clean === "1" || clean === "true") return { state: "valid", value: true };
+      if (clean === "0" || clean === "false") return { state: "valid", value: false };
       const parsed = JSON.parse(raw);
-      if (typeof parsed === "boolean") return parsed;
+      if (typeof parsed === "boolean") return { state: "valid", value: parsed };
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const obj = parsed;
-        if (typeof obj.contextualHelp === "boolean") return obj.contextualHelp;
+        if (typeof obj.contextualHelp === "boolean") {
+          return { state: "valid", value: obj.contextualHelp };
+        }
       }
+      return { state: "corrupt", value: true };
     } catch {
+      return { state: "corrupt", value: true };
     }
-    return void 0;
   }
   loadPreferences() {
     const legacy = this.readLegacyPreferencesRaw();
-    const independentHelp = this.readContextualHelpOverride();
-    const contextualHelp = independentHelp !== void 0 ? independentHelp : legacy.legacyContextualHelp !== void 0 ? legacy.legacyContextualHelp : true;
+    const override = this.readContextualHelpOverrideState();
+    const contextualHelp = override.state === "valid" ? override.value : override.state === "corrupt" ? true : legacy.legacyContextualHelp !== void 0 ? legacy.legacyContextualHelp : true;
     return {
       uiScalePercent: legacy.uiScalePercent,
       mixLock: legacy.mixLock,
@@ -7958,12 +7961,24 @@ var WebPresetStore = class {
     const touchesLegacy = patch.uiScalePercent !== void 0 || patch.mixLock !== void 0 || patch.tempoLock !== void 0 || patch.animationPaused !== void 0;
     const touchesHelp = patch.contextualHelp !== void 0;
     if (!touchesLegacy && !touchesHelp) return true;
+    let wroteHelpFirst = false;
+    let prevHelpRaw = null;
     try {
-      if (touchesLegacy) {
-        const current = this.readLegacyPreferencesRaw();
-        if (!touchesHelp && current.legacyContextualHelp !== void 0 && this.readContextualHelpOverride() === void 0) {
-          this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, current.legacyContextualHelp ? "1" : "0");
+      const current = touchesLegacy ? this.readLegacyPreferencesRaw() : null;
+      const override = touchesLegacy && !touchesHelp ? this.readContextualHelpOverrideState() : null;
+      const shouldMigrateLegacyHelp = touchesLegacy && !touchesHelp && current !== null && current.legacyContextualHelp !== void 0 && override !== null && override.state === "missing";
+      const needsHelpWrite = touchesHelp || shouldMigrateLegacyHelp;
+      if (needsHelpWrite) {
+        try {
+          prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
+        } catch {
+          prevHelpRaw = null;
         }
+        const nextHelp = touchesHelp ? Boolean(patch.contextualHelp) : Boolean(current && current.legacyContextualHelp);
+        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, nextHelp ? "1" : "0");
+        wroteHelpFirst = true;
+      }
+      if (touchesLegacy && current !== null) {
         const merged = {
           uiScalePercent: patch.uiScalePercent !== void 0 ? sanitizeUiScalePercent(patch.uiScalePercent) : current.uiScalePercent,
           mixLock: patch.mixLock !== void 0 ? Boolean(patch.mixLock) : current.mixLock,
@@ -7972,11 +7987,18 @@ var WebPresetStore = class {
         };
         this.storage.setItem(STORAGE_KEY_PREFS, JSON.stringify(merged));
       }
-      if (touchesHelp) {
-        this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, patch.contextualHelp ? "1" : "0");
-      }
       return true;
     } catch {
+      if (wroteHelpFirst) {
+        try {
+          if (prevHelpRaw === null || prevHelpRaw === void 0) {
+            this.storage.removeItem(STORAGE_KEY_CONTEXTUAL_HELP);
+          } else {
+            this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, prevHelpRaw);
+          }
+        } catch {
+        }
+      }
       return false;
     }
   }
@@ -8120,6 +8142,7 @@ var HydraWebBridge = class {
   hooks;
   unsubscribe = null;
   syncingFromEditor = false;
+  pendingFailedPrefMask = 0;
   constructor(editor, runtime, hooks = {}) {
     this.editor = editor;
     this.runtime = runtime;
@@ -8358,16 +8381,19 @@ var HydraWebBridge = class {
           const contextualHelp = (idA & 8) === 0;
           const rawMask = idA >>> 8 & 31;
           const changedMask = rawMask !== 0 ? rawMask : 31;
+          const effectiveMask = changedMask | this.pendingFailedPrefMask;
           const patch = {};
-          if ((changedMask & 1) !== 0) patch.mixLock = mixLock;
-          if ((changedMask & 2) !== 0) patch.tempoLock = tempoLock;
-          if ((changedMask & 4) !== 0) patch.animationPaused = animationPaused;
-          if ((changedMask & 8) !== 0) patch.contextualHelp = contextualHelp;
-          if ((changedMask & 16) !== 0) patch.uiScalePercent = idB;
+          if ((effectiveMask & 1) !== 0) patch.mixLock = mixLock;
+          if ((effectiveMask & 2) !== 0) patch.tempoLock = tempoLock;
+          if ((effectiveMask & 4) !== 0) patch.animationPaused = animationPaused;
+          if ((effectiveMask & 8) !== 0) patch.contextualHelp = contextualHelp;
+          if ((effectiveMask & 16) !== 0) patch.uiScalePercent = idB;
           const saved = this.presetStore.updatePreferences(patch);
           if (saved) {
+            this.pendingFailedPrefMask = 0;
             this.editor.setPreferenceStatus("", 0);
           } else {
+            this.pendingFailedPrefMask = effectiveMask;
             this.editor.setPreferenceStatus(
               "Preference applied for this session only. Unable to save settings.",
               1

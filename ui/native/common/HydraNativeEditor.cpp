@@ -360,6 +360,14 @@ void HydraNativeEditor::setAnimationPaused(bool paused) {
       }
     }
   }
+#else
+  if (auto* ex = exportsLocked()) {
+    const double s = static_cast<double>(slot_);
+    const double mixLock = ex->hydra_ui_get_workflow_int(s, 9.0);
+    const double tempoLock = ex->hydra_ui_get_workflow_int(s, 10.0);
+    const double uiScale = ex->hydra_ui_get_workflow_int(s, 11.0);
+    ex->hydra_ui_sync_prefs(s, mixLock, tempoLock, uiScale, paused ? 1.0 : 0.0);
+  }
 #endif
 }
 

@@ -334,11 +334,9 @@ export class WebPresetStore {
       // Write the independent contextual-help key FIRST so a failure never strips a legacy
       // contextualHelp value from STORAGE_KEY_PREFS or leaves partial state on disk.
       if (needsHelpWrite) {
-        try {
-          prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
-        } catch {
-          prevHelpRaw = null;
-        }
+        // A failed read cannot establish that the key was absent. Abort the
+        // combined save before replacing anything we could not restore.
+        if (touchesLegacy) prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
         const nextHelp = touchesHelp
           ? Boolean(patch.contextualHelp)
           : Boolean(current && current.legacyContextualHelp);

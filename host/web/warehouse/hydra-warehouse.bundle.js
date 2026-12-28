@@ -7969,11 +7969,7 @@ var WebPresetStore = class {
       const shouldMigrateLegacyHelp = touchesLegacy && !touchesHelp && current !== null && current.legacyContextualHelp !== void 0 && override !== null && override.state === "missing";
       const needsHelpWrite = touchesHelp || shouldMigrateLegacyHelp;
       if (needsHelpWrite) {
-        try {
-          prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
-        } catch {
-          prevHelpRaw = null;
-        }
+        if (touchesLegacy) prevHelpRaw = this.storage.getItem(STORAGE_KEY_CONTEXTUAL_HELP);
         const nextHelp = touchesHelp ? Boolean(patch.contextualHelp) : Boolean(current && current.legacyContextualHelp);
         this.storage.setItem(STORAGE_KEY_CONTEXTUAL_HELP, nextHelp ? "1" : "0");
         wroteHelpFirst = true;

@@ -72,7 +72,7 @@ class HydraPreferencesStore {
    */
   bool update(const HydraPreferencesPatch& patch, HydraUserPreferences* outMerged = nullptr) const;
 
-  /** Atomically persists all preference fields to disk. */
+  /** Replaces each file atomically, with best-effort rollback across files. */
   bool save(const HydraUserPreferences& prefs) const;
 
  private:

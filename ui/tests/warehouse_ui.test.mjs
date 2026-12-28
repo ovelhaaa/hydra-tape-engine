@@ -2193,6 +2193,33 @@ test('M3.3.3: Web preference persistence preserves legacy contextualHelp on part
     assert.equal(store.loadPreferences().contextualHelp, false);
   }
 
+  // Exercise failure of the second write with an existing or missing help key.
+  for (const previous of [null, '0']) {
+    const helpKey = 'hydra.contextualHelp.pref';
+    const mainKey = 'hydra.preferences.v1';
+    const mem = new Map([[mainKey, '{"uiScalePercent":125}']]);
+    if (previous !== null) mem.set(helpKey, previous);
+    let blockRead = false;
+    const store = new M.WebPresetStore({
+      getItem(k) {
+        if (blockRead && k === helpKey) throw new Error('Cannot snapshot');
+        return mem.get(k) ?? null;
+      },
+      setItem(k, value) {
+        if (k === mainKey) throw new Error('Second write blocked');
+        mem.set(k, value);
+      },
+      removeItem: k => mem.delete(k),
+    });
+    const patch = { uiScalePercent: 150, contextualHelp: true };
+    assert.equal(store.updatePreferences(patch), false);
+    assert.equal(mem.get(helpKey) ?? null, previous);
+    blockRead = true;
+    assert.equal(store.updatePreferences(patch), false);
+    assert.equal(mem.get(helpKey) ?? null, previous);
+    assert.equal(mem.get(mainKey), '{"uiScalePercent":125}');
+  }
+
   // 2. Corrupt separate key + legacy contextualHelp=false: scale-only update must NOT flip contextualHelp from true to false
   {
     const mem = new Map();

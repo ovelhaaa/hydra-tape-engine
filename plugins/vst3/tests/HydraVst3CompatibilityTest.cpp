@@ -414,6 +414,24 @@ int main() {
                 "M3.3.3 Case E: retried save() persists both scale=150 and contextualHelp=false");
         }
 
+        // Block the second write, after the independent help file has been published.
+        {
+          const auto blockedMain = m333Dir / "blocked_main" / "preferences.json";
+          std::filesystem::create_directories(blockedMain, ec);
+          HydraPreferencesStore store(blockedMain);
+          const auto help = store.contextualHelpFilePath();
+          HydraUserPreferences desired{};
+          desired.contextualHelp = true;
+          check(!store.save(desired) && !std::filesystem::exists(help),
+                "Failed main write removes a newly created help file");
+          std::ofstream(help, std::ios::binary) << "false";
+          check(!store.save(desired) && !store.load().contextualHelp,
+                "Failed main write restores the previous help selection");
+          std::ofstream(help, std::ios::binary) << std::string(4097, 'x');
+          check(!store.save(desired) && std::filesystem::file_size(help, ec) == 4097,
+                "Refuse combined save without a restorable snapshot");
+        }
+
         // Strict sidecar JSON validation & corrupt-sidecar resolution parity between load() and update()
         {
           const auto strictDir = m333Dir / "strict_sidecar";

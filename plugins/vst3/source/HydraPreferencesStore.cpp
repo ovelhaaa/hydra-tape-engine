@@ -406,12 +406,12 @@ bool HydraPreferencesStore::update(
   // Snapshot previous sidecar content when both files are updated so a failed main-file
   // write rolls back the sidecar and leaves the persisted snapshot unchanged.
   bool hadPrevSidecar = false;
-  bool hasPrevSidecarBytes = false;
   std::string prevSidecarBytes;
   if (needsSidecarWrite && needsMainWrite) {
     hadPrevSidecar = (snap.sidecarState != SidecarParseState::Missing);
     if (hadPrevSidecar) {
-      hasPrevSidecarBytes = readBoundedTextFile(helpPath, 4u * 1024u, prevSidecarBytes);
+      // Do not replace a file whose original bytes cannot be restored.
+      if (!readBoundedTextFile(helpPath, 4u * 1024u, prevSidecarBytes)) return false;
     }
   }
 
@@ -430,7 +430,7 @@ bool HydraPreferencesStore::update(
         if (!hadPrevSidecar) {
           std::error_code rmEc;
           std::filesystem::remove(helpPath, rmEc);
-        } else if (hasPrevSidecarBytes) {
+        } else {
           (void)files::write(helpPath, prevSidecarBytes, true);
         }
       }
